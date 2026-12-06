@@ -28,12 +28,14 @@ public final class GlassesKeyboard {
     private static final String[] SYMBOLS = {"12345", "67890", "-_.,:", "/?&=#", "@%+!'",
             "$*()\"", "[\\]{}","<>;^|","~`"};
     private static final String[] TOOLS = {"Space", "Delete", "Shift", "123 / ABC", "←", "→", "Done", "Close"};
+    private static final String[] SEARCH_TOOLS = {"Space", "Delete", "Shift", "123 / ABC", "←", "→", "Voice", "Done", "Close"};
 
     private final View editor;
     private final InputConnection connection;
     private final EditorInfo info;
     private final BooleanSupplier editorActive;
     private final Runnable submit;
+    private final Runnable voice;
     private final PopupWindow window;
     private final LinearLayout row;
     private final TextView title;
@@ -52,12 +54,13 @@ public final class GlassesKeyboard {
     private long lastKey;
 
     public GlassesKeyboard(View editor, InputConnection connection, EditorInfo info,
-                           BooleanSupplier editorActive, Runnable submit, Runnable closed) {
+                           BooleanSupplier editorActive, Runnable submit, Runnable voice, Runnable closed) {
         this.editor = editor;
         this.connection = connection;
         this.info = info;
         this.editorActive = editorActive;
         this.submit = submit;
+        this.voice = voice;
         int inputClass = info.inputType & InputType.TYPE_MASK_CLASS;
         numeric = inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE;
         symbols = numeric;
@@ -171,7 +174,7 @@ public final class GlassesKeyboard {
 
     private String[] options() {
         String[] groups = groups();
-        if (group == groups.length) return TOOLS;
+        if (group == groups.length) return voice == null ? TOOLS : SEARCH_TOOLS;
         if (group >= 0) {
             String chars = shifted && !symbols ? groups[group].toUpperCase(Locale.ROOT) : groups[group];
             return chars.chars().mapToObj(c -> Character.toString((char) c)).toArray(String[]::new);
@@ -200,7 +203,7 @@ public final class GlassesKeyboard {
             returnToCategories();
             return;
         }
-        switch (TOOLS[selection]) {
+        switch (options()[selection]) {
             case "Space" -> insert(" ");
             case "Delete" -> edit(c -> {
                 c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
@@ -218,6 +221,7 @@ public final class GlassesKeyboard {
             }
             case "←" -> cursor(KeyEvent.KEYCODE_DPAD_LEFT);
             case "→" -> cursor(KeyEvent.KEYCODE_DPAD_RIGHT);
+            case "Voice" -> voice.run();
             case "Done" -> finish();
             case "Close" -> dismiss();
         }

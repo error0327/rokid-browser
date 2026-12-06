@@ -18,4 +18,5 @@ local.properties
 /app/debug/
 /app/release/
 /app/build/
+/app/.cxx/
 /build/reports/configuration-cache/cbngny7vmeq10ks1esuvg880b/c6d2x7kt1kwmbvopdtll7952c/configuration-cache-report.html

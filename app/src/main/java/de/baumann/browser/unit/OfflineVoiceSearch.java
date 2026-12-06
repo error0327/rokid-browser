@@ -1,0 +1,177 @@
+package de.baumann.browser.unit;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.res.AssetManager;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/** Records one short query and returns its transcript on the main thread. */
+public final class OfflineVoiceSearch implements AutoCloseable {
+    private static final int SAMPLE_RATE = 16_000;
+    private static final int FRAME = SAMPLE_RATE / 50;
+    private static final int MAX_SAMPLES = 10 * SAMPLE_RATE;
+    private static final long WAIT_FOR_SPEECH_MS = 5_000;
+    private static final long END_OF_SPEECH_MS = 850;
+    private static final int CONFIRM_SPEECH_FRAMES = 4;
+
+    public interface Listener {
+        void onTranscribing();
+        void onResult(String transcript);
+        void onError();
+    }
+
+    private final AssetManager assets;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private Future<?> work;
+    private int generation;
+
+    public OfflineVoiceSearch(Context context) {
+        assets = context.getApplicationContext().getAssets();
+    }
+
+    public void start(Listener listener) {
+        cancel();
+        int request = generation;
+        work = executor.submit(() -> {
+            short[] pcm = null;
+            try {
+                pcm = record();
+                if (Thread.currentThread().isInterrupted()) return;
+                String transcript = "";
+                if (pcm.length > 0) {
+                    publish(request, listener::onTranscribing);
+                    transcript = transcribe(assets, pcm);
+                }
+                String result = transcript;
+                publish(request, () -> listener.onResult(result));
+            } catch (RuntimeException | LinkageError failure) {
+                if (!Thread.currentThread().isInterrupted()) publish(request, listener::onError);
+            } finally {
+                if (pcm != null) Arrays.fill(pcm, (short) 0);
+            }
+        });
+    }
+
+    private void publish(int request, Runnable task) {
+        main.post(() -> {
+            if (request == generation) task.run();
+        });
+    }
+
+    public void cancel() {
+        generation++;
+        if (work != null) work.cancel(true);
+        work = null;
+    }
+
+    @Override
+    public void close() {
+        cancel();
+        executor.shutdownNow();
+    }
+
+    public static String transcribe(AssetManager assets, short[] samples) {
+        System.loadLibrary("lens_speech");
+        byte[] text = decode(assets, samples);
+        return new String(text, StandardCharsets.UTF_8).trim().replaceAll("\\s+", " ");
+    }
+
+    private static native byte[] decode(AssetManager assets, short[] samples);
+
+    // The activity requests microphone permission before calling start().
+    @SuppressLint("MissingPermission")
+    private static short[] record() {
+        final int channel = AudioFormat.CHANNEL_IN_MONO;
+        final int encoding = AudioFormat.ENCODING_PCM_16BIT;
+        int minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, channel, encoding);
+        if (minimum <= 0) throw new IllegalStateException("Audio format unsupported");
+        AudioRecord recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE, channel, encoding, Math.max(minimum, FRAME * 10 * Short.BYTES));
+        short[] audio = new short[MAX_SAMPLES];
+        try {
+            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
+                throw new IllegalStateException("Microphone unavailable");
+            }
+            recorder.startRecording();
+            if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                throw new IllegalStateException("Microphone did not start");
+            }
+            return readUtterance(recorder, audio);
+        } finally {
+            try {
+                if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
+            } finally {
+                recorder.release();
+                Arrays.fill(audio, (short) 0);
+            }
+        }
+    }
+
+    private static short[] readUtterance(AudioRecord recorder, short[] audio) {
+        long started = SystemClock.elapsedRealtime();
+        long lastSpeech = 0;
+        int total = 0;
+        int inspected = 0;
+        int firstSpeech = -1;
+        int loudFrames = 0;
+        double ambient = 45;
+        while (!Thread.currentThread().isInterrupted() && total < audio.length) {
+            long now = SystemClock.elapsedRealtime();
+            if (now - started >= 10_000
+                    || (firstSpeech < 0 && now - started >= WAIT_FOR_SPEECH_MS)
+                    || (firstSpeech >= 0 && now - lastSpeech >= END_OF_SPEECH_MS)) break;
+
+            int read = recorder.read(audio, total, Math.min(FRAME, audio.length - total), AudioRecord.READ_NON_BLOCKING);
+            if (read < 0) throw new IllegalStateException("Microphone read failed");
+            if (read == 0) {
+                try {
+                    Thread.sleep(10);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                continue;
+            }
+            total += read;
+            while (total - inspected >= FRAME) {
+                double rms = rms(audio, inspected);
+                if (rms >= Math.max(150, ambient * 2.5)) {
+                    loudFrames++;
+                    if (firstSpeech < 0 && loudFrames >= CONFIRM_SPEECH_FRAMES) {
+                        firstSpeech = Math.max(0, inspected - 10 * FRAME);
+                    }
+                    if (firstSpeech >= 0) lastSpeech = now;
+                } else {
+                    loudFrames = 0;
+                    if (firstSpeech < 0) ambient = 0.94 * ambient + 0.06 * rms;
+                }
+                inspected += FRAME;
+            }
+        }
+        return firstSpeech < 0 ? new short[0] : Arrays.copyOfRange(audio, firstSpeech, total);
+    }
+
+    private static double rms(short[] audio, int start) {
+        double sum = 0;
+        double squares = 0;
+        for (int i = start; i < start + FRAME; i++) {
+            double sample = audio[i];
+            sum += sample;
+            squares += sample * sample;
+        }
+        double mean = sum / FRAME;
+        return Math.sqrt(Math.max(0, squares / FRAME - mean * mean));
+    }
+}

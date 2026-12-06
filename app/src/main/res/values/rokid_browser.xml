@@ -1,4 +1,10 @@
 <resources>
+    <string name="rokid_voice_search">Voice search</string>
+    <string name="rokid_voice_listening">Speak now. Search starts when you pause.</string>
+    <string name="rokid_voice_processing">Transcribing on the glasses…</string>
+    <string name="rokid_voice_permission">Allow microphone access to search by voice.</string>
+    <string name="rokid_voice_no_speech">No speech detected. Try voice search again.</string>
+    <string name="rokid_voice_error">Voice search couldn’t use the microphone or transcribe audio.</string>
     <string name="rokid_links_hint">Swipe to select · Tap for controls</string>
     <string name="rokid_selected_hint">Swipe items · Tap to open · Hold for controls</string>
     <string name="rokid_scroll_hint">Swipe to scroll · Tap for controls</string>

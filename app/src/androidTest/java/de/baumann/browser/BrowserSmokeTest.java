@@ -1,8 +1,10 @@
 package de.baumann.browser;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.InputDevice;
@@ -12,6 +14,8 @@ import android.view.View;
 import android.view.WindowInsets;
 
 import de.baumann.browser.activity.BrowserActivity;
+import de.baumann.browser.unit.BrowserUnit;
+import de.baumann.browser.unit.OfflineVoiceSearch;
 import de.baumann.browser.view.GlassesDirectionKeys;
 import de.baumann.browser.view.NinjaWebView;
 
@@ -32,6 +36,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         Activity browser = null;
         try {
             verifySwipeReports();
+            verifyGoogleSearch();
+            String transcript = transcribeSample();
             assertEquals("launcher label", "Lens Navigator", getTargetContext().getApplicationInfo()
                     .loadLabel(getTargetContext().getPackageManager()).toString());
             Intent launch = new Intent(Intent.ACTION_MAIN)
@@ -74,6 +80,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                         <a id=link href="#destination">Open sample link</a>
                         <button disabled>Unavailable</button>
                         <button id=button onclick="document.body.dataset.clicked='yes'">Press button</button>
+                        <span id=mouse onclick="document.body.dataset.clicked='mouse'">Pointer target</span>
                         <label for=name>Example form</label>
                         <input id=name style="display:block;width:300px;height:48px" autocomplete=off>
                         <input id=secret type=password style="display:block;width:300px;height:48px"
@@ -98,6 +105,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertEquals("reverse swipe highlights previous link", "\"link\"", evaluate(web, "document.activeElement.id"));
             press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
             assertEquals("tap activates highlighted button", "\"yes\"", evaluate(web, "document.body.dataset.clicked"));
+            verifyMouseClick(activity, web);
             press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
             assertKeyboard(activity);
             assertImeHidden(web);
@@ -117,10 +125,11 @@ public final class BrowserSmokeTest extends Instrumentation {
                     evaluate(web, "document.getElementById('secret').value"));
             runOnMainSync(() -> ((BrowserActivity) activity).closeGlassesKeyboard());
             verifyScrollMode(activity, web);
+            verifyVoiceSearch(activity, web, transcript);
             assertExitedAfterBack(activity);
             waitForIdleSync();
             assertExitedAfterDoubleTap(launch);
-            result.putString("stream", "\nPASS: touchpad swipe, page link and button, field input, scrolling, direct exit\n"
+            result.putString("stream", "\nPASS: Google, offline speech, microphone controls, mouse click, touchpad, direct exit\n"
                     + "HTTPS page title: " + liveTitle + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
@@ -192,13 +201,140 @@ public final class BrowserSmokeTest extends Instrumentation {
         sendKeySync(new KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
         SystemClock.sleep(300);
         if (activity.hasWindowFocus()) throw new AssertionError("Hold did not open browser controls");
-        for (int i = 0; i < 6; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        for (int i = 0; i < 7; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         evaluate(web, "window.scrollTo(0, 0)");
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         if (Integer.parseInt(evaluate(web, "Math.round(window.scrollY)")) <= 0) {
             throw new AssertionError("A swipe did not scroll the page in reading mode");
         }
+    }
+
+    private void verifyGoogleSearch() {
+        String text = "tea & #نعناع";
+        Uri target = Uri.parse(BrowserUnit.queryWrapper(getTargetContext(), text));
+        assertEquals("default search host", "www.google.com", target.getHost());
+        assertEquals("search path", "/search", target.getPath());
+        assertEquals("search terms retain punctuation and Unicode", text, target.getQueryParameter("q"));
+        assertEquals("typed web address still opens directly", "https://example.com",
+                BrowserUnit.queryWrapper(getTargetContext(), "example.com"));
+    }
+
+    private String transcribeSample() throws Exception {
+        final short[] samples;
+        try (java.io.InputStream wav = getContext().getAssets().open("jfk.wav")) {
+            java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(wav.readAllBytes())
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            bytes.position(12);
+            short[] pcm = null;
+            while (bytes.remaining() >= 8) {
+                int chunk = bytes.getInt();
+                int size = bytes.getInt();
+                if (size < 0 || size > bytes.remaining()) break;
+                if (chunk == 0x61746164) { // "data"
+                    pcm = new short[Math.min(size / 2, 160_000)];
+                    bytes.asShortBuffer().get(pcm);
+                    break;
+                }
+                bytes.position(bytes.position() + size + (size & 1));
+            }
+            if (pcm == null) throw new AssertionError("Missing speech fixture samples");
+            samples = pcm;
+        }
+        String output = OfflineVoiceSearch.transcribe(getTargetContext().getAssets(), samples);
+        String normalized = output.toLowerCase(java.util.Locale.ROOT);
+        if (!normalized.contains("fellow americans") || !normalized.contains("country")) {
+            throw new AssertionError("Offline speech did not recognize the fixture: " + output);
+        }
+        return output;
+    }
+
+    private void verifyVoiceSearch(Activity activity, NinjaWebView web, String transcript) throws Exception {
+        String beforeRecording = currentUrl(web);
+        getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
+        press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_CENTER);
+        SystemClock.sleep(350);
+        java.lang.reflect.Field addressDialogView = BrowserActivity.class.getDeclaredField("dialogViewSearch");
+        addressDialogView.setAccessible(true);
+        View microphone = ((View) addressDialogView.get(activity)).findViewById(R.id.search_voice_button);
+        int[] position = new int[2];
+        runOnMainSync(() -> {
+            microphone.getLocationOnScreen(position);
+            position[0] += microphone.getWidth() / 2;
+            position[1] += microphone.getHeight() / 2;
+        });
+        clickPointer(null, position[0], position[1], false);
+        java.lang.reflect.Field voiceDialog = BrowserActivity.class.getDeclaredField("voiceSearchDialog");
+        voiceDialog.setAccessible(true);
+        if (voiceDialog.get(activity) == null) throw new AssertionError("Voice search dialog did not open");
+        press(KeyEvent.KEYCODE_BACK);
+        if (voiceDialog.get(activity) != null) throw new AssertionError("Voice search did not cancel");
+        assertEquals("canceled microphone did not navigate", beforeRecording, currentUrl(web));
+        runOnMainSync(() -> ((BrowserActivity) activity).hideSearch());
+        waitForIdleSync();
+
+        // Feed the independently verified offline result into the same completion action as the mic.
+        java.lang.reflect.Method submit = BrowserActivity.class.getDeclaredMethod("submitVoiceSearch", String.class);
+        submit.setAccessible(true);
+        AtomicReference<ReflectiveOperationException> error = new AtomicReference<>();
+        runOnMainSync(() -> {
+            try {
+                submit.invoke(activity, transcript);
+            } catch (ReflectiveOperationException failure) {
+                error.set(failure);
+            }
+        });
+        if (error.get() != null) throw error.get();
+        Uri target = Uri.EMPTY;
+        for (int i = 0; i < 20; i++) {
+            if ("www.google.com".equals(target.getHost())) break;
+            SystemClock.sleep(250);
+            target = Uri.parse(currentUrl(web));
+        }
+        assertEquals("voice result opens Google", "www.google.com", target.getHost());
+        assertEquals("voice result reaches Google unchanged", transcript, target.getQueryParameter("q"));
+    }
+
+    private String currentUrl(NinjaWebView web) {
+        AtomicReference<String> value = new AtomicReference<>("");
+        runOnMainSync(() -> value.set(web.getUrl() == null ? "" : web.getUrl()));
+        return value.get();
+    }
+
+    private void verifyMouseClick(Activity activity, NinjaWebView web) throws Exception {
+        evaluate(web, """
+                delete document.body.dataset.clicked;
+                window.pointerTest = [];
+                for (const type of ['pointerdown', 'pointerup', 'click']) {
+                  document.addEventListener(type, event =>
+                    window.pointerTest.push([type, event.target.id, event.pointerType, event.button]), true);
+                }
+                """);
+        java.lang.reflect.Field rokid = BrowserActivity.class.getDeclaredField("rokidTouchpad");
+        rokid.setAccessible(true);
+        setGlassesInput(activity, rokid, true);
+        try {
+            pointAtWebElement(activity, web, "mouse", true);
+            if (!"\"mouse\"".equals(evaluate(web, "document.body.dataset.clicked"))) {
+                throw new AssertionError("Mouse did not activate the pointed target: " + evaluate(web, "window.pointerTest"));
+            }
+            evaluate(web, "delete document.body.dataset.clicked");
+            pointAtWebElement(activity, web, "mouse", false);
+            assertEquals("mirrored click reaches the same target", "\"mouse\"",
+                    evaluate(web, "document.body.dataset.clicked"));
+        } finally {
+            setGlassesInput(activity, rokid, false);
+        }
+    }
+
+    private void setGlassesInput(Activity activity, java.lang.reflect.Field field, boolean enabled) {
+        runOnMainSync(() -> {
+            try {
+                field.setBoolean(activity, enabled);
+            } catch (IllegalAccessException failure) {
+                throw new IllegalStateException(failure);
+            }
+        });
     }
 
     private void touchpadGesture(Activity activity, int fromX, int toX) {
@@ -239,9 +375,15 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void tapWebField(NinjaWebView web, String id) throws Exception {
+        pointAtWebElement(null, web, id, false);
+    }
+
+    private void pointAtWebElement(Activity target, NinjaWebView web, String id, boolean mouse) throws Exception {
         String point = evaluate(web, """
                 (() => {
-                  const rect = document.getElementById('%s').getBoundingClientRect();
+                  const element = document.getElementById('%s');
+                  element.scrollIntoView({block: 'center', inline: 'nearest'});
+                  const rect = element.getBoundingClientRect();
                   const viewport = window.visualViewport;
                   const scale = viewport.scale * devicePixelRatio;
                   return [
@@ -252,20 +394,53 @@ public final class BrowserSmokeTest extends Instrumentation {
                 """.formatted(id));
         org.json.JSONArray coords = new org.json.JSONArray(point);
         int[] location = new int[2];
-        runOnMainSync(() -> web.getLocationOnScreen(location));
+        runOnMainSync(() -> {
+            if (target == null) web.getLocationOnScreen(location);
+            else web.getLocationInWindow(location);
+        });
         int x = location[0] + coords.getInt(0);
         int y = location[1] + coords.getInt(1);
+        clickPointer(target, x, y, mouse);
+    }
+
+    private void clickPointer(Activity target, int x, int y, boolean mouse) {
         long now = SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0);
-        MotionEvent up = MotionEvent.obtain(now, now + 20, MotionEvent.ACTION_UP, x, y, 0);
+        MotionEvent down = pointEvent(now, now, MotionEvent.ACTION_DOWN, x, y, mouse);
+        MotionEvent up = pointEvent(now, now + 20, MotionEvent.ACTION_UP, x, y, mouse);
         try {
-            sendPointerSync(down);
-            sendPointerSync(up);
+            if (target == null) {
+                sendPointerSync(down);
+                sendPointerSync(up);
+            } else {
+                runOnMainSync(() -> {
+                    target.dispatchTouchEvent(down);
+                    target.dispatchTouchEvent(up);
+                });
+            }
         } finally {
             down.recycle();
             up.recycle();
         }
         SystemClock.sleep(400);
+    }
+
+    private MotionEvent pointEvent(long down, long time, int action, int x, int y, boolean mouse) {
+        if (!mouse) {
+            MotionEvent touch = MotionEvent.obtain(down, time, action, x, y, 0);
+            touch.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            return touch;
+        }
+        MotionEvent.PointerProperties pointer = new MotionEvent.PointerProperties();
+        pointer.id = 0;
+        pointer.toolType = MotionEvent.TOOL_TYPE_MOUSE;
+        MotionEvent.PointerCoords coordinates = new MotionEvent.PointerCoords();
+        coordinates.x = x;
+        coordinates.y = y;
+        coordinates.pressure = action == MotionEvent.ACTION_DOWN ? 1 : 0;
+        return MotionEvent.obtain(down, time, action, 1, new MotionEvent.PointerProperties[]{pointer},
+                new MotionEvent.PointerCoords[]{coordinates}, 0,
+                action == MotionEvent.ACTION_DOWN ? MotionEvent.BUTTON_PRIMARY : 0,
+                1, 1, 0, 0, InputDevice.SOURCE_MOUSE, 0);
     }
 
     private String evaluate(NinjaWebView web, String expression) throws InterruptedException {

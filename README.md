@@ -9,6 +9,16 @@ This project is based on [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_B
 - Swipe forward or backward to highlight the next or previous link, button, or form field. Tap to open it or start typing.
 - Hold to open browser controls. Choose **Scroll page** to read with swipes or **Links and fields** to return to item selection.
 - Double-tap while viewing a page to exit. Use **Previous page** in browser controls to go back in web history.
+- Enter words in **Search or address** to search Google. Enter a web address to open that site.
+- Select the microphone beside the address field or choose **Voice search** in browser controls. Allow microphone access the first time. Say your query and pause. Transcription runs on the glasses, and the browser opens Google with the resulting text.
+- With a mouse connected to the Android device, click links, buttons, and fields at the pointer.
+
+## Build
+
+Initialize the Whisper source with `git submodule update --init --recursive`. The
+voice model is included in the repository. Build with Gradle, Android SDK 37, NDK
+28.2.13676358, and CMake 3.22.1. The project’s emulator verifier is
+`tools/Test-RokidBrowser.ps1`.
 
 ## FOSS Browser upstream
 

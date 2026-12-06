@@ -538,6 +538,7 @@ public class NinjaWebView extends WebView implements AlbumController {
     }
 
     private float editorTouchX, editorTouchY;
+    private boolean primaryMouseGesture;
 
     // The app creates its own connection when the user activates an editor.
     @Override
@@ -562,6 +563,32 @@ public class NinjaWebView extends WebView implements AlbumController {
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (GlassesPointer.isMouse(event)) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                primaryMouseGesture = event.getButtonState() == MotionEvent.BUTTON_PRIMARY;
+                editorTouchX = event.getX();
+                editorTouchY = event.getY();
+            }
+            if (primaryMouseGesture) {
+                // Keep the screen position even when the mouse source supplies only down/up.
+                MotionEvent touch = MotionEvent.obtain(event.getDownTime(), event.getEventTime(),
+                        action, event.getX(), event.getY(), event.getMetaState());
+                touch.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                try {
+                    boolean handled = super.onTouchEvent(touch);
+                    if (action == MotionEvent.ACTION_UP
+                            && Math.hypot(event.getX() - editorTouchX, event.getY() - editorTouchY)
+                            < 16 * getResources().getDisplayMetrics().density) {
+                        postDelayed(this::openGlassesEditor, 100);
+                    }
+                    return handled;
+                } finally {
+                    touch.recycle();
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) primaryMouseGesture = false;
+                }
+            }
+        }
         float density = getResources().getDisplayMetrics().density;
         float touchWidth = 28 * density;
 
@@ -572,7 +599,7 @@ public class NinjaWebView extends WebView implements AlbumController {
                 // 1. Prüfen: Ist der Scrollbalken aktuell überhaupt sichtbar? (z.B. 1,5 Sek. nach Scrollen)
                 boolean isScrollbarVisible = (SystemClock.uptimeMillis() - lastScrollTime) < 1500;
 
-                if (isScrollbarVisible && event.getX() >= getWidth() - touchWidth) {
+                if (!GlassesPointer.isDirectPointer(event) && isScrollbarVisible && event.getX() >= getWidth() - touchWidth) {
                     int range = computeVerticalScrollRange();
                     int extent = computeVerticalScrollExtent();
                     int maxOffset = range - extent;
@@ -649,6 +676,17 @@ public class NinjaWebView extends WebView implements AlbumController {
                 break;
         }
         return super.onTouchEvent(event);
+    }
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (primaryMouseGesture && GlassesPointer.isMouse(event)
+                && event.getActionButton() == MotionEvent.BUTTON_PRIMARY
+                && (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE)) {
+            return true;
+        }
+        return super.onGenericMotionEvent(event);
     }
 
 

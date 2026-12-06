@@ -24,3 +24,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Whisper speech recognition
+
+Lens Navigator uses [whisper.cpp v1.8.3](https://github.com/ggml-org/whisper.cpp/tree/v1.8.3)
+and the [multilingual Whisper Tiny Q5 model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny-q5_1.bin)
+for on-device voice search. Both are MIT licensed. The source license ships with
+the submodule and in the app assets. The bundled model SHA-256 is
+`818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7`.

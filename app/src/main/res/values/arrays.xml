@@ -4,6 +4,7 @@
 
     <!-- Search engine -->
     <string-array name="setting_entries_search_engine">
+        <item>Google</item>
         <item>Startpage</item>
         <item>Startpage (de)</item>
         <item>Duckduckgo</item>
@@ -15,6 +16,7 @@
 
     <string-array name="setting_values_search_engine">
         <item>0</item>
+        <item>11</item>
         <item>1</item>
         <item>4</item>
         <item>6</item>

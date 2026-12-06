@@ -5,6 +5,7 @@ import android.view.inputmethod.InputConnection;
 import de.baumann.browser.view.GlassesKeyboard;
 import de.baumann.browser.view.GlassesDirectionKeys;
 import de.baumann.browser.view.GlassesPageNavigation;
+import de.baumann.browser.view.GlassesPointer;
 import java.util.Locale;
 
 import static android.content.ContentValues.TAG;
@@ -149,6 +150,7 @@ import de.baumann.browser.view.AdapterTabs;
 import de.baumann.browser.view.CatToast;
 import de.baumann.browser.view.DialogCustomRedirects;
 import de.baumann.browser.unit.BrowserUnit;
+import de.baumann.browser.unit.OfflineVoiceSearch;
 import de.baumann.browser.unit.DeleteUtils;
 import de.baumann.browser.unit.PermissionCallback;
 import de.baumann.browser.unit.PermissionUtils;
@@ -303,6 +305,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private Uri cameraPhotoUri;
     private File currentPhotoFile;
     private ActivityResultLauncher<String> requestCameraPermissionLauncher;
+    private ActivityResultLauncher<String> requestVoicePermissionLauncher;
+    private OfflineVoiceSearch voiceSearch;
+    private androidx.appcompat.app.AlertDialog voiceSearchDialog;
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -425,6 +430,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         // 4. Launcher & Dialoge initialisieren
         requestCameraPermissionLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::startCustomFileChooser);
+        voiceSearch = new OfflineVoiceSearch(this);
+        requestVoicePermissionLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+            if (granted) listenForSearch();
+            else {
+                CatToast.show(this, R.string.rokid_voice_permission, 3);
+                restoreAddressKeyboard();
+            }
+        });
 
         // Dialog: Übersicht
         final MaterialAlertDialogBuilder builderOverview = new MaterialAlertDialogBuilder(context);
@@ -587,6 +600,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        if (GlassesPointer.isDirectPointer(event)) return super.dispatchTouchEvent(event);
         boolean touchpad = rokidTouchpad || event.isFromSource(InputDevice.SOURCE_TOUCHPAD);
         if (!touchpad || ninjaWebView == null || glassesKeyboard != null || customView != null
                 || searchOnSiteLayout.getVisibility() == VISIBLE) {
@@ -695,7 +709,15 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     @Override
+    protected void onStop() {
+        if (voiceSearch != null) voiceSearch.cancel();
+        if (voiceSearchDialog != null) voiceSearchDialog.dismiss();
+        super.onStop();
+    }
+
+    @Override
     public void onDestroy() {
+        if (voiceSearch != null) voiceSearch.close();
         closeGlassesKeyboard();
         Context appContext = getApplicationContext();
         DeleteUtils.checkAndExecuteAutoDelete(appContext);
@@ -1278,6 +1300,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         TextInputLayout search_textField = dialogViewSearch.findViewById(R.id.search_textField);
         search_input = dialogViewSearch.findViewById(R.id.search_input);
+        dialogViewSearch.findViewById(R.id.search_voice_button).setOnClickListener(view -> requestVoiceSearch());
 
         search_textField.setStartIconOnClickListener(v -> {
             if (TextUtils.isEmpty(search_input.getText())) hideSearch();
@@ -1348,8 +1371,76 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 .hide(WindowInsetsCompat.Type.systemBars());
         search_input.requestFocus();
         search_input.selectAll();
-        search_input.post(() -> openNativeGlassesEditor(search_input,
-                () -> handleFinalSearch(search_input.getText().toString().trim())));
+        restoreAddressKeyboard();
+    }
+
+    private void restoreAddressKeyboard() {
+        if (isFinishing() || dialogSearch == null || !dialogSearch.isShowing()) return;
+        search_input.post(() -> {
+            if (voiceSearchDialog != null || !dialogSearch.isShowing()) return;
+            search_input.requestFocus();
+            openNativeGlassesEditor(search_input, () -> handleFinalSearch(search_input.getText().toString().trim()));
+        });
+    }
+
+    private void requestVoiceSearch() {
+        if (isFinishing() || ninjaWebView == null || voiceSearchDialog != null) return;
+        closeGlassesKeyboard();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestVoicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+        } else {
+            listenForSearch();
+        }
+    }
+
+    private void listenForSearch() {
+        if (isFinishing() || ninjaWebView == null || voiceSearchDialog != null
+                || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return;
+        final androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
+                .setTitle(R.string.rokid_voice_search)
+                .setMessage(R.string.rokid_voice_listening)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        voiceSearchDialog = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (voiceSearchDialog != dialog) return;
+            voiceSearchDialog = null;
+            voiceSearch.cancel();
+            if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                restoreAddressKeyboard();
+            }
+        });
+        dialog.show();
+        final Window window = Objects.requireNonNull(dialog.getWindow());
+        window.setBackgroundDrawableResource(android.R.color.black);
+        WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).requestFocus();
+
+        voiceSearch.start(new OfflineVoiceSearch.Listener() {
+            @Override public void onTranscribing() {
+                dialog.setMessage(getString(R.string.rokid_voice_processing));
+            }
+
+            @Override public void onResult(String transcript) {
+                if (transcript.isEmpty()) {
+                    CatToast.show(BrowserActivity.this, R.string.rokid_voice_no_speech, 3);
+                } else {
+                    submitVoiceSearch(transcript);
+                }
+                dialog.dismiss();
+            }
+
+            @Override public void onError() {
+                CatToast.show(BrowserActivity.this, R.string.rokid_voice_error, 3);
+                dialog.dismiss();
+            }
+        });
+    }
+
+    private void submitVoiceSearch(String transcript) {
+        if (isFinishing() || ninjaWebView == null || transcript.trim().isEmpty()) return;
+        hideSearch();
+        ninjaWebView.loadUrl(BrowserUnit.googleSearchUrl(transcript.trim()));
     }
 
     private void openNativeGlassesEditor(EditText editor, Runnable submit) {
@@ -1366,7 +1457,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         glassesKeyboard = new GlassesKeyboard(editor, connection, info,
                 () -> editor.isShown() && editor.hasFocus()
                         && (!pageEditor || (ninjaWebView == editor && editor.onCheckIsTextEditor())),
-                submit, () -> glassesKeyboard = null);
+                submit, editor == search_input ? this::requestVoiceSearch : null, () -> glassesKeyboard = null);
         int offsetDp = (editor == search_input ? 90 : 32) - displayOffset;
         glassesKeyboard.show(glassesPixels(offsetDp));
         return true;
@@ -1388,36 +1479,37 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void showGlassesMenu() {
-        final CharSequence[] actions = {"Search or address", "Links and fields", "Favorites", "Find on page",
+        final CharSequence[] actions = {"Search or address", getString(R.string.rokid_voice_search), "Links and fields", "Favorites", "Find on page",
                 "Save favorite", "Settings", "Scroll page", "Previous page"};
         final androidx.appcompat.app.AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
                 .setItems(actions, (dialog, index) -> {
                     switch (index) {
                         case 0 -> openGlassesAddress();
-                        case 1 -> {
+                        case 1 -> requestVoiceSearch();
+                        case 2 -> {
                             fieldNavigation = true;
                             updateNavigationHint();
                             ninjaWebView.post(() -> {
                                 if (fieldNavigation && !isFinishing()) moveOnPage(1);
                             });
                         }
-                        case 2 -> showOverview();
-                        case 3 -> searchOnSite();
-                        case 4 -> {
+                        case 3 -> showOverview();
+                        case 4 -> searchOnSite();
+                        case 5 -> {
                             String url = ninjaWebView.getUrl();
                             if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
                                 saveBookmark(ninjaWebView.getTitle() == null ? url : ninjaWebView.getTitle(), url);
                             }
                         }
-                        case 5 -> showDisplayPosition();
-                        case 6 -> {
+                        case 6 -> showDisplayPosition();
+                        case 7 -> {
                             fieldNavigation = false;
                             pageItemSelected = false;
                             pageNavigationGeneration++;
                             GlassesPageNavigation.clear(ninjaWebView);
                             updateNavigationHint();
                         }
-                        case 7 -> goToPreviousPage();
+                        case 8 -> goToPreviousPage();
                     }
                 }).create();
         menu.show();

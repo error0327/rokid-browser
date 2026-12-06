@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.22)
+project(lens_speech LANGUAGES C CXX)
+
+# Debug APKs are also installed directly on glasses.
+add_compile_options("$<$<CONFIG:Debug>:-O3>")
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
+set(GGML_AVX OFF CACHE BOOL "" FORCE)
+set(GGML_AVX2 OFF CACHE BOOL "" FORCE)
+set(GGML_FMA OFF CACHE BOOL "" FORCE)
+set(GGML_F16C OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/whisper" whisper-build)
+add_library(lens_speech SHARED search_speech.cpp)
+target_compile_features(lens_speech PRIVATE cxx_std_17)
+target_link_libraries(lens_speech PRIVATE whisper android log)

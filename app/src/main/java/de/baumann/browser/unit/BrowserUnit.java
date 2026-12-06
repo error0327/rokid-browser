@@ -81,8 +81,6 @@ public class BrowserUnit {
             SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
             String customSearchEngine = sp.getString("sp_search_engine_custom", "");
             String customSearches = sp.getString("sp_search_customSearches", "");
-            query = query.replace("&", "%26");
-            query = query.replace("#", "");
             //Override UserAgent if own UserAgent is defined
             if (!sp.contains("searchEngineSwitch")) {
                 //if new switch_text_preference has never been used initialize the switch
@@ -93,24 +91,31 @@ public class BrowserUnit {
                 }
             }
 
+            String legacyQuery = query.replace("&", "%26").replace("#", "");
             if (!customSearches.isEmpty()) {
-                return customSearches + query;
+                return customSearches + legacyQuery;
             } else if (sp.getBoolean("searchEngineSwitch", false)) {
                 //if new switch_text_preference has never been used initialize the switch
-                return customSearchEngine + query;
+                return customSearchEngine + legacyQuery;
             } else {
                 final int i = Integer.parseInt(Objects.requireNonNull(sp.getString("sp_search_engine", "0")));
                 return switch (i) {
-                    case 0 -> "https://startpage.com/do/search?query=" + query;
-                    case 1 -> "https://startpage.com/do/search?lui=deu&language=deutsch&query=" + query;
-                    case 4 -> "https://duckduckgo.com/?q=" + query;
-                    case 6 -> "https://searx.be/?q=" + query;
-                    case 7 -> "https://www.qwant.com/?q=" + query;
-                    case 8 -> "https://www.ecosia.org/search?q=" + query;
-                    default -> "https://www.mojeek.com/search?q=" + query;
+                    case 0 -> googleSearchUrl(query);
+                    case 11 -> "https://startpage.com/do/search?query=" + legacyQuery;
+                    case 1 -> "https://startpage.com/do/search?lui=deu&language=deutsch&query=" + legacyQuery;
+                    case 4 -> "https://duckduckgo.com/?q=" + legacyQuery;
+                    case 6 -> "https://searx.be/?q=" + legacyQuery;
+                    case 7 -> "https://www.qwant.com/?q=" + legacyQuery;
+                    case 8 -> "https://www.ecosia.org/search?q=" + legacyQuery;
+                    default -> "https://www.mojeek.com/search?q=" + legacyQuery;
                 };
             }
         }
+    }
+
+    public static String googleSearchUrl(String query) {
+        return new Uri.Builder().scheme("https").authority("www.google.com").appendPath("search")
+                .appendQueryParameter("q", query).build().toString();
     }
 
     public static void clearBookmark(Context context) {
