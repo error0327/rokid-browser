@@ -48,10 +48,12 @@ public final class BrowserSmokeTest extends Instrumentation {
             Activity activity = browser;
             SystemClock.sleep(1000);
 
-            if (activity.hasWindowFocus()) press(KeyEvent.KEYCODE_MENU);
+            NinjaWebView initialWeb = launchWebView(activity);
+            verifyGoogleHomeToolbar(activity, initialWeb);
             press(KeyEvent.KEYCODE_DPAD_CENTER);
             SystemClock.sleep(1000);
             assertKeyboard(activity);
+            assertEquals("the Google query starts empty", "", addressText(activity));
             typeA();
             assertEquals("address edit", "a", addressText(activity));
             sendKeyDownUpSync(KeyEvent.KEYCODE_DEL);
@@ -60,18 +62,14 @@ public final class BrowserSmokeTest extends Instrumentation {
             press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER);
 
-            AtomicReference<NinjaWebView> webRef = new AtomicReference<>();
-            runOnMainSync(() -> {
-                NinjaWebView web = findWeb(activity.findViewById(R.id.main_content));
-                webRef.set(web);
-            });
-            NinjaWebView web = webRef.get();
-            if (web == null) throw new AssertionError("No WebView on launch");
-            SystemClock.sleep(1000);
-            AtomicReference<String> url = new AtomicReference<>();
-            runOnMainSync(() -> url.set(web.getUrl()));
-            assertEquals("address loaded on Go", "https://example.com/", url.get());
-            String liveTitle = evaluate(web, "document.title");
+            assertGoogleResults(initialWeb, "example.com");
+            assertEquals("the search term shown in the address bar", "example.com", toolbarText(activity));
+            press(KeyEvent.KEYCODE_MENU);
+            getTargetContext().startActivity(new Intent(launch));
+            SystemClock.sleep(900);
+            NinjaWebView web = launchWebView(activity);
+            assertGoogleHome(activity, web);
+
             runOnMainSync(() -> {
                 web.getSettings().setJavaScriptEnabled(true);
                 web.loadDataWithBaseURL("https://navigation.test/", """
@@ -91,9 +89,18 @@ public final class BrowserSmokeTest extends Instrumentation {
             SystemClock.sleep(800);
             touchpadGesture(activity, 120, 370);
             SystemClock.sleep(200);
+            assertToolbarSelection(activity, false, true);
+            touchpadGesture(activity, 120, 370);
+            SystemClock.sleep(200);
             assertEquals("first swipe highlights link", "\"link\"", evaluate(web, "document.activeElement.id"));
             assertEquals("selected link has a bright focus ring", "\"rgb(112, 255, 138)\"",
                     evaluate(web, "getComputedStyle(document.activeElement).outlineColor"));
+            press(KeyEvent.KEYCODE_DPAD_LEFT);
+            assertToolbarSelection(activity, false, true);
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertToolbarSelection(activity, false, false);
+            assertEquals("right from mic returns to first page item", "\"link\"",
+                    evaluate(web, "document.activeElement.id"));
             press(KeyEvent.KEYCODE_DPAD_CENTER);
             assertEquals("tap opens highlighted link", "\"#destination\"", evaluate(web, "location.hash"));
             evaluate(web, "history.back()");
@@ -129,13 +136,75 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertExitedAfterBack(activity);
             waitForIdleSync();
             assertExitedAfterDoubleTap(launch);
-            result.putString("stream", "\nPASS: Google, offline speech, microphone controls, mouse click, touchpad, direct exit\n"
-                    + "HTTPS page title: " + liveTitle + "\n");
+            result.putString("stream", "\nPASS: direct Google launch, address and microphone focus, Google search, "
+                    + "offline speech, page navigation, mouse click, touchpad, direct exit\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + failure + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private NinjaWebView launchWebView(Activity activity) {
+        AtomicReference<NinjaWebView> web = new AtomicReference<>();
+        runOnMainSync(() -> web.set(findWeb(activity.findViewById(R.id.main_content))));
+        if (web.get() == null) throw new AssertionError("No WebView on launch");
+        return web.get();
+    }
+
+    private void verifyGoogleHomeToolbar(Activity activity, NinjaWebView web) throws Exception {
+        assertGoogleHome(activity, web);
+        getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertToolbarSelection(activity, false, true);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        if (voiceDialog(activity) == null) throw new AssertionError("The toolbar microphone did not open");
+        press(KeyEvent.KEYCODE_BACK);
+        if (voiceDialog(activity) != null) throw new AssertionError("The toolbar microphone did not cancel");
+        press(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertToolbarSelection(activity, true, false);
+    }
+
+    private void assertGoogleHome(Activity activity, NinjaWebView web) {
+        if (!activity.hasWindowFocus()) throw new AssertionError("A dialog covered Google on launch");
+        Uri home = Uri.EMPTY;
+        for (int i = 0; i < 20; i++) {
+            home = Uri.parse(currentUrl(web));
+            if ("www.google.com".equals(home.getHost()) || "google.com".equals(home.getHost())) break;
+            SystemClock.sleep(250);
+        }
+        if (!"www.google.com".equals(home.getHost()) && !"google.com".equals(home.getHost())) {
+            throw new AssertionError("The launch page was not Google");
+        }
+        assertEquals("Google homepage path", "/", home.getPath());
+        assertToolbarSelection(activity, true, false);
+        assertEquals("startup address label", "google.com", toolbarText(activity));
+    }
+
+    private String toolbarText(Activity activity) {
+        AtomicReference<String> value = new AtomicReference<>();
+        runOnMainSync(() -> value.set(((android.widget.TextView) activity.findViewById(R.id.appbar_URL)).getText().toString()));
+        return value.get();
+    }
+
+    private void assertToolbarSelection(Activity activity, boolean address, boolean microphone) {
+        java.util.concurrent.atomic.AtomicBoolean valid = new java.util.concurrent.atomic.AtomicBoolean();
+        runOnMainSync(() -> {
+            View addressView = activity.findViewById(R.id.appBar);
+            View voiceView = activity.findViewById(R.id.rokid_omnibox_mic);
+            android.graphics.Rect addressBounds = new android.graphics.Rect();
+            android.graphics.Rect voiceBounds = new android.graphics.Rect();
+            valid.set(addressView.isSelected() == address && voiceView.isSelected() == microphone
+                    && addressView.getGlobalVisibleRect(addressBounds)
+                    && voiceView.getGlobalVisibleRect(voiceBounds) && addressBounds.right <= voiceBounds.left);
+        });
+        if (!valid.get()) throw new AssertionError("Unexpected address or microphone selection");
+    }
+
+    private Object voiceDialog(Activity activity) throws ReflectiveOperationException {
+        java.lang.reflect.Field field = BrowserActivity.class.getDeclaredField("voiceSearchDialog");
+        field.setAccessible(true);
+        return field.get(activity);
     }
 
     private void typeA() {
@@ -179,8 +248,6 @@ public final class BrowserSmokeTest extends Instrumentation {
     private void assertExitedAfterDoubleTap(Intent launch) {
         Activity reopened = startActivitySync(new Intent(launch));
         SystemClock.sleep(700);
-        // A blank launch opens the browser controls. Dismiss that panel to reach the page.
-        if (!reopened.hasWindowFocus()) press(KeyEvent.KEYCODE_BACK);
         touchpadGesture(reopened, 240, 240);
         SystemClock.sleep(90);
         touchpadGesture(reopened, 240, 240);
@@ -264,11 +331,9 @@ public final class BrowserSmokeTest extends Instrumentation {
             position[1] += microphone.getHeight() / 2;
         });
         clickPointer(null, position[0], position[1], false);
-        java.lang.reflect.Field voiceDialog = BrowserActivity.class.getDeclaredField("voiceSearchDialog");
-        voiceDialog.setAccessible(true);
-        if (voiceDialog.get(activity) == null) throw new AssertionError("Voice search dialog did not open");
+        if (voiceDialog(activity) == null) throw new AssertionError("Voice search dialog did not open");
         press(KeyEvent.KEYCODE_BACK);
-        if (voiceDialog.get(activity) != null) throw new AssertionError("Voice search did not cancel");
+        if (voiceDialog(activity) != null) throw new AssertionError("Voice search did not cancel");
         assertEquals("canceled microphone did not navigate", beforeRecording, currentUrl(web));
         runOnMainSync(() -> ((BrowserActivity) activity).hideSearch());
         waitForIdleSync();
@@ -285,14 +350,20 @@ public final class BrowserSmokeTest extends Instrumentation {
             }
         });
         if (error.get() != null) throw error.get();
+        assertGoogleResults(web, transcript);
+        assertEquals("the spoken search term shown in the address bar", transcript, toolbarText(activity));
+    }
+
+    private void assertGoogleResults(NinjaWebView web, String query) {
         Uri target = Uri.EMPTY;
         for (int i = 0; i < 20; i++) {
-            if ("www.google.com".equals(target.getHost())) break;
+            if ("www.google.com".equals(target.getHost()) && "/search".equals(target.getPath())) break;
             SystemClock.sleep(250);
             target = Uri.parse(currentUrl(web));
         }
-        assertEquals("voice result opens Google", "www.google.com", target.getHost());
-        assertEquals("voice result reaches Google unchanged", transcript, target.getQueryParameter("q"));
+        assertEquals("search opens Google", "www.google.com", target.getHost());
+        assertEquals("opens Google's results path", "/search", target.getPath());
+        assertEquals("search reaches Google unchanged", query, target.getQueryParameter("q"));
     }
 
     private String currentUrl(NinjaWebView web) {

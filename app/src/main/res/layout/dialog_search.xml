@@ -22,7 +22,7 @@
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
         android:layout_toStartOf="@+id/search_voice_button"
-        android:hint="@string/main_omnibox_input_hint"
+        android:hint="@string/rokid_search_google"
         android:paddingHorizontal="@dimen/spacing_large"
         android:paddingTop="@dimen/spacing_small"
         android:paddingBottom="@dimen/spacing_large"
@@ -40,7 +40,7 @@
             android:id="@+id/search_input"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:inputType="text|textUri"
+            android:inputType="text"
             android:selectAllOnFocus="true" />
 
     </com.google.android.material.textfield.TextInputLayout>

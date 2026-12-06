@@ -192,6 +192,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private TextInputEditText search_input;
     private EditText searchOnSiteInput;
     private GlassesKeyboard glassesKeyboard;
+    private static final String GOOGLE_HOME = "https://www.google.com/";
+    private enum BrowserTarget { ADDRESS, MICROPHONE, PAGE }
+    private BrowserTarget browserTarget = BrowserTarget.ADDRESS;
     private boolean fieldNavigation = true;
     private boolean pageItemSelected;
     private int pageNavigationGeneration;
@@ -308,6 +311,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private ActivityResultLauncher<String> requestVoicePermissionLauncher;
     private OfflineVoiceSearch voiceSearch;
     private androidx.appcompat.app.AlertDialog voiceSearchDialog;
+    private androidx.appcompat.app.AlertDialog glassesControlsDialog;
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -587,7 +591,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (direction == 0 && !tap) return false;
         if (pageTouchActive || event.getEventTime() - lastPageTouch < 65) return true;
         if (direction != 0) {
-            if (directionKeys.take(event)) moveOnPage(direction);
+            if (directionKeys.take(event)) moveSelection(direction);
         } else if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
             if (event.getEventTime() - event.getDownTime() >= android.view.ViewConfiguration.getLongPressTimeout()) {
                 showGlassesMenu();
@@ -620,11 +624,47 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             float x = event.getX() - pageTouchX;
             float y = event.getY() - pageTouchY;
             float distance = Math.abs(x) > Math.abs(y) ? x : y;
-            if (!pageTouchHeld && Math.abs(distance) >= glassesPixels(24)) moveOnPage(distance > 0 ? 1 : -1);
+            if (!pageTouchHeld && Math.abs(distance) >= glassesPixels(24)) moveSelection(distance > 0 ? 1 : -1);
         } else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
             pageTouchActive = false;
         }
         return true;
+    }
+
+    private void moveSelection(int direction) {
+        switch (browserTarget) {
+            case ADDRESS -> {
+                if (direction > 0) selectBrowserTarget(BrowserTarget.MICROPHONE);
+            }
+            case MICROPHONE -> {
+                if (direction < 0) {
+                    selectBrowserTarget(BrowserTarget.ADDRESS);
+                } else {
+                    fieldNavigation = true;
+                    selectBrowserTarget(BrowserTarget.PAGE);
+                    moveOnPage(1);
+                }
+            }
+            case PAGE -> {
+                if (fieldNavigation && !pageItemSelected && direction < 0) {
+                    selectBrowserTarget(BrowserTarget.MICROPHONE);
+                } else {
+                    moveOnPage(direction);
+                }
+            }
+        }
+    }
+
+    private void selectBrowserTarget(BrowserTarget target) {
+        if (browserTarget != target) {
+            if (browserTarget == BrowserTarget.PAGE && pageItemSelected) {
+                GlassesPageNavigation.clear(ninjaWebView);
+            }
+            browserTarget = target;
+            pageItemSelected = false;
+            pageNavigationGeneration++;
+        }
+        updateNavigationHint();
     }
 
     private void moveOnPage(int direction) {
@@ -641,13 +681,25 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             if ("native".equals(result)) {
                 sendWebKey(web, KeyEvent.KEYCODE_TAB, direction < 0 ? KeyEvent.META_SHIFT_ON : 0);
             }
-            pageItemSelected = !"controls".equals(result);
-            updateNavigationHint();
+            if ("controls".equals(result)) {
+                selectBrowserTarget(direction < 0 ? BrowserTarget.MICROPHONE : BrowserTarget.ADDRESS);
+            } else {
+                pageItemSelected = true;
+                updateNavigationHint();
+            }
         });
     }
 
     private void tapPage() {
         if (ninjaWebView == null) return;
+        if (browserTarget == BrowserTarget.ADDRESS) {
+            openGlassesAddress();
+            return;
+        }
+        if (browserTarget == BrowserTarget.MICROPHONE) {
+            requestVoiceSearch();
+            return;
+        }
         if (!fieldNavigation || !pageItemSelected) {
             showGlassesMenu();
             return;
@@ -663,15 +715,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             } else if ("native".equals(result)) {
                 if (!web.openGlassesEditor()) sendWebKey(web, KeyEvent.KEYCODE_ENTER, 0);
             } else if ("controls".equals(result)) {
-                pageItemSelected = false;
-                updateNavigationHint();
-                showGlassesMenu();
+                selectBrowserTarget(BrowserTarget.ADDRESS);
             }
         });
     }
 
     private boolean isCurrentPage(NinjaWebView web, int generation) {
-        return !isFinishing() && fieldNavigation && web == ninjaWebView && generation == pageNavigationGeneration;
+        return !isFinishing() && browserTarget == BrowserTarget.PAGE && fieldNavigation
+                && web == ninjaWebView && generation == pageNavigationGeneration;
     }
 
     private void sendWebKey(NinjaWebView web, int code, int modifiers) {
@@ -705,6 +756,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             dispatchIntent(intent);
             intent.setAction("");
             intent.setData(null);
+        } else if (currentAlbumController == null) {
+            openGoogleHome();
         }
     }
 
@@ -1210,6 +1263,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         appBar_title = findViewById(R.id.appBar_title);
         contentView = findViewById(android.R.id.content);
         appBar_buttons = findViewById(R.id.appBar_buttons);
+        findViewById(R.id.rokid_omnibox_mic).setOnClickListener(view -> {
+            selectBrowserTarget(BrowserTarget.MICROPHONE);
+            requestVoiceSearch();
+        });
+        updateNavigationHint();
         final FloatingActionButton fab_showAppBar = findViewById(R.id.fab_showAppBar);
 
         fab_showAppBar.setOnClickListener(v1 -> {
@@ -1254,9 +1312,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         appBar.setOnClickListener(view -> openGlassesAddress());
 
         appBar.setOnLongClickListener(v -> {
-            sp.edit().putBoolean("hideToolbar", true).apply();
-            animateAppBar(appBar, appBar_buttons, 275f);
-            animateAppBar(searchOnSiteLayout, appBar_buttons, 275f);
+            showGlassesMenu();
             return true;
         });
 
@@ -1352,18 +1408,23 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     // FINALE SUCHABFRAGE AUSFÜHREN
     // ==========================================
     private void handleFinalSearch(final String query) {
-        if (!query.isEmpty() && !query.equals(ninjaWebView.getUrl())) {
-            ninjaWebView.loadUrl(query);
-            hideSearch();
-        } else {
+        String term = query.trim();
+        if (term.isEmpty()) {
             CatToast.show(this, R.string.toast_input_empty, 3);
+            return;
         }
+        search_input.setText(term);
+        ((TextView) findViewById(R.id.appbar_URL)).setText(term);
+        hideSearch();
+        fieldNavigation = true;
+        selectBrowserTarget(BrowserTarget.PAGE);
+        ninjaWebView.loadUrl(BrowserUnit.googleSearchUrl(term));
     }
 
     private void openGlassesAddress() {
+        selectBrowserTarget(BrowserTarget.ADDRESS);
         initSearch();
-        String url = ninjaWebView.getUrl();
-        search_input.setText(url == null || "about:blank".equals(url) ? "" : url);
+        search_input.setText(googleQueryFromUrl(ninjaWebView.getUrl()));
         search_input.setShowSoftInputOnFocus(false);
         dialogSearch.show();
         final Window searchWindow = Objects.requireNonNull(dialogSearch.getWindow());
@@ -1439,8 +1500,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void submitVoiceSearch(String transcript) {
         if (isFinishing() || ninjaWebView == null || transcript.trim().isEmpty()) return;
-        hideSearch();
-        ninjaWebView.loadUrl(BrowserUnit.googleSearchUrl(transcript.trim()));
+        handleFinalSearch(transcript);
     }
 
     private void openNativeGlassesEditor(EditText editor, Runnable submit) {
@@ -1479,16 +1539,21 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void showGlassesMenu() {
-        final CharSequence[] actions = {"Search or address", getString(R.string.rokid_voice_search), "Links and fields", "Favorites", "Find on page",
-                "Save favorite", "Settings", "Scroll page", "Previous page"};
+        if (glassesControlsDialog != null) return;
+        final CharSequence[] actions = {getString(R.string.rokid_search_google), getString(R.string.rokid_voice_search),
+                "Links and fields", "Favorites", "Find on page", "Save favorite", "Settings", "Scroll page",
+                "Previous page", "More options"};
         final androidx.appcompat.app.AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
                 .setItems(actions, (dialog, index) -> {
                     switch (index) {
                         case 0 -> openGlassesAddress();
-                        case 1 -> requestVoiceSearch();
+                        case 1 -> {
+                            selectBrowserTarget(BrowserTarget.MICROPHONE);
+                            requestVoiceSearch();
+                        }
                         case 2 -> {
                             fieldNavigation = true;
-                            updateNavigationHint();
+                            selectBrowserTarget(BrowserTarget.PAGE);
                             ninjaWebView.post(() -> {
                                 if (fieldNavigation && !isFinishing()) moveOnPage(1);
                             });
@@ -1507,11 +1572,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                             pageItemSelected = false;
                             pageNavigationGeneration++;
                             GlassesPageNavigation.clear(ninjaWebView);
-                            updateNavigationHint();
+                            selectBrowserTarget(BrowserTarget.PAGE);
                         }
                         case 8 -> goToPreviousPage();
+                        case 9 -> showOverflow(null, 0, ninjaWebView.getTitle(), ninjaWebView.getUrl(), null, null, 0);
                     }
                 }).create();
+        glassesControlsDialog = menu;
+        menu.setOnDismissListener(dialog -> glassesControlsDialog = null);
         menu.show();
         configureGlassesList(menu);
     }
@@ -1567,9 +1635,15 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void updateNavigationHint() {
-        android.widget.TextView hint = findViewById(R.id.page_navigation_hint);
-        if (!fieldNavigation) hint.setText(R.string.rokid_scroll_hint);
-        else hint.setText(pageItemSelected ? R.string.rokid_selected_hint : R.string.rokid_links_hint);
+        final TextView hint = findViewById(R.id.page_navigation_hint);
+        findViewById(R.id.appBar).setSelected(browserTarget == BrowserTarget.ADDRESS);
+        findViewById(R.id.rokid_omnibox_mic).setSelected(browserTarget == BrowserTarget.MICROPHONE);
+        hint.setText(switch (browserTarget) {
+            case ADDRESS -> R.string.rokid_address_hint;
+            case MICROPHONE -> R.string.rokid_mic_hint;
+            case PAGE -> !fieldNavigation ? R.string.rokid_scroll_hint
+                    : pageItemSelected ? R.string.rokid_selected_hint : R.string.rokid_links_hint;
+        });
     }
 
     @SuppressLint("UnsafeOptInUsageError")
@@ -1611,9 +1685,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         }
 
         final TextView overflowURL = findViewById(R.id.appbar_URL);
-        if (overflowURL != null && !url.contentEquals(overflowURL.getText())) {
-            overflowURL.setText(url);
-            HelperUtils.setHighlightedText(context, overflowURL, HelperUtils.domain(url), url);
+        final String googleQuery = googleQueryFromUrl(url);
+        final String addressLabel = !googleQuery.isEmpty() ? googleQuery
+                : isGoogleHome(url) ? getString(R.string.rokid_google_host) : url;
+        if (overflowURL != null && !addressLabel.contentEquals(overflowURL.getText())) {
+            overflowURL.setText(addressLabel);
         }
 
         // 6. Live-Favicon flackerfrei setzen (nutzt das Tag des ImageViews aus FaviconHelper)
@@ -2810,6 +2886,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         getIntent().setAction("");
         if ("".equals(action)) {
             Log.i(TAG, "resumed FOSS browser");
+        } else if (Intent.ACTION_MAIN.equals(action)) {
+            openGoogleHome();
+            return;
         } else if (null != filePathCallback) {
             filePathCallback = null;
         } else if (Intent.ACTION_VIEW.equals(action) && null != dataUri
@@ -2950,10 +3029,49 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             addAlbum(null, url, true);
         } else if (1 > BrowserContainer.size()) {
             addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "about:blank"), true);
-            if (Intent.ACTION_MAIN.equals(action)) findViewById(R.id.main).post(this::showGlassesMenu);
         }
 
         if (sp.getBoolean("start_overview", false)) showOverview();
+    }
+
+    private void openGoogleHome() {
+        if (glassesControlsDialog != null) glassesControlsDialog.dismiss();
+        if (voiceSearchDialog != null) voiceSearchDialog.dismiss();
+        hideSearch();
+        hideOverview();
+        closeGlassesKeyboard();
+        fieldNavigation = true;
+        selectBrowserTarget(BrowserTarget.ADDRESS);
+        searchOnSiteLayout.setVisibility(GONE);
+        appBar.setVisibility(VISIBLE);
+        appBar.setTranslationY(0f);
+        appBar_buttons.setTranslationY(0f);
+        for (AlbumController album : BrowserContainer.list()) {
+            if (album instanceof NinjaWebView web && isGoogleHome(web.getUrl())) {
+                if (album != currentAlbumController) showAlbum(album);
+                return;
+            }
+        }
+        addAlbum(getString(R.string.rokid_google_host), GOOGLE_HOME, true);
+    }
+
+    private static boolean isGoogleHome(String url) {
+        if (url == null) return false;
+        final Uri uri = Uri.parse(url);
+        return "https".equalsIgnoreCase(uri.getScheme()) && isGoogleHost(uri.getHost())
+                && ("/".equals(uri.getPath()) || TextUtils.isEmpty(uri.getPath()));
+    }
+
+    private static boolean isGoogleHost(String host) {
+        return "www.google.com".equalsIgnoreCase(host) || "google.com".equalsIgnoreCase(host);
+    }
+
+    private static String googleQueryFromUrl(String url) {
+        if (url == null) return "";
+        final Uri uri = Uri.parse(url);
+        if (!isGoogleHost(uri.getHost()) || !"/search".equals(uri.getPath())) return "";
+        final String query = uri.getQueryParameter("q");
+        return query == null ? "" : query;
     }
 
     private String readTextFromUri(final Context context, final Uri uri) {
@@ -2976,35 +3094,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         final NinjaWebView newWebView = new NinjaWebView(context);
 
-        // 1. Scroll-Animation für AppBar und Buttons
-        int[] lastScrollY = {0};
-        Handler scrollHandler = new Handler(Looper.getMainLooper());
-        final LinearLayout appBarButtons = findViewById(R.id.appBar_buttons);
-
-        Runnable scrollRunnable = () -> {
-            final int currentScrollY = newWebView.getScrollY();
-            if (lastScrollY[0] > currentScrollY && !sp.getBoolean("hideToolbar", false)) {
-                final ObjectAnimator animAppBar = ObjectAnimator.ofFloat(appBar, View.TRANSLATION_Y, 0f);
-                final ObjectAnimator animButtons = ObjectAnimator.ofFloat(appBarButtons, View.TRANSLATION_Y, 0f);
-                final AnimatorSet animatorSet = new AnimatorSet();
-                animatorSet.playTogether(animAppBar, animButtons);
-                animatorSet.setDuration(250);
-                animatorSet.start();
-            } else if (lastScrollY[0] < currentScrollY) {
-                final ObjectAnimator animAppBar = ObjectAnimator.ofFloat(appBar, View.TRANSLATION_Y, 275f);
-                animAppBar.setDuration(250);
-                animAppBar.start();
-            }
-            lastScrollY[0] = currentScrollY;
-        };
-
-        newWebView.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
-            scrollHandler.removeCallbacks(scrollRunnable);
-            lastScrollY[0] = oldScrollY;
-            scrollHandler.postDelayed(scrollRunnable, 50);
-        });
-
-        // 2. Long-Click auf Bilder und Links
+        // Long press on a page image or link.
         newWebView.setOnLongClickListener(v -> {
             final WebView.HitTestResult result = newWebView.getHitTestResult();
             final int type = result.getType();

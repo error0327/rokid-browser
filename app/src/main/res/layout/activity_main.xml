@@ -20,7 +20,7 @@
         android:layout_marginBottom="@dimen/appBar_size"
         android:background="#000000"
         android:gravity="center"
-        android:text="@string/rokid_links_hint"
+        android:text="@string/rokid_address_hint"
         android:textColor="#70FF8A"
         android:textSize="13sp"/>
 

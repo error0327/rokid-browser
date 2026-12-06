@@ -12,7 +12,7 @@ The project root contains the [F-Droid release source](https://f-droid.org/packa
 
 ## First experience
 
-Start with Search or address, Favorites and Settings. Keep a single active page visible. Let the wearer save a favorite from the page menu. Make saved sites one selection away and offer local bookmark matches during address entry. A search or URL leaves the device only when the wearer chooses Go. Audit upstream suggestions and background lookups before making that promise in the UI.
+Open Google with the address bar highlighted. A tap opens the keyboard, and one swipe right highlights the microphone. A second swipe right moves into the page. Send typed queries to Google on Go. Voice search displays the transcript and submits it after the wearer pauses. Keep favorites and settings in the browser controls.
 
 On a page, swipe forward or back to select a link, button, or field. Tap to activate the highlighted item. Hold to open browser controls or tap when nothing is selected. Choose Scroll page for reading and Previous page to go back in web history. Double-tap while viewing a page to exit without confirmation. The implementation uses page focus and a visible outline, with WebView key navigation when JavaScript is disabled. Confirm actual event delivery on the glasses and check pages with frames and custom controls.
 
