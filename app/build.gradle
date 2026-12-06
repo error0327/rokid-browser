@@ -11,12 +11,17 @@ android {
     }
 
     defaultConfig {
-        applicationId "de.baumann.browser"
+        applicationId "dev.rokid.browser"
         minSdk 29
         targetSdk 37
 
         versionCode 160
         versionName "25"
+        testInstrumentationRunner "de.baumann.browser.BrowserSmokeTest"
+    }
+
+    applicationVariants.configureEach { variant ->
+        variant.outputs.configureEach { outputFileName = 'Browser.apk' }
     }
 
     buildTypes {

@@ -1,0 +1,311 @@
+package de.baumann.browser.view;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.TextView;
+
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/** An in-app keyboard that leaves focus on the active Android or WebView editor. */
+public final class GlassesKeyboard {
+    private static final int GREEN = 0xff70ff8a;
+    private static final String[] LETTERS = {"abcde", "fghij", "klmno", "pqrst", "uvwxyz"};
+    // Digits and punctuation adapted from TvKeyboardLayouts.kt. See THIRD_PARTY_NOTICES.md.
+    private static final String[] SYMBOLS = {"12345", "67890", "-_.,:", "/?&=#", "@%+!'",
+            "$*()\"", "[\\]{}","<>;^|","~`"};
+    private static final String[] TOOLS = {"Space", "Delete", "Shift", "123 / ABC", "←", "→", "Done", "Close"};
+
+    private final View editor;
+    private final InputConnection connection;
+    private final EditorInfo info;
+    private final BooleanSupplier editorActive;
+    private final Runnable submit;
+    private final PopupWindow window;
+    private final LinearLayout row;
+    private final TextView title;
+    private final TextView hint;
+    private final boolean numeric;
+    private final GlassesDirectionKeys directionKeys = new GlassesDirectionKeys();
+    private boolean symbols;
+    private boolean shifted;
+    private int group = -1;
+    private int category;
+    private int selection;
+    private float touchX, touchY;
+    private boolean touchActive;
+    private volatile boolean open;
+    private long lastTouch;
+    private long lastKey;
+
+    public GlassesKeyboard(View editor, InputConnection connection, EditorInfo info,
+                           BooleanSupplier editorActive, Runnable submit, Runnable closed) {
+        this.editor = editor;
+        this.connection = connection;
+        this.info = info;
+        this.editorActive = editorActive;
+        this.submit = submit;
+        int inputClass = info.inputType & InputType.TYPE_MASK_CLASS;
+        numeric = inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE;
+        symbols = numeric;
+
+        Context context = editor.getContext();
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(Color.BLACK);
+        panel.setPadding(dp(8), dp(8), dp(8), dp(12));
+        panel.setDefaultFocusHighlightEnabled(false);
+        title = label(context, 16);
+        panel.addView(title, new LinearLayout.LayoutParams(-1, dp(28)));
+        row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        panel.addView(row, new LinearLayout.LayoutParams(-1, dp(52)));
+        hint = label(context, 12);
+        panel.addView(hint, new LinearLayout.LayoutParams(-1, dp(26)));
+        panel.setOnTouchListener((view, event) -> touch(event, -1));
+
+        window = new PopupWindow(panel, ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, false);
+        window.setAnimationStyle(0);
+        window.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        window.setOutsideTouchable(true);
+        window.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+        window.setOnDismissListener(() -> {
+            open = false;
+            closed.run();
+        });
+        render();
+    }
+
+    public void show(int bottomOffset) {
+        open = true;
+        window.showAtLocation(editor, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, bottomOffset);
+    }
+
+    public void dismiss() {
+        open = false;
+        window.dismiss();
+    }
+
+    public boolean edits(View view) {
+        return editor == view;
+    }
+
+    public boolean dispatch(KeyEvent event) {
+        boolean tab = event.getKeyCode() == KeyEvent.KEYCODE_TAB;
+        int direction = tab ? (event.isShiftPressed() ? -1 : 1) : GlassesDirectionKeys.direction(event);
+        boolean tap = event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER
+                || event.getKeyCode() == KeyEvent.KEYCODE_ENTER;
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP) back();
+            return true;
+        }
+        if (direction == 0 && !tap) return false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+                && !touchActive && event.getEventTime() - lastTouch > 65) {
+            lastKey = event.getEventTime();
+            if (tap) select();
+            else if (tab || directionKeys.take(event)) move(direction);
+        }
+        return true;
+    }
+
+    private boolean touch(MotionEvent event, int key) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> {
+                touchActive = true;
+                touchX = event.getRawX();
+                touchY = event.getRawY();
+            }
+            case MotionEvent.ACTION_CANCEL -> touchActive = false;
+            case MotionEvent.ACTION_UP -> {
+                touchActive = false;
+                lastTouch = event.getEventTime();
+                if (lastTouch - lastKey <= 65) return true;
+                float dx = event.getRawX() - touchX;
+                float dy = event.getRawY() - touchY;
+                float distance = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+                if (Math.abs(distance) >= dp(22)) move(distance > 0 ? 1 : -1);
+                else {
+                    if (key >= 0) selection = key;
+                    select();
+                }
+            }
+        }
+        return true;
+    }
+
+    private void move(int direction) {
+        selection = Math.floorMod(selection + direction, options().length);
+        render();
+    }
+
+    private void back() {
+        if (group < 0) dismiss();
+        else returnToCategories();
+    }
+
+    private void returnToCategories() {
+        group = -1;
+        selection = category;
+        render();
+    }
+
+    private String[] groups() {
+        if (numeric) return new String[]{"12345", "67890", "+-.,", "#*"};
+        return symbols ? SYMBOLS : LETTERS;
+    }
+
+    private String[] options() {
+        String[] groups = groups();
+        if (group == groups.length) return TOOLS;
+        if (group >= 0) {
+            String chars = shifted && !symbols ? groups[group].toUpperCase(Locale.ROOT) : groups[group];
+            return chars.chars().mapToObj(c -> Character.toString((char) c)).toArray(String[]::new);
+        }
+        String[] labels = new String[groups.length + 1];
+        for (int i = 0; i < groups.length; i++) {
+            String chars = groups[i];
+            labels[i] = !symbols ? (chars.charAt(0) + "–" + chars.charAt(chars.length() - 1))
+                    .toUpperCase(Locale.ROOT) : chars;
+        }
+        labels[groups.length] = "Tools";
+        return labels;
+    }
+
+    private void select() {
+        if (group < 0) {
+            category = selection;
+            group = selection;
+            selection = 0;
+            render();
+            return;
+        }
+        if (group != groups().length) {
+            insert(options()[selection]);
+            shifted = false;
+            returnToCategories();
+            return;
+        }
+        switch (TOOLS[selection]) {
+            case "Space" -> insert(" ");
+            case "Delete" -> edit(c -> {
+                c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
+                c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
+            });
+            case "Shift" -> {
+                shifted = !shifted;
+                returnToCategories();
+            }
+            case "123 / ABC" -> {
+                if (numeric) return;
+                symbols = !symbols;
+                category = 0;
+                returnToCategories();
+            }
+            case "←" -> cursor(KeyEvent.KEYCODE_DPAD_LEFT);
+            case "→" -> cursor(KeyEvent.KEYCODE_DPAD_RIGHT);
+            case "Done" -> finish();
+            case "Close" -> dismiss();
+        }
+    }
+
+    private void insert(String value) {
+        edit(c -> c.commitText(value, 1));
+    }
+
+    private void cursor(int code) {
+        edit(c -> sendKey(c, code));
+    }
+
+    private void sendKey(InputConnection c, int code) {
+        long now = android.os.SystemClock.uptimeMillis();
+        c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, 0,
+                -1, 0, KeyEvent.FLAG_SOFT_KEYBOARD));
+        c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, 0,
+                -1, 0, KeyEvent.FLAG_SOFT_KEYBOARD));
+    }
+
+    private void finish() {
+        if (submit != null) {
+            dismiss();
+            if (editorActive.getAsBoolean()) submit.run();
+        } else if ((info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0) {
+            insert("\n");
+        } else {
+            int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
+            edit(c -> {
+                if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                    c.performEditorAction(action);
+                } else {
+                    sendKey(c, KeyEvent.KEYCODE_ENTER);
+                }
+                editor.post(this::dismiss);
+            });
+        }
+    }
+
+    private void edit(Consumer<InputConnection> action) {
+        if (!editorActive.getAsBoolean()) {
+            dismiss();
+            return;
+        }
+        // Chromium input connections may require their own handler.
+        android.os.Handler handler = connection.getHandler();
+        if (handler == null || handler.getLooper().isCurrentThread()) action.accept(connection);
+        else handler.post(() -> {
+            if (open) action.accept(connection);
+        });
+    }
+
+    private void render() {
+        String[] keys = options();
+        title.setText(group < 0 ? "Keyboard" : group == groups().length ? "Editing" : groups()[group].toUpperCase(Locale.ROOT));
+        hint.setText("Swipe to move  •  Tap to choose  •  Back to return");
+        row.removeAllViews();
+        for (int i = 0; i < keys.length; i++) {
+            int index = i;
+            TextView key = label(editor.getContext(), keys.length > 7 ? 12 : 17);
+            String caption = keys[i];
+            if ("Done".equals(caption) && submit != null) caption = "Go";
+            else if ("Done".equals(caption) && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0) caption = "Enter";
+            key.setText(caption);
+            key.setTextColor(index == selection ? Color.BLACK : GREEN);
+            GradientDrawable border = new GradientDrawable();
+            border.setColor(index == selection ? GREEN : Color.BLACK);
+            border.setCornerRadius(dp(5));
+            border.setStroke(dp(1), GREEN);
+            key.setBackground(border);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
+            params.setMargins(dp(2), dp(4), dp(2), dp(4));
+            row.addView(key, params);
+            key.setOnTouchListener((view, event) -> touch(event, index));
+        }
+    }
+
+    private TextView label(Context context, int size) {
+        TextView view = new TextView(context);
+        view.setGravity(Gravity.CENTER);
+        view.setTextSize(size);
+        view.setTextColor(GREEN);
+        view.setDefaultFocusHighlightEnabled(false);
+        return view;
+    }
+
+    private int dp(int value) {
+        return Math.round(editor.getResources().getDisplayMetrics().density * value);
+    }
+}

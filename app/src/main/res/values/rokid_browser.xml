@@ -1,0 +1,11 @@
+<resources>
+    <string name="rokid_browser_name">Browser</string>
+    <style name="RokidDialog" parent="ThemeOverlay.Material3.Dark">
+        <item name="colorSurface">#000000</item>
+        <item name="colorSurfaceContainerHigh">#000000</item>
+        <item name="colorOnSurface">#70FF8A</item>
+        <item name="colorOnSurfaceVariant">#B5DAB9</item>
+        <item name="android:textColorPrimary">#70FF8A</item>
+        <item name="android:textColorSecondary">#B5DAB9</item>
+    </style>
+</resources>

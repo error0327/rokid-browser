@@ -2,6 +2,15 @@
 
 See the [design, sources and constraints](plan.md). These tasks start after planning. Each checkpoint should leave a usable build. For emulator runs, verify the saved Rokid_Starter_Preview AVD and its serial, coordinate shared use and shut it down gracefully when free, including after failures. Verify process exit. Reserve physical checks for an authorized glasses session.
 
+## Prototype progress
+
+- Built the F-Droid 25 base as `Browser.apk` with the package `dev.rokid.browser`.
+- Added the grouped keyboard with one swipe per selection for the address bar, Find and webpage fields.
+- Verified address entry, Go to Example Domain, a local webpage text field, a masked dummy password, blur, duplicate directional reports and hidden system keyboard on the shared Android 15 preview.
+- Added the Rokid navigation menu, a dark browser theme, a transparent launcher icon and saved vertical display position. The three-choice layout and comparison still need implementation. Device-specific WebView and touchpad behavior need verification on physical glasses.
+
+Run `powershell -File tools/Test-RokidBrowser.ps1` from the project root to build and run the emulator smoke test.
+
 ## 1. Establish a working browser baseline
 
 - [ ] Compare F-Droid 25 with upstream 25.2. Record source provenance, keep license notices, exclude generated reports and machine settings. Restore a trusted wrapper and configure the installed SDK. Use a distinct app ID and produce Browser.apk.

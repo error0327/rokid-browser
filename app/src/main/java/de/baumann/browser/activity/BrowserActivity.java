@@ -1,5 +1,10 @@
 package de.baumann.browser.activity;
 
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import de.baumann.browser.view.GlassesKeyboard;
+import de.baumann.browser.view.GlassesDirectionKeys;
+
 import static android.content.ContentValues.TAG;
 import static android.os.Build.VERSION.SDK_INT;
 import static android.os.Build.VERSION_CODES.TIRAMISU;
@@ -177,6 +182,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     // Eingabefelder (Suche)
     private TextInputEditText search_input;
     private EditText searchOnSiteInput;
+    private GlassesKeyboard glassesKeyboard;
+    private boolean fieldNavigation;
+    private int displayOffset;
+    private final GlassesDirectionKeys directionKeys = new GlassesDirectionKeys();
     private RelativeLayout searchOnSiteLayout;
 
     // Tasten (Buttons) & Zubehör
@@ -325,12 +334,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     @Override
     public void onCreate(final Bundle savedInstanceState) {
+        getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES);
         super.onCreate(savedInstanceState);
 
         // 1. Basis-Initialisierungen & Themes
         activity = this;
         context = this;
         sp = PreferenceManager.getDefaultSharedPreferences(context);
+        displayOffset = sp.getInt("glasses_display_offset", 0);
 
         BannerBlock.init(context);
         new AdBlock(context);
@@ -360,12 +371,23 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
         contentFrame = findViewById(R.id.main_content);
+        getWindow().setBackgroundDrawableResource(android.R.color.black);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        View hud = findViewById(R.id.main);
+        hud.setBackgroundColor(Color.BLACK);
+        hud.setDefaultFocusHighlightEnabled(false);
+        contentFrame.setDefaultFocusHighlightEnabled(false);
+        WindowCompat.getInsetsController(getWindow(), hud).hide(WindowInsetsCompat.Type.systemBars());
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             final Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
             final int paddingBottom = Math.max(systemBars.bottom, ime.bottom);
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, paddingBottom);
+            int margin = glassesPixels(24);
+            int shift = glassesPixels(displayOffset);
+            v.setPadding(systemBars.left, systemBars.top + margin + shift,
+                    systemBars.right, paddingBottom + margin - shift);
             return insets;
         });
 
@@ -379,15 +401,22 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         dialogOverview = builderOverview.create();
         bottom_navigation = dialogViewOverview.findViewById(R.id.bottom_navigation);
         Objects.requireNonNull(dialogOverview.getWindow()).setGravity(Gravity.BOTTOM);
-        dialogOverview.show();
+        dialogOverview.create();
 
         // Dialog: Suche
-        final MaterialAlertDialogBuilder builderSearch = new MaterialAlertDialogBuilder(context);
+        final MaterialAlertDialogBuilder builderSearch = new MaterialAlertDialogBuilder(context, R.style.RokidDialog);
         dialogViewSearch = View.inflate(context, R.layout.dialog_search, null);
         builderSearch.setView(dialogViewSearch);
         dialogSearch = builderSearch.create();
         Objects.requireNonNull(dialogSearch.getWindow()).setGravity(Gravity.BOTTOM);
-        dialogSearch.show();
+        dialogSearch.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        dialogSearch.getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        dialogSearch.getWindow().setBackgroundDrawableResource(android.R.color.black);
+        dialogSearch.setOnKeyListener((dialog, key, event) ->
+                glassesKeyboard != null && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0
+                        && glassesKeyboard.dispatch(event));
+        dialogSearch.setOnDismissListener(dialog -> closeGlassesKeyboard());
+        dialogSearch.create();
 
         // 5. Download Receiver (Hier ist dein stabiler Snackbar-Code!)
         final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
@@ -473,6 +502,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     // Hier lebt exakt deine Logik, zentral an einem Ort
     private void executeBackPressLogic() {
+        if (fieldNavigation) {
+            fieldNavigation = false;
+            showGlassesMenu();
+            return;
+        }
         if (fullscreenHolder != null || customView != null) {
             onHideCustomView();
             return;
@@ -498,6 +532,39 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @SuppressLint("GestureBackNavigation")
     @Override
     public boolean dispatchKeyEvent(final android.view.KeyEvent event) {
+        if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) {
+            return super.dispatchKeyEvent(event);
+        }
+        if (glassesKeyboard != null && glassesKeyboard.dispatch(event)) return true;
+        if (ninjaWebView != null && fullscreenHolder == null && customView == null) {
+            int key = event.getKeyCode();
+            boolean activate = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER;
+            if (key == KeyEvent.KEYCODE_MENU || (activate && !fieldNavigation && searchOnSiteLayout.getVisibility() != VISIBLE)) {
+                if (event.getAction() == KeyEvent.ACTION_UP) showGlassesMenu();
+                return true;
+            }
+            int direction = GlassesDirectionKeys.direction(event);
+            if (direction != 0 && searchOnSiteLayout.getVisibility() != VISIBLE) {
+                if (directionKeys.take(event)) {
+                    if (fieldNavigation) {
+                        ninjaWebView.requestFocus();
+                        int meta = direction < 0 ? KeyEvent.META_SHIFT_ON : 0;
+                        ninjaWebView.dispatchKeyEvent(new KeyEvent(event.getDownTime(), event.getEventTime(),
+                                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 0, meta));
+                        ninjaWebView.dispatchKeyEvent(new KeyEvent(event.getDownTime(), event.getEventTime(),
+                                KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 0, meta));
+                    } else {
+                        ninjaWebView.scrollBy(0, direction * Math.max(1, ninjaWebView.getHeight() / 3));
+                    }
+                }
+                return true;
+            }
+            if (activate && fieldNavigation && event.getAction() == KeyEvent.ACTION_UP) {
+                final NinjaWebView web = ninjaWebView;
+                if (web.openGlassesEditor()) return true;
+                web.postDelayed(web::openGlassesEditor, 100);
+            }
+        }
         if (KeyEvent.KEYCODE_BACK == event.getKeyCode()) {
             if (KeyEvent.ACTION_UP == event.getAction()) {
                 // Führe die Browser-Logik aus
@@ -538,6 +605,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     @Override
     public void onDestroy() {
+        closeGlassesKeyboard();
         Context appContext = getApplicationContext();
         DeleteUtils.checkAndExecuteAutoDelete(appContext);
 
@@ -570,6 +638,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @Override
     public synchronized void showAlbum(final AlbumController controller) {
         if (controller == null) return;
+        closeGlassesKeyboard();
 
         // 1. Tab-Status umschalten
         if (currentAlbumController != null) currentAlbumController.deactivate();
@@ -737,7 +806,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void setupCameraUri() {
         try {
             currentPhotoFile = createImageFile();
-            cameraPhotoUri = FileProvider.getUriForFile(this, "de.baumann.browser.fileprovider", currentPhotoFile);
+            cameraPhotoUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", currentPhotoFile);
         } catch (final IOException e) {
             Log.e("Upload", "Fehler beim Erstellen der Kamera-Datei", e);
             currentPhotoFile = null;
@@ -1066,12 +1135,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             return true;
         });
 
-        appBar.setOnClickListener(view -> {
-            initSearch();
-            search_input.setText(ninjaWebView.getUrl());
-            dialogSearch.show();
-            HelperUtils.showSoftKeyboard(search_input);
-        });
+        appBar.setOnClickListener(view -> openGlassesAddress());
 
         appBar.setOnLongClickListener(v -> {
             sp.edit().putBoolean("hideToolbar", true).apply();
@@ -1177,6 +1241,128 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         } else {
             CatToast.show(this, R.string.toast_input_empty, 3);
         }
+    }
+
+    private void openGlassesAddress() {
+        fieldNavigation = false;
+        initSearch();
+        String url = ninjaWebView.getUrl();
+        search_input.setText(url == null || "about:blank".equals(url) ? "" : url);
+        search_input.setShowSoftInputOnFocus(false);
+        dialogSearch.show();
+        final Window searchWindow = Objects.requireNonNull(dialogSearch.getWindow());
+        WindowCompat.getInsetsController(searchWindow, searchWindow.getDecorView())
+                .hide(WindowInsetsCompat.Type.systemBars());
+        search_input.requestFocus();
+        search_input.selectAll();
+        search_input.post(() -> openNativeGlassesEditor(search_input,
+                () -> handleFinalSearch(search_input.getText().toString().trim())));
+    }
+
+    private void openNativeGlassesEditor(EditText editor, Runnable submit) {
+        if (!editor.isAttachedToWindow() || !editor.hasFocus()) return;
+        EditorInfo info = new EditorInfo();
+        InputConnection connection = editor.onCreateInputConnection(info);
+        if (connection != null) showGlassesKeyboard(editor, connection, info, submit);
+    }
+
+    public boolean showGlassesKeyboard(View editor, InputConnection connection, EditorInfo info, Runnable submit) {
+        if (isFinishing() || !editor.isShown() || !editor.hasFocus()) return false;
+        if (glassesKeyboard != null) return true;
+        final boolean pageEditor = editor instanceof NinjaWebView;
+        glassesKeyboard = new GlassesKeyboard(editor, connection, info,
+                () -> editor.isShown() && editor.hasFocus()
+                        && (!pageEditor || (ninjaWebView == editor && editor.onCheckIsTextEditor())),
+                submit, () -> glassesKeyboard = null);
+        int offsetDp = (editor == search_input ? 90 : 32) - displayOffset;
+        glassesKeyboard.show(glassesPixels(offsetDp));
+        return true;
+    }
+
+    public void closeGlassesKeyboard() {
+        if (glassesKeyboard != null) glassesKeyboard.dismiss();
+    }
+
+    public void invalidateWebKeyboard(NinjaWebView editor) {
+        if (glassesKeyboard != null && glassesKeyboard.edits(editor)) closeGlassesKeyboard();
+    }
+
+    private void showGlassesMenu() {
+        fieldNavigation = false;
+        final CharSequence[] actions = {"Search or address", "Links and fields", "Favorites", "Find on page",
+                "Save favorite", "Settings", "Back"};
+        final androidx.appcompat.app.AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
+                .setItems(actions, (dialog, index) -> {
+                    switch (index) {
+                        case 0 -> openGlassesAddress();
+                        case 1 -> {
+                            fieldNavigation = true;
+                            ninjaWebView.requestFocus();
+                        }
+                        case 2 -> showOverview();
+                        case 3 -> searchOnSite();
+                        case 4 -> {
+                            String url = ninjaWebView.getUrl();
+                            if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+                                saveBookmark(ninjaWebView.getTitle() == null ? url : ninjaWebView.getTitle(), url);
+                            }
+                        }
+                        case 5 -> showDisplayPosition();
+                        case 6 -> executeBackPressLogic();
+                    }
+                }).create();
+        menu.show();
+        configureGlassesList(menu);
+    }
+
+    private void showDisplayPosition() {
+        final CharSequence[] choices = {"Higher", "Center", "Lower"};
+        final androidx.appcompat.app.AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
+                .setTitle("Display position")
+                .setSingleChoiceItems(choices, Integer.signum(displayOffset) + 1, (dialog, index) -> {
+                    displayOffset = (index - 1) * 24;
+                    sp.edit().putInt("glasses_display_offset", displayOffset).apply();
+                    findViewById(R.id.main).requestApplyInsets();
+                    dialog.dismiss();
+                }).create();
+        menu.show();
+        configureGlassesList(menu);
+    }
+
+    private void configureGlassesList(androidx.appcompat.app.AlertDialog menu) {
+        final Window window = Objects.requireNonNull(menu.getWindow());
+        window.setBackgroundDrawableResource(android.R.color.black);
+        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
+        android.widget.ListView list = menu.getListView();
+        list.requestFocusFromTouch();
+        list.setSelection(0);
+        android.graphics.drawable.GradientDrawable highlight = new android.graphics.drawable.GradientDrawable();
+        highlight.setColor(0xff193d21);
+        highlight.setStroke(glassesPixels(2), 0xff70ff8a);
+        list.setSelector(highlight);
+        int[] selected = {0};
+        GlassesDirectionKeys menuKeys = new GlassesDirectionKeys();
+        menu.setOnKeyListener((dialog, key, event) -> {
+            if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) {
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    View row = list.getChildAt(selected[0] - list.getFirstVisiblePosition());
+                    list.performItemClick(row, selected[0], list.getItemIdAtPosition(selected[0]));
+                }
+                return true;
+            }
+            int step = GlassesDirectionKeys.direction(event);
+            if (step == 0) return false;
+            if (menuKeys.take(event)) {
+                selected[0] = Math.max(0, Math.min(list.getCount() - 1, selected[0] + step));
+                list.setSelection(selected[0]);
+            }
+            return true;
+        });
+    }
+
+    private int glassesPixels(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 
     @SuppressLint("UnsafeOptInUsageError")
@@ -2263,7 +2449,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void searchOnSite() {
         appBar.setVisibility(GONE);
         searchOnSiteLayout.setVisibility(VISIBLE);
-        HelperUtils.showSoftKeyboard(searchOnSiteInput);
+        searchOnSiteInput.setShowSoftInputOnFocus(false);
+        searchOnSiteInput.requestFocus();
+        searchOnSiteInput.post(() -> openNativeGlassesEditor(searchOnSiteInput, () -> searchOnSiteInput.clearFocus()));
     }
     private void saveBookmark(final String title, final String url) {
         final RecordAction action = new RecordAction(context);
@@ -2422,6 +2610,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             Log.i(TAG, "resumed FOSS browser");
         } else if (null != filePathCallback) {
             filePathCallback = null;
+        } else if (Intent.ACTION_VIEW.equals(action) && null != dataUri
+                && ("https".equalsIgnoreCase(dataUri.getScheme()) || "http".equalsIgnoreCase(dataUri.getScheme()))) {
+            addAlbum(null, dataUri.toString(), true);
         } else if (Intent.ACTION_VIEW.equals(action) && null != dataUri) {
             String fileName = null;
             if ("content".equals(dataUri.getScheme())) {
@@ -2556,7 +2747,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         } else if (null != url && Intent.ACTION_SEND.equals(action)) {
             addAlbum(null, url, true);
         } else if (1 > BrowserContainer.size()) {
-            addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki"), true);
+            addAlbum(getString(R.string.rokid_browser_name), sp.getString("favoriteURL", "about:blank"), true);
+            if (Intent.ACTION_MAIN.equals(action)) findViewById(R.id.main).post(this::showGlassesMenu);
         }
 
         if (sp.getBoolean("start_overview", false)) showOverview();

@@ -1,5 +1,9 @@
 package de.baumann.browser.view;
 
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import de.baumann.browser.activity.BrowserActivity;
+
 import static android.content.ContentValues.TAG;
 
 import android.annotation.SuppressLint;
@@ -122,6 +126,8 @@ public class NinjaWebView extends WebView implements AlbumController {
     }
 
     private synchronized void initWebView() {
+        setBackgroundColor(android.graphics.Color.BLACK);
+        setDefaultFocusHighlightEnabled(false);
         setWebViewClient(webViewClient);
         setWebChromeClient(webChromeClient);
         setDownloadListener(downloadListener);
@@ -529,6 +535,28 @@ public class NinjaWebView extends WebView implements AlbumController {
         lastScrollTime = SystemClock.uptimeMillis();
     }
 
+    private float editorTouchX, editorTouchY;
+
+    // The app creates its own connection when the user activates an editor.
+    @Override
+    public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+        if (HelperUtils.getActivity(getContext()) instanceof BrowserActivity activity) {
+            // A framework restart can be caused by the page changing its focused field.
+            activity.invalidateWebKeyboard(this);
+            return null;
+        }
+        return super.onCreateInputConnection(outAttrs);
+    }
+
+    public boolean openGlassesEditor() {
+        if (!foreground || !hasFocus() || !onCheckIsTextEditor()) return false;
+        if (!(HelperUtils.getActivity(getContext()) instanceof BrowserActivity activity)) return false;
+        EditorInfo info = new EditorInfo();
+        InputConnection connection = super.onCreateInputConnection(info);
+        return connection != null && info.inputType != 0
+                && activity.showGlassesKeyboard(this, connection, info, null);
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -537,6 +565,8 @@ public class NinjaWebView extends WebView implements AlbumController {
 
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                editorTouchX = event.getX();
+                editorTouchY = event.getY();
                 // 1. Prüfen: Ist der Scrollbalken aktuell überhaupt sichtbar? (z.B. 1,5 Sek. nach Scrollen)
                 boolean isScrollbarVisible = (SystemClock.uptimeMillis() - lastScrollTime) < 1500;
 
@@ -609,6 +639,10 @@ public class NinjaWebView extends WebView implements AlbumController {
                         getVerticalScrollbarThumbDrawable().setTintList(null);
                     }
                     return true;
+                }
+                if (event.getActionMasked() == MotionEvent.ACTION_UP
+                        && Math.hypot(event.getX() - editorTouchX, event.getY() - editorTouchY) < 16 * density) {
+                    postDelayed(this::openGlassesEditor, 100);
                 }
                 break;
         }
