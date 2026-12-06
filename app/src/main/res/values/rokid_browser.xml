@@ -11,7 +11,11 @@
     <string name="rokid_voice_error">Voice search couldn’t use the microphone or transcribe audio.</string>
     <string name="rokid_links_hint">Swipe right for page items · Hold for controls</string>
     <string name="rokid_selected_hint">Swipe items · Tap to open · Hold for controls</string>
-    <string name="rokid_scroll_hint">Swipe to scroll · Tap for controls</string>
+    <string name="rokid_scroll_hint">Swipe to scroll · Tap for the address bar</string>
+    <string name="rokid_display_position">Display position</string>
+    <string name="rokid_display_center">Center</string>
+    <string name="rokid_display_done">Done</string>
+    <string name="rokid_display_adjust_hint">Swipe up or down · Tap to save · Hold to center</string>
     <style name="RokidDialog" parent="ThemeOverlay.Material3.Dark">
         <item name="colorSurface">#000000</item>
         <item name="colorSurfaceContainerHigh">#000000</item>

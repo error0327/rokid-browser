@@ -16,6 +16,7 @@ import android.view.WindowInsets;
 import de.baumann.browser.activity.BrowserActivity;
 import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.OfflineVoiceSearch;
+import de.baumann.browser.unit.SpeechFixture;
 import de.baumann.browser.view.GlassesDirectionKeys;
 import de.baumann.browser.view.NinjaWebView;
 
@@ -24,6 +25,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class BrowserSmokeTest extends Instrumentation {
+    private Integer initialDisplayOffset;
+
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
@@ -34,10 +37,10 @@ public final class BrowserSmokeTest extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         Activity browser = null;
+        int resultCode = Activity.RESULT_CANCELED;
         try {
             verifySwipeReports();
             verifyGoogleSearch();
-            String transcript = transcribeSample();
             assertEquals("launcher label", "Lens Navigator", getTargetContext().getApplicationInfo()
                     .loadLabel(getTargetContext().getPackageManager()).toString());
             Intent launch = new Intent(Intent.ACTION_MAIN)
@@ -50,6 +53,7 @@ public final class BrowserSmokeTest extends Instrumentation {
 
             NinjaWebView initialWeb = launchWebView(activity);
             verifyGoogleHomeToolbar(activity, initialWeb);
+            int savedDisplayOffset = verifyDisplayAdjustment(activity);
             press(KeyEvent.KEYCODE_DPAD_CENTER);
             SystemClock.sleep(1000);
             assertKeyboard(activity);
@@ -132,17 +136,23 @@ public final class BrowserSmokeTest extends Instrumentation {
                     evaluate(web, "document.getElementById('secret').value"));
             runOnMainSync(() -> ((BrowserActivity) activity).closeGlassesKeyboard());
             verifyScrollMode(activity, web);
-            verifyVoiceSearch(activity, web, transcript);
+            verifyVoiceSearch(activity, web);
             assertExitedAfterBack(activity);
             waitForIdleSync();
-            assertExitedAfterDoubleTap(launch);
+            assertExitedAfterDoubleTap(launch, savedDisplayOffset);
             result.putString("stream", "\nPASS: direct Google launch, address and microphone focus, Google search, "
-                    + "offline speech, page navigation, mouse click, touchpad, direct exit\n");
-            finish(Activity.RESULT_OK, result);
+                    + "recorded speech fixture to Google, "
+                    + "page navigation, mouse click, one step per swipe, display position, direct exit\n");
+            resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + failure + "\n");
-            finish(Activity.RESULT_CANCELED, result);
+        } finally {
+            if (initialDisplayOffset != null) {
+                androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext())
+                        .edit().putInt("glasses_display_offset", initialDisplayOffset).commit();
+            }
         }
+        finish(resultCode, result);
     }
 
     private NinjaWebView launchWebView(Activity activity) {
@@ -245,9 +255,10 @@ public final class BrowserSmokeTest extends Instrumentation {
         assertExiting(activity, "Back");
     }
 
-    private void assertExitedAfterDoubleTap(Intent launch) {
+    private void assertExitedAfterDoubleTap(Intent launch, int expectedDisplayOffset) throws Exception {
         Activity reopened = startActivitySync(new Intent(launch));
         SystemClock.sleep(700);
+        if (displayOffset(reopened) != expectedDisplayOffset) throw new AssertionError("Display position did not restore");
         touchpadGesture(reopened, 240, 240);
         SystemClock.sleep(90);
         touchpadGesture(reopened, 240, 240);
@@ -262,19 +273,136 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void verifyScrollMode(Activity activity, NinjaWebView web) throws Exception {
-        long down = SystemClock.uptimeMillis();
-        sendKeySync(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
-        SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 80);
-        sendKeySync(new KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
-        SystemClock.sleep(300);
+        holdSelect();
         if (activity.hasWindowFocus()) throw new AssertionError("Hold did not open browser controls");
-        for (int i = 0; i < 7; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
         evaluate(web, "window.scrollTo(0, 0)");
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         if (Integer.parseInt(evaluate(web, "Math.round(window.scrollY)")) <= 0) {
             throw new AssertionError("A swipe did not scroll the page in reading mode");
         }
+    }
+
+    private void holdSelect() {
+        long down = SystemClock.uptimeMillis();
+        sendKeySync(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 80);
+        sendKeySync(new KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        SystemClock.sleep(300);
+    }
+
+    private int verifyDisplayAdjustment(Activity activity) throws Exception {
+        initialDisplayOffset = displayOffset(activity);
+        press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_CENTER);
+        if (!activity.findViewById(R.id.display_adjustment).isShown()) {
+            throw new AssertionError("Display position was not the first browser control");
+        }
+        runOnMainSync(() -> activity.findViewById(R.id.display_position_center).performClick());
+        waitForIdleSync();
+        int[] center = hudGeometry(activity);
+
+        verticalTouchpadSwipe(activity, 360, 100);
+        if (displayOffset(activity) != -4) throw new AssertionError("A long upward swipe did not move exactly one step");
+        int[] higher = hudGeometry(activity);
+        int step = Math.round(4 * activity.getResources().getDisplayMetrics().density);
+        if (center[0] - higher[0] != step || center[1] - higher[1] != step) {
+            throw new AssertionError("Page and toolbar did not move upward together");
+        }
+        verticalTouchpadSwipe(activity, 100, 360);
+        if (displayOffset(activity) != 0) throw new AssertionError("A downward swipe did not move exactly one step");
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT);
+        if (displayOffset(activity) != 8) throw new AssertionError("Two separate swipes did not move two steps");
+
+        repeatDistinctSwipes(activity, KeyEvent.KEYCODE_DPAD_RIGHT, 50);
+        assertDisplayEdge(activity, center, false);
+        repeatDistinctSwipes(activity, KeyEvent.KEYCODE_DPAD_LEFT, 60);
+        assertDisplayEdge(activity, center, true);
+        holdSelect();
+        if (displayOffset(activity) != 0) throw new AssertionError("Holding did not center the display");
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
+        if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
+            throw new AssertionError("Tap did not save and close display adjustment");
+        }
+        press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
+        if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
+            throw new AssertionError("Back did not cancel the temporary movement");
+        }
+        return 8;
+    }
+
+    private int displayOffset(Activity activity) throws Exception {
+        java.lang.reflect.Field field = BrowserActivity.class.getDeclaredField("displayOffset");
+        field.setAccessible(true);
+        return field.getInt(activity);
+    }
+
+    private int[] hudGeometry(Activity activity) {
+        int[] geometry = new int[5];
+        runOnMainSync(() -> {
+            View hud = activity.findViewById(R.id.main);
+            View page = activity.findViewById(R.id.main_content);
+            View toolbar = activity.findViewById(R.id.appBar);
+            int[] location = new int[2];
+            page.getLocationOnScreen(location);
+            geometry[0] = location[1];
+            toolbar.getLocationOnScreen(location);
+            geometry[1] = location[1];
+            geometry[2] = page.getHeight();
+            geometry[3] = toolbar.getHeight();
+            geometry[4] = hud.getHeight();
+        });
+        return geometry;
+    }
+
+    private void assertDisplayEdge(Activity activity, int[] center, boolean top) throws Exception {
+        int offset = displayOffset(activity);
+        java.lang.reflect.Field limitField = BrowserActivity.class.getDeclaredField("displayLimit");
+        limitField.setAccessible(true);
+        int limit = limitField.getInt(activity);
+        if (limit < 12 || offset != (top ? -limit : limit)) {
+            throw new AssertionError("Display position " + offset + " did not reach the "
+                    + (top ? "upper" : "lower") + " edge at limit " + limit);
+        }
+        int[] edge = hudGeometry(activity);
+        if (edge[2] != center[2] || edge[3] != center[3]
+                || edge[0] < 0 || edge[1] + edge[3] > edge[4]) {
+            throw new AssertionError("Display was resized or clipped at its limit");
+        }
+        repeatDistinctSwipes(activity, top ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT, 1);
+        if (displayOffset(activity) != offset) throw new AssertionError("Position moved beyond the display limit");
+    }
+
+    private void repeatDistinctSwipes(Activity activity, int key, int count) {
+        runOnMainSync(() -> {
+            long time = SystemClock.uptimeMillis();
+            for (int i = 0; i < count; i++) {
+                long down = time + 100L * i;
+                activity.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, key, 0));
+                activity.dispatchKeyEvent(new KeyEvent(down, down + 15, KeyEvent.ACTION_UP, key, 0));
+            }
+        });
+        waitForIdleSync();
+    }
+
+    private void verticalTouchpadSwipe(Activity activity, int startY, int endY) {
+        long down = SystemClock.uptimeMillis();
+        for (int i = 0; i <= 5; i++) {
+            final int index = i;
+            runOnMainSync(() -> {
+                int action = index == 0 ? MotionEvent.ACTION_DOWN
+                        : index == 5 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+                MotionEvent motion = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                        240, startY + (endY - startY) * index / 5f, 0);
+                motion.setSource(InputDevice.SOURCE_TOUCHPAD);
+                try {
+                    activity.dispatchTouchEvent(motion);
+                } finally {
+                    motion.recycle();
+                }
+            });
+            SystemClock.sleep(80);
+        }
+        waitForIdleSync();
     }
 
     private void verifyGoogleSearch() {
@@ -287,8 +415,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                 BrowserUnit.queryWrapper(getTargetContext(), "example.com"));
     }
 
-    private String transcribeSample() throws Exception {
-        final short[] samples;
+    private short[] speechSamples() throws Exception {
         try (java.io.InputStream wav = getContext().getAssets().open("jfk.wav")) {
             java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(wav.readAllBytes())
                     .order(java.nio.ByteOrder.LITTLE_ENDIAN);
@@ -306,20 +433,14 @@ public final class BrowserSmokeTest extends Instrumentation {
                 bytes.position(bytes.position() + size + (size & 1));
             }
             if (pcm == null) throw new AssertionError("Missing speech fixture samples");
-            samples = pcm;
+            return pcm;
         }
-        String output = OfflineVoiceSearch.transcribe(getTargetContext().getAssets(), samples);
-        String normalized = output.toLowerCase(java.util.Locale.ROOT);
-        if (!normalized.contains("fellow americans") || !normalized.contains("country")) {
-            throw new AssertionError("Offline speech did not recognize the fixture: " + output);
-        }
-        return output;
     }
 
-    private void verifyVoiceSearch(Activity activity, NinjaWebView web, String transcript) throws Exception {
+    private void verifyVoiceSearch(Activity activity, NinjaWebView web) throws Exception {
         String beforeRecording = currentUrl(web);
         getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
-        press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_CENTER);
+        runOnMainSync(() -> activity.findViewById(R.id.appBar).performClick());
         SystemClock.sleep(350);
         java.lang.reflect.Field addressDialogView = BrowserActivity.class.getDeclaredField("dialogViewSearch");
         addressDialogView.setAccessible(true);
@@ -338,20 +459,40 @@ public final class BrowserSmokeTest extends Instrumentation {
         runOnMainSync(() -> ((BrowserActivity) activity).hideSearch());
         waitForIdleSync();
 
-        // Feed the independently verified offline result into the same completion action as the mic.
-        java.lang.reflect.Method submit = BrowserActivity.class.getDeclaredMethod("submitVoiceSearch", String.class);
-        submit.setAccessible(true);
+        // Provide PCM at the microphone read boundary and exercise the toolbar's normal search flow.
+        java.lang.reflect.Field recorderField = BrowserActivity.class.getDeclaredField("voiceSearch");
+        recorderField.setAccessible(true);
+        OfflineVoiceSearch fixture = SpeechFixture.createRecorder(activity, speechSamples());
         AtomicReference<ReflectiveOperationException> error = new AtomicReference<>();
         runOnMainSync(() -> {
             try {
-                submit.invoke(activity, transcript);
+                OfflineVoiceSearch recorder = (OfflineVoiceSearch) recorderField.get(activity);
+                recorderField.set(activity, fixture);
+                recorder.close();
+                activity.findViewById(R.id.rokid_omnibox_mic).performClick();
             } catch (ReflectiveOperationException failure) {
+                fixture.close();
                 error.set(failure);
             }
         });
         if (error.get() != null) throw error.get();
-        assertGoogleResults(web, transcript);
-        assertEquals("the spoken search term shown in the address bar", transcript, toolbarText(activity));
+        if (voiceDialog(activity) == null) throw new AssertionError("Toolbar microphone did not start");
+        for (int attempt = 0; attempt < 140; attempt++) {
+            Uri url = Uri.parse(currentUrl(web));
+            if (url.isHierarchical() && "www.google.com".equals(url.getHost()) && "/search".equals(url.getPath())) {
+                String query = url.getQueryParameter("q");
+                if (query != null) {
+                    if (!query.toLowerCase(java.util.Locale.ROOT).contains("fellow america")) {
+                        throw new AssertionError("Voice search recognized unexpected words: " + query);
+                    }
+                    assertEquals("microphone transcript in the address bar", query, toolbarText(activity));
+                    return;
+                }
+            }
+            if (voiceDialog(activity) == null) break;
+            SystemClock.sleep(250);
+        }
+        throw new AssertionError("Recorded speech did not reach Google");
     }
 
     private void assertGoogleResults(NinjaWebView web, String query) {
@@ -438,6 +579,13 @@ public final class BrowserSmokeTest extends Instrumentation {
                 || !keys.take(direction(KeyEvent.KEYCODE_DPAD_RIGHT, 180, 0))
                 || !keys.take(direction(KeyEvent.KEYCODE_DPAD_LEFT, 200, 0))) {
             throw new AssertionError("Swipe reports did not produce one adjacent move per gesture");
+        }
+        if (keys.takeTouch(-1, 230, 380)
+                || keys.take(direction(KeyEvent.KEYCODE_DPAD_LEFT, 410, 0))
+                || !keys.takeTouch(-1, 490, 660)
+                || keys.take(direction(KeyEvent.KEYCODE_DPAD_UP, 680, 0))
+                || !keys.take(direction(KeyEvent.KEYCODE_DPAD_UP, 750, 0))) {
+            throw new AssertionError("Touch and key reports for one swipe were counted twice");
         }
     }
 

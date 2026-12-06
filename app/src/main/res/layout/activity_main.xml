@@ -28,4 +28,57 @@
 
     <include layout="@layout/include_searchbar" />
 
+    <LinearLayout
+        android:id="@+id/display_adjustment"
+        android:layout_width="match_parent"
+        android:layout_height="68dp"
+        android:layout_alignParentBottom="true"
+        android:layout_marginBottom="@dimen/appBar_size"
+        android:background="#000000"
+        android:orientation="vertical"
+        android:paddingHorizontal="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="20dp"
+            android:gravity="center"
+            android:text="@string/rokid_display_adjust_hint"
+            android:textColor="#70FF8A"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <SeekBar
+                android:id="@+id/display_position_slider"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:contentDescription="@string/rokid_display_position"
+                android:progressTint="#70FF8A"
+                android:thumbTint="#70FF8A" />
+
+            <Button
+                android:id="@+id/display_position_center"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:text="@string/rokid_display_center"
+                android:textColor="#70FF8A" />
+
+            <Button
+                android:id="@+id/display_position_done"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:text="@string/rokid_display_done"
+                android:textColor="#70FF8A" />
+
+        </LinearLayout>
+    </LinearLayout>
+
 </RelativeLayout>

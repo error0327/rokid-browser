@@ -203,7 +203,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private float pageTouchX, pageTouchY;
     private boolean rokidTouchpad;
     private GestureDetector pageGestures;
+    private static final int MAX_DISPLAY_OFFSET_DP = 80;
+    private static final int DISPLAY_STEP_DP = 4;
     private int displayOffset;
+    private int displayLimit = MAX_DISPLAY_OFFSET_DP;
+    private int originalDisplayOffset;
+    private boolean adjustingDisplay;
     private final GlassesDirectionKeys directionKeys = new GlassesDirectionKeys();
     private RelativeLayout searchOnSiteLayout;
 
@@ -375,12 +380,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 return true;
             }
             @Override public boolean onDoubleTap(MotionEvent event) {
-                exitBrowser();
+                if (adjustingDisplay) finishDisplayAdjustment(false);
+                else exitBrowser();
                 return true;
             }
             @Override public void onLongPress(MotionEvent event) {
                 pageTouchHeld = true;
-                if (!isFinishing() && hasWindowFocus()) showGlassesMenu();
+                if (!isFinishing() && hasWindowFocus()) holdBrowserControls();
             }
         });
 
@@ -421,16 +427,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         contentFrame.setDefaultFocusHighlightEnabled(false);
         WindowCompat.getInsetsController(getWindow(), hud).hide(WindowInsetsCompat.Type.systemBars());
 
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
-            final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            final Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
-            final int paddingBottom = Math.max(systemBars.bottom, ime.bottom);
-            int margin = glassesPixels(24);
-            int shift = glassesPixels(displayOffset);
-            v.setPadding(systemBars.left, systemBars.top + margin + shift,
-                    systemBars.right, paddingBottom + margin - shift);
+        ViewCompat.setOnApplyWindowInsetsListener(hud, (v, insets) -> {
+            applyDisplayInsets(v, insets);
             return insets;
         });
+        hud.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (bottom - top != oldBottom - oldTop) view.requestApplyInsets();
+        });
+        configureDisplaySlider();
 
         // 4. Launcher & Dialoge initialisieren
         requestCameraPermissionLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::startCustomFileChooser);
@@ -517,7 +521,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (glassesKeyboard != null) closeGlassesKeyboard();
+                if (adjustingDisplay) finishDisplayAdjustment(false);
+                else if (glassesKeyboard != null) closeGlassesKeyboard();
                 else exitBrowser();
             }
         });
@@ -569,7 +574,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) return super.dispatchKeyEvent(event);
         if (glassesKeyboard != null && glassesKeyboard.dispatch(event)) return true;
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) exitBrowser();
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                if (adjustingDisplay) finishDisplayAdjustment(false);
+                else exitBrowser();
+            }
             return true;
         }
         if (ninjaWebView != null && fullscreenHolder == null && customView == null && dispatchPageKey(event)) {
@@ -581,7 +589,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private boolean dispatchPageKey(KeyEvent event) {
         int key = event.getKeyCode();
         if (key == KeyEvent.KEYCODE_MENU) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) showGlassesMenu();
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) holdBrowserControls();
             return true;
         }
         if (searchOnSiteLayout.getVisibility() == VISIBLE) return false;
@@ -594,7 +602,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             if (directionKeys.take(event)) moveSelection(direction);
         } else if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
             if (event.getEventTime() - event.getDownTime() >= android.view.ViewConfiguration.getLongPressTimeout()) {
-                showGlassesMenu();
+                holdBrowserControls();
             } else {
                 tapPage();
             }
@@ -624,7 +632,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             float x = event.getX() - pageTouchX;
             float y = event.getY() - pageTouchY;
             float distance = Math.abs(x) > Math.abs(y) ? x : y;
-            if (!pageTouchHeld && Math.abs(distance) >= glassesPixels(24)) moveSelection(distance > 0 ? 1 : -1);
+            if (!pageTouchHeld && Math.abs(distance) >= glassesPixels(24)) {
+                int direction = distance > 0 ? 1 : -1;
+                if (directionKeys.takeTouch(direction, event.getDownTime(), event.getEventTime())) moveSelection(direction);
+            }
         } else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
             pageTouchActive = false;
         }
@@ -632,6 +643,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void moveSelection(int direction) {
+        if (adjustingDisplay) {
+            setDisplayOffset(displayOffset + direction * DISPLAY_STEP_DP);
+            return;
+        }
         switch (browserTarget) {
             case ADDRESS -> {
                 if (direction > 0) selectBrowserTarget(BrowserTarget.MICROPHONE);
@@ -692,6 +707,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void tapPage() {
         if (ninjaWebView == null) return;
+        if (adjustingDisplay) {
+            finishDisplayAdjustment(true);
+            return;
+        }
         if (browserTarget == BrowserTarget.ADDRESS) {
             openGlassesAddress();
             return;
@@ -700,8 +719,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             requestVoiceSearch();
             return;
         }
-        if (!fieldNavigation || !pageItemSelected) {
-            showGlassesMenu();
+        if (!fieldNavigation) {
+            fieldNavigation = true;
+            selectBrowserTarget(BrowserTarget.ADDRESS);
+            return;
+        }
+        if (!pageItemSelected) {
+            moveOnPage(1);
             return;
         }
         NinjaWebView web = ninjaWebView;
@@ -1428,6 +1452,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         search_input.setShowSoftInputOnFocus(false);
         dialogSearch.show();
         final Window searchWindow = Objects.requireNonNull(dialogSearch.getWindow());
+        final View hud = findViewById(R.id.main);
+        final WindowManager.LayoutParams params = searchWindow.getAttributes();
+        params.y = hudBottomPadding();
+        params.height = hud.getHeight() - hud.getPaddingTop() - hud.getPaddingBottom();
+        searchWindow.setAttributes(params);
         WindowCompat.getInsetsController(searchWindow, searchWindow.getDecorView())
                 .hide(WindowInsetsCompat.Type.systemBars());
         search_input.requestFocus();
@@ -1474,6 +1503,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         dialog.show();
         final Window window = Objects.requireNonNull(dialog.getWindow());
         window.setBackgroundDrawableResource(android.R.color.black);
+        shiftCenteredWindow(window);
         WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).requestFocus();
 
@@ -1518,8 +1548,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 () -> editor.isShown() && editor.hasFocus()
                         && (!pageEditor || (ninjaWebView == editor && editor.onCheckIsTextEditor())),
                 submit, editor == search_input ? this::requestVoiceSearch : null, () -> glassesKeyboard = null);
-        int offsetDp = (editor == search_input ? 90 : 32) - displayOffset;
-        glassesKeyboard.show(glassesPixels(offsetDp));
+        int offsetDp = editor == search_input ? 66 : 8;
+        glassesKeyboard.show(hudBottomPadding() + glassesPixels(offsetDp));
         return true;
     }
 
@@ -1538,26 +1568,28 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         updateNavigationHint();
     }
 
+    private void holdBrowserControls() {
+        if (adjustingDisplay) setDisplayOffset(0);
+        else showGlassesMenu();
+    }
+
     private void showGlassesMenu() {
         if (glassesControlsDialog != null) return;
-        final CharSequence[] actions = {getString(R.string.rokid_search_google), getString(R.string.rokid_voice_search),
-                "Links and fields", "Favorites", "Find on page", "Save favorite", "Settings", "Scroll page",
-                "Previous page", "More options"};
+        final CharSequence[] actions = {getString(R.string.rokid_display_position),
+                fieldNavigation ? "Scroll page" : "Select page items", "Previous page", "Favorites",
+                "Find on page", "Save favorite"};
         final androidx.appcompat.app.AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
                 .setItems(actions, (dialog, index) -> {
                     switch (index) {
-                        case 0 -> openGlassesAddress();
+                        case 0 -> beginDisplayAdjustment();
                         case 1 -> {
-                            selectBrowserTarget(BrowserTarget.MICROPHONE);
-                            requestVoiceSearch();
-                        }
-                        case 2 -> {
-                            fieldNavigation = true;
+                            fieldNavigation = !fieldNavigation;
+                            pageItemSelected = false;
+                            pageNavigationGeneration++;
+                            GlassesPageNavigation.clear(ninjaWebView);
                             selectBrowserTarget(BrowserTarget.PAGE);
-                            ninjaWebView.post(() -> {
-                                if (fieldNavigation && !isFinishing()) moveOnPage(1);
-                            });
                         }
+                        case 2 -> goToPreviousPage();
                         case 3 -> showOverview();
                         case 4 -> searchOnSite();
                         case 5 -> {
@@ -1566,16 +1598,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                                 saveBookmark(ninjaWebView.getTitle() == null ? url : ninjaWebView.getTitle(), url);
                             }
                         }
-                        case 6 -> showDisplayPosition();
-                        case 7 -> {
-                            fieldNavigation = false;
-                            pageItemSelected = false;
-                            pageNavigationGeneration++;
-                            GlassesPageNavigation.clear(ninjaWebView);
-                            selectBrowserTarget(BrowserTarget.PAGE);
-                        }
-                        case 8 -> goToPreviousPage();
-                        case 9 -> showOverflow(null, 0, ninjaWebView.getTitle(), ninjaWebView.getUrl(), null, null, 0);
                     }
                 }).create();
         glassesControlsDialog = menu;
@@ -1584,23 +1606,78 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         configureGlassesList(menu);
     }
 
-    private void showDisplayPosition() {
-        final CharSequence[] choices = {"Higher", "Center", "Lower"};
-        final androidx.appcompat.app.AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
-                .setTitle("Display position")
-                .setSingleChoiceItems(choices, Integer.signum(displayOffset) + 1, (dialog, index) -> {
-                    displayOffset = (index - 1) * 24;
-                    sp.edit().putInt("glasses_display_offset", displayOffset).apply();
-                    findViewById(R.id.main).requestApplyInsets();
-                    dialog.dismiss();
-                }).create();
-        menu.show();
-        configureGlassesList(menu);
+    private void configureDisplaySlider() {
+        final android.widget.SeekBar slider = findViewById(R.id.display_position_slider);
+        slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar view, int position, boolean fromUser) {
+                if (fromUser && adjustingDisplay) setDisplayOffset(position - displayLimit);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar view) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar view) {}
+        });
+        findViewById(R.id.display_position_center).setOnClickListener(view -> setDisplayOffset(0));
+        findViewById(R.id.display_position_done).setOnClickListener(view -> finishDisplayAdjustment(true));
+    }
+
+    private void beginDisplayAdjustment() {
+        originalDisplayOffset = displayOffset;
+        adjustingDisplay = true;
+        closeGlassesKeyboard();
+        findViewById(R.id.display_adjustment).setVisibility(VISIBLE);
+        syncDisplaySlider();
+    }
+
+    private void finishDisplayAdjustment(boolean save) {
+        if (!adjustingDisplay) return;
+        adjustingDisplay = false;
+        findViewById(R.id.display_adjustment).setVisibility(GONE);
+        if (save) sp.edit().putInt("glasses_display_offset", displayOffset).apply();
+        else setDisplayOffset(originalDisplayOffset);
+    }
+
+    private void setDisplayOffset(int position) {
+        displayOffset = Math.max(-displayLimit, Math.min(displayLimit, position));
+        final View hud = findViewById(R.id.main);
+        final WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(hud);
+        if (insets != null) applyDisplayInsets(hud, insets);
+        else hud.requestApplyInsets();
+        syncDisplaySlider();
+    }
+
+    private void applyDisplayInsets(View hud, WindowInsetsCompat insets) {
+        Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+        int bottom = Math.max(bars.bottom, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
+        int height = hud.getHeight() > 0 ? hud.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        int availableDp = Math.round((height - bars.top - bottom) / getResources().getDisplayMetrics().density);
+        // Leave at least two thirds of the usable display for the browser at every position.
+        displayLimit = Math.min(MAX_DISPLAY_OFFSET_DP, Math.max(0, availableDp / 6));
+        displayOffset = Math.max(-displayLimit, Math.min(displayLimit, displayOffset));
+        int margin = glassesPixels(displayLimit);
+        int shift = glassesPixels(displayOffset);
+        hud.setPadding(bars.left, bars.top + margin + shift, bars.right, bottom + margin - shift);
+        if (adjustingDisplay) syncDisplaySlider();
+    }
+
+    private void syncDisplaySlider() {
+        final android.widget.SeekBar slider = findViewById(R.id.display_position_slider);
+        slider.setMax(2 * displayLimit);
+        slider.setProgress(displayOffset + displayLimit);
+    }
+
+    private int hudBottomPadding() {
+        return findViewById(R.id.main).getPaddingBottom();
+    }
+
+    private void shiftCenteredWindow(Window window) {
+        final WindowManager.LayoutParams params = window.getAttributes();
+        params.y = glassesPixels(displayOffset);
+        window.setAttributes(params);
     }
 
     private void configureGlassesList(androidx.appcompat.app.AlertDialog menu) {
         final Window window = Objects.requireNonNull(menu.getWindow());
         window.setBackgroundDrawableResource(android.R.color.black);
+        shiftCenteredWindow(window);
         window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
         android.widget.ListView list = menu.getListView();
@@ -1611,23 +1688,59 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         highlight.setStroke(glassesPixels(2), 0xff70ff8a);
         list.setSelector(highlight);
         int[] selected = {0};
+        boolean[] touchActive = {false};
+        float[] touchOrigin = {0f, 0f};
         GlassesDirectionKeys menuKeys = new GlassesDirectionKeys();
+        list.setOnTouchListener((view, event) -> {
+            if (GlassesPointer.isDirectPointer(event)
+                    || (!rokidTouchpad && !event.isFromSource(InputDevice.SOURCE_TOUCHPAD))) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN -> {
+                    touchActive[0] = true;
+                    touchOrigin[0] = event.getX();
+                    touchOrigin[1] = event.getY();
+                }
+                case MotionEvent.ACTION_UP -> {
+                    if (!touchActive[0]) return true;
+                    touchActive[0] = false;
+                    float x = event.getX() - touchOrigin[0];
+                    float y = event.getY() - touchOrigin[1];
+                    float delta = Math.abs(x) > Math.abs(y) ? x : y;
+                    if (Math.abs(delta) < glassesPixels(24)) clickMenuRow(list, selected[0]);
+                    else {
+                        int step = delta < 0 ? -1 : 1;
+                        if (menuKeys.takeTouch(step, event.getDownTime(), event.getEventTime())) {
+                            selected[0] = moveMenuSelection(list, selected[0], step);
+                        }
+                    }
+                }
+                case MotionEvent.ACTION_CANCEL -> touchActive[0] = false;
+            }
+            return true;
+        });
         menu.setOnKeyListener((dialog, key, event) -> {
             if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) {
-                if (event.getAction() == KeyEvent.ACTION_UP) {
-                    View row = list.getChildAt(selected[0] - list.getFirstVisiblePosition());
-                    list.performItemClick(row, selected[0], list.getItemIdAtPosition(selected[0]));
-                }
+                if (event.getAction() == KeyEvent.ACTION_UP && !touchActive[0]) clickMenuRow(list, selected[0]);
                 return true;
             }
             int step = GlassesDirectionKeys.direction(event);
             if (step == 0) return false;
-            if (menuKeys.take(event)) {
-                selected[0] = Math.max(0, Math.min(list.getCount() - 1, selected[0] + step));
-                list.setSelection(selected[0]);
+            if (!touchActive[0] && menuKeys.take(event)) {
+                selected[0] = moveMenuSelection(list, selected[0], step);
             }
             return true;
         });
+    }
+
+    private int moveMenuSelection(android.widget.ListView list, int selected, int step) {
+        int next = Math.max(0, Math.min(list.getCount() - 1, selected + step));
+        list.setSelection(next);
+        return next;
+    }
+
+    private void clickMenuRow(android.widget.ListView list, int index) {
+        View row = list.getChildAt(index - list.getFirstVisiblePosition());
+        list.performItemClick(row, index, list.getItemIdAtPosition(index));
     }
 
     private int glassesPixels(int dp) {

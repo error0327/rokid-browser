@@ -31,14 +31,24 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         void onError();
     }
 
+    interface PcmInput {
+        int read(short[] samples, int offset, int count);
+    }
+
     private final AssetManager assets;
+    private final PcmInput input;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private Future<?> work;
     private int generation;
 
     public OfflineVoiceSearch(Context context) {
+        this(context, null);
+    }
+
+    OfflineVoiceSearch(Context context, PcmInput input) {
         assets = context.getApplicationContext().getAssets();
+        this.input = input;
     }
 
     public void start(Listener listener) {
@@ -47,7 +57,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         work = executor.submit(() -> {
             short[] pcm = null;
             try {
-                pcm = record();
+                pcm = input == null ? record() : readUtterance(input);
                 if (Thread.currentThread().isInterrupted()) return;
                 String transcript = "";
                 if (pcm.length > 0) {
@@ -99,7 +109,6 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         if (minimum <= 0) throw new IllegalStateException("Audio format unsupported");
         AudioRecord recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
                 SAMPLE_RATE, channel, encoding, Math.max(minimum, FRAME * 10 * Short.BYTES));
-        short[] audio = new short[MAX_SAMPLES];
         try {
             if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
                 throw new IllegalStateException("Microphone unavailable");
@@ -108,18 +117,27 @@ public final class OfflineVoiceSearch implements AutoCloseable {
             if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IllegalStateException("Microphone did not start");
             }
-            return readUtterance(recorder, audio);
+            return readUtterance((audio, offset, count) ->
+                    recorder.read(audio, offset, count, AudioRecord.READ_NON_BLOCKING));
         } finally {
             try {
                 if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
             } finally {
                 recorder.release();
-                Arrays.fill(audio, (short) 0);
             }
         }
     }
 
-    private static short[] readUtterance(AudioRecord recorder, short[] audio) {
+    private static short[] readUtterance(PcmInput input) {
+        short[] audio = new short[MAX_SAMPLES];
+        try {
+            return detectUtterance(input, audio);
+        } finally {
+            Arrays.fill(audio, (short) 0);
+        }
+    }
+
+    private static short[] detectUtterance(PcmInput input, short[] audio) {
         long started = SystemClock.elapsedRealtime();
         long lastSpeech = 0;
         int total = 0;
@@ -133,7 +151,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
                     || (firstSpeech < 0 && now - started >= WAIT_FOR_SPEECH_MS)
                     || (firstSpeech >= 0 && now - lastSpeech >= END_OF_SPEECH_MS)) break;
 
-            int read = recorder.read(audio, total, Math.min(FRAME, audio.length - total), AudioRecord.READ_NON_BLOCKING);
+            int read = input.read(audio, total, Math.min(FRAME, audio.length - total));
             if (read < 0) throw new IllegalStateException("Microphone read failed");
             if (read == 0) {
                 try {
