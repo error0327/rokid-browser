@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 1. Content & display -->
+    <PreferenceCategory android:title="@string/setting_title_profiles_content">
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_java"
+            android:key="profileStandard_javascript"
+            android:title="@string/setting_title_javascript" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:icon="@drawable/icon_popup"
+            android:key="profileStandard_javascriptPopUp"
+            android:title="@string/setting_title_javascript_popUp" />
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_movie"
+            android:key="profileStandard_drm"
+            android:title="@string/hint_DRM_Media" />
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_night"
+            android:key="profileStandard_night"
+            android:title="@string/menu_nightView" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:icon="@drawable/icon_desktop"
+            android:key="profileStandard_desktop"
+            android:title="@string/menu_desktopView" />
+
+    </PreferenceCategory>
+
+    <!-- 4. Cookies & site data -->
+    <PreferenceCategory android:title="@string/setting_title_profiles_storage">
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_dom"
+            android:key="profileStandard_dom"
+            android:title="@string/setting_title_dom" />
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_cookie"
+            android:key="profileStandard_cookies"
+            android:title="@string/setting_title_cookie" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:icon="@drawable/icon_cookie"
+            android:key="profileStandard_cookiesThirdParty"
+            android:title="@string/setting_title_cookie_thirdParty" />
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_cookie"
+            android:key="profileStandard_deny_cookie_banners"
+            android:title="@string/setting_title_deny_cookie_banners" />
+
+    </PreferenceCategory>
+
+    <!-- 2. Privacy & tracking -->
+    <PreferenceCategory android:title="@string/setting_title_profiles_privacy">
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_adblock"
+            android:key="profileStandard_adBlock"
+            android:title="@string/setting_title_adblock" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:icon="@drawable/icon_tracking"
+            android:key="profileStandard_tracking"
+            android:title="@string/tracking" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:icon="@drawable/icon_fingerprint"
+            android:key="profileStandard_fingerPrintProtection"
+            android:title="@string/setting_title_fingerPrint" />
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_history"
+            android:key="profileStandard_saveHistory"
+            android:title="@string/album_title_history" />
+
+    </PreferenceCategory>
+
+    <!-- 3. Site permissions -->
+    <PreferenceCategory android:title="@string/setting_title_profiles_permissions">
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:icon="@drawable/icon_location"
+            android:key="profileStandard_location"
+            android:title="@string/setting_title_location" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:icon="@drawable/icon_camera"
+            android:key="profileStandard_camera"
+            android:title="@string/setting_title_camera" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:icon="@drawable/icon_microphone"
+            android:key="profileStandard_microphone"
+            android:title="@string/setting_title_microphone" />
+
+    </PreferenceCategory>
+
+    <!-- 5. Data usage -->
+    <PreferenceCategory android:title="@string/setting_title_profiles_dataUsage">
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_savedata"
+            android:key="profileStandard_saveData"
+            android:title="@string/setting_title_save_data" />
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:icon="@drawable/icon_image"
+            android:key="profileStandard_images"
+            android:title="@string/setting_title_images" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

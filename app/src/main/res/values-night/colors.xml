@@ -1,0 +1,68 @@
+<resources>
+
+    <!-- Helles Khaki-Oliv / Sandgold: hoher Kontrast auf dunklem Moos-Anthrazit (#161510) -->
+    <color name="md_theme_primary">#C9C398</color>
+    <color name="md_theme_onPrimary">#312F16</color>
+    <color name="md_theme_primaryContainer">#48452A</color>
+    <color name="md_theme_onPrimaryContainer">#E6DFB3</color>
+
+    <!-- Gedämpftes Salbei-Oliv für Auswahl-Pille, Tab-Badge & sekundäre Elemente -->
+    <color name="md_theme_secondary">#B8CE93</color>
+    <color name="md_theme_onSecondary">#25360B</color>
+    <color name="md_theme_secondaryContainer">#3B4D1E</color>
+    <color name="md_theme_onSecondaryContainer">#D4EAAD</color>
+
+    <!-- Helles Wald-Salbei als dritter Akzent -->
+    <color name="md_theme_tertiary">#98D5A5</color>
+    <color name="md_theme_onTertiary">#00391B</color>
+    <color name="md_theme_tertiaryContainer">#1D512E</color>
+    <color name="md_theme_onTertiaryContainer">#B4F2C0</color>
+
+    <!-- Textauswahl & Link-Tap-Highlight -->
+    <color name="md_theme_primaryHighlight">#4DC9C398</color>
+
+    <!-- Fehlerfarben (warmes Korall-Terrakotta, harmonisch zu Oliv & Dunkelbraun) -->
+    <color name="md_theme_error">#F2B8A6</color>
+    <color name="md_theme_onError">#541E0D</color>
+    <color name="md_theme_errorContainer">#713320</color>
+    <color name="md_theme_onErrorContainer">#FFDBD0</color>
+
+    <!-- Warmes Tief-Oliv/Anthrazit & Creme-Textfarbe -->
+    <color name="md_theme_background">#161510</color>
+    <color name="md_theme_onBackground">#E8E4D8</color>
+    <color name="md_theme_surface">#161510</color>
+    <color name="md_theme_onSurface">#E8E4D8</color>
+
+    <color name="md_theme_surfaceVariant">#48463B</color>
+    <color name="md_theme_onSurfaceVariant">#C9C5B7</color>
+
+    <!-- Linien & Rahmen -->
+    <color name="md_theme_outline">#939083</color>
+    <color name="md_theme_outlineVariant">#48463B</color>
+
+    <!-- Inverse-Tokens für Snackbars & Tooltips -->
+    <color name="md_theme_inversePrimary">#5B573C</color>
+
+    <!-- Sanfte dunkle Container-Abstufungen (Material 3 Elevation-Stufen) -->
+    <color name="md_theme_surfaceDim">#161510</color>
+    <color name="md_theme_surfaceBright">#3C3B34</color>
+    <color name="md_theme_surfaceContainerLowest">#10100B</color>
+    <color name="md_theme_surfaceContainerLow">#1E1D17</color>
+    <color name="md_theme_surfaceContainer">#22211B</color>
+    <color name="md_theme_surfaceContainerHigh">#2D2C25</color>
+    <color name="md_theme_surfaceContainerHighest">#38362F</color>
+
+    <!-- 11 Filterfarben: Aufgehellt für ≥ 4.5:1 Kontrast auf #161510 (kein Flimmern im Dark Mode) -->
+    <color name="grey">#A8A498</color>
+    <color name="brown">#CCA17A</color>
+    <color name="orange">#E89D5C</color>
+    <color name="yellow">#E3C152</color>
+    <color name="lime">#B6C958</color>
+    <color name="green">#7EC47C</color>
+    <color name="teal">#6DC2B4</color>
+    <color name="blue">#7EB4DE</color>
+    <color name="purple">#B596D6</color>
+    <color name="pink">#E38EB0</color>
+    <color name="red">#E6837C</color>
+
+</resources>

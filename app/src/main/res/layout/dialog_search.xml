@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/list_search"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_above="@+id/search_textField"
+        android:layout_alignParentTop="true"
+        android:layout_marginTop="@dimen/spacing_large"
+        android:clipToPadding="false"
+        android:fadeScrollbars="true"
+        android:scrollbars="vertical" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/search_textField"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:hint="@string/main_omnibox_input_hint"
+        android:paddingHorizontal="@dimen/spacing_large"
+        android:paddingTop="@dimen/spacing_small"
+        android:paddingBottom="@dimen/spacing_large"
+        app:boxCornerRadiusBottomEnd="@dimen/spacing_large"
+        app:boxCornerRadiusBottomStart="@dimen/spacing_large"
+        app:boxCornerRadiusTopEnd="@dimen/spacing_large"
+        app:boxCornerRadiusTopStart="@dimen/spacing_large"
+        app:boxStrokeWidth="0.5dp"
+        app:boxStrokeWidthFocused="0.5dp"
+        app:endIconDrawable="@drawable/icon_search"
+        app:endIconMode="custom"
+        app:startIconDrawable="@drawable/icon_close">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/search_input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="text|textUri"
+            android:selectAllOnFocus="true" />
+
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <View
+        android:id="@+id/scrollDividerBottom"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_alignBottom="@id/list_search"
+        android:background="?attr/colorOutlineVariant"
+        android:visibility="invisible" />
+
+    <View
+        android:id="@+id/scrollDividerTop"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_alignParentTop="true"
+        android:layout_marginTop="@dimen/spacing_large"
+        android:background="?attr/colorOutlineVariant"
+        android:visibility="invisible" />
+
+</RelativeLayout>

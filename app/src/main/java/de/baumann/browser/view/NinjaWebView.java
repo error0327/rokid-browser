@@ -1,0 +1,774 @@
+package de.baumann.browser.view;
+
+import static android.content.ContentValues.TAG;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.util.AttributeSet;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.CookieManager;
+import android.webkit.WebBackForwardList;
+import android.webkit.WebHistoryItem;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
+import androidx.preference.PreferenceManager;
+import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import de.baumann.browser.R;
+import de.baumann.browser.browser.AlbumController;
+import de.baumann.browser.browser.BrowserController;
+import de.baumann.browser.browser.ProfileList;
+import de.baumann.browser.browser.NinjaDownloadListener;
+import de.baumann.browser.browser.NinjaWebChromeClient;
+import de.baumann.browser.browser.NinjaWebViewClient;
+import de.baumann.browser.browser.WebAppInterface;
+import de.baumann.browser.database.FaviconHelper;
+import de.baumann.browser.database.Record;
+import de.baumann.browser.database.RecordAction;
+import de.baumann.browser.unit.BrowserUnit;
+import de.baumann.browser.unit.HelperUtils;
+import de.baumann.browser.unit.TrackingUtils;
+
+public class NinjaWebView extends WebView implements AlbumController {
+
+    private static String profile;
+    private static SharedPreferences sp;
+    private static BrowserController browserController;
+
+    private Context context;
+    private NinjaWebViewClient webViewClient;
+    private NinjaWebChromeClient webChromeClient;
+    private NinjaDownloadListener downloadListener;
+    private ProfileList profileList;
+    private AdapterTabs adapterTabRecycling;
+    private AlbumController predecessor;
+
+    private Bitmap favicon;
+    private String currentAlbumTitle = "";
+    private String currentAlbumUrl = "";
+    private boolean foreground;
+    private boolean isDocumentStartScriptAdded;
+
+    public boolean fingerPrintProtection;
+    public boolean history;
+    public boolean adBlock;
+    public boolean javaScript;
+    public boolean saveData;
+    public boolean camera;
+    public boolean micro;
+    public boolean location;
+    private boolean isProtectionSetup;
+
+    private boolean isFastScrollDragging;
+    private int cachedMaxOffset;
+
+    public NinjaWebView(Context context, AttributeSet attrs) {
+        super(context, attrs);
+    }
+
+    public NinjaWebView(Context context, AttributeSet attrs, int defStyleAttr) {
+        super(context, attrs, defStyleAttr);
+    }
+
+    public NinjaWebView(Context context) {
+        super(context);
+        sp = PreferenceManager.getDefaultSharedPreferences(context);
+        String currentProfile = sp.getString("profile", "standard");
+        this.context = context;
+        this.foreground = false;
+        this.fingerPrintProtection = sp.getBoolean(currentProfile + "_fingerPrintProtection", true);
+        this.history = sp.getBoolean(currentProfile + "_history", true);
+        this.adBlock = sp.getBoolean(currentProfile + "_adBlock", false);
+        this.javaScript = sp.getBoolean(currentProfile + "_javascript", true);
+        this.saveData = sp.getBoolean(currentProfile + "_saveData", false);
+        this.camera = sp.getBoolean(currentProfile + "_camera", false);
+        this.micro = sp.getBoolean(currentProfile + "_microphone", false);
+        this.location = sp.getBoolean(currentProfile + "_location", false);
+
+        this.profileList = new ProfileList(this.context);
+        this.webViewClient = new NinjaWebViewClient(this);
+        this.webChromeClient = new NinjaWebChromeClient(this);
+        this.downloadListener = new NinjaDownloadListener(this);
+
+        initWebView();
+    }
+
+    private synchronized void initWebView() {
+        setWebViewClient(webViewClient);
+        setWebChromeClient(webChromeClient);
+        setDownloadListener(downloadListener);
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    public synchronized void initPreferences(String url) {
+
+        this.setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, true);
+        // Aktualisiert den Fingerprinting-Schutz bei jedem Laden der Einstellungen/Profile
+        TrackingUtils.FingerprintProtector.updateWebViewProtection(this, isFingerPrintProtection());
+        // Der DRM-Workaround wird einmalig eingerichtet und bleibt immer aktiv
+        if (!isProtectionSetup) {
+            TrackingUtils.DrmWorkaround.setup(this);
+            isProtectionSetup = true;
+        }
+
+        WebSettings webSettings = getSettings();
+        webSettings.setDefaultTextEncodingName("utf-8");
+        webSettings.setSafeBrowsingEnabled(true);
+        webSettings.setSupportZoom(true);
+        webSettings.setBuiltInZoomControls(true);
+        webSettings.setDisplayZoomControls(false);
+        webSettings.setSupportMultipleWindows(true);
+        webSettings.setAllowFileAccess(true);
+        webSettings.setTextZoom(Integer.parseInt(Objects.requireNonNull(sp.getString("sp_fontSize", "100"))));
+        webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+
+        initScrollbars();
+
+        profile = sp.getString("profile", "profileStandard");
+        String profileOriginal = profile;
+
+        if (profileList.isWhite(url)) {
+            profile = HelperUtils.domain(url);
+        }
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(webSettings, sp.getBoolean(profile + "_night", true));
+        }
+
+        configureUserAgentAndViewport(webSettings);
+
+        webSettings.setDomStorageEnabled(sp.getBoolean(profile + "_dom", true));
+        webSettings.setMediaPlaybackRequiresUserGesture(sp.getBoolean(profile + "_saveData", true));
+        webSettings.setBlockNetworkImage(!sp.getBoolean(profile + "_images", true));
+        webSettings.setGeolocationEnabled(sp.getBoolean(profile + "_location", false));
+        webSettings.setJavaScriptEnabled(sp.getBoolean(profile + "_javascript", true));
+        webSettings.setJavaScriptCanOpenWindowsAutomatically(sp.getBoolean(profile + "_javascriptPopUp", false));
+
+        fingerPrintProtection = sp.getBoolean(profile + "_fingerPrintProtection", true);
+        history = sp.getBoolean(profile + "_saveHistory", true);
+        adBlock = sp.getBoolean(profile + "_adBlock", true);
+        javaScript = sp.getBoolean(profile + "_javascript", true);
+        saveData = sp.getBoolean(profile + "_saveData", true);
+        camera = sp.getBoolean(profile + "_camera", false);
+        micro = sp.getBoolean(profile + "_microphone", false);
+        location = sp.getBoolean(profile + "_location", false);
+
+        try {
+            CookieManager manager = CookieManager.getInstance();
+            manager.setAcceptCookie(sp.getBoolean(profile + "_cookies", true));
+            manager.setAcceptThirdPartyCookies(this, sp.getBoolean(profile + "_cookiesThirdParty", false));
+        } catch (Exception e) {
+            Log.i(TAG, "Error loading cookies: " + e);
+        }
+
+        this.addJavascriptInterface(new WebAppInterface(context), "AndroidInterface");
+        profile = profileOriginal;
+    }
+
+
+    private void initScrollbars() {
+        setVerticalScrollBarEnabled(true);
+        setHorizontalScrollBarEnabled(true);
+        setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+        setScrollbarFadingEnabled(true);
+        setScrollBarFadeDuration(300);
+
+        float density = getResources().getDisplayMetrics().density;
+        setScrollBarSize((int) (8 * density)); // 5dp Balken + 3dp Abstand = 8dp
+
+        Drawable vThumb = ContextCompat.getDrawable(getContext(), R.drawable.bg_fastscroll_thumb);
+        Drawable hThumb = ContextCompat.getDrawable(getContext(), R.drawable.bg_fastscroll_thumb);
+        setVerticalScrollbarThumbDrawable(vThumb);
+        setHorizontalScrollbarThumbDrawable(hThumb);
+    }
+
+    private void configureUserAgentAndViewport(WebSettings webSettings) {
+        String defaultAgent = WebSettings.getDefaultUserAgent(context);
+
+        // Echte Major-Version aus dem System-WebView auslesen (z.B. "142"), Fallback auf "140"
+        String chromeMajor = "140";
+        Matcher matcher = Pattern.compile("Chrome/(\\d+)").matcher(defaultAgent);
+        if (matcher.find()) {
+            chromeMajor = matcher.group(1);
+        }
+
+        // Vereinheitlichter Standard-UA mit aktueller Major-Version (ohne Gerätemodell & ohne "; wv")
+        String mobileUserAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeMajor + ".0.0.0 Mobile Safari/537.36";
+        String desktopUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeMajor + ".0.0.0 Safari/537.36";
+
+        String ownUserAgentMobile = sp.getString("sp_userAgent", "").trim();
+        String ownUserAgentDesktop = sp.getString("sp_userAgent_desktop", "").trim();
+
+        if (sp.getBoolean("userAgentSwitch", false) && !ownUserAgentMobile.isEmpty()) {
+            mobileUserAgent = ownUserAgentMobile;
+        }
+        if (sp.getBoolean("userAgentSwitch_desktop", false) && !ownUserAgentDesktop.isEmpty()) {
+            desktopUserAgent = ownUserAgentDesktop;
+        }
+
+        if (sp.getBoolean(profile + "_desktop", false)) {
+            webSettings.setUserAgentString(desktopUserAgent);
+            webSettings.setUseWideViewPort(true);
+            webSettings.setLoadWithOverviewMode(true);
+            this.setInitialScale(100);
+        } else {
+            webSettings.setUserAgentString(mobileUserAgent);
+            webSettings.setUseWideViewPort(false);
+            webSettings.setLoadWithOverviewMode(false);
+            this.setInitialScale(0);
+        }
+    }
+
+    public void setProfileDefaultValues() {
+        RecordAction action = new RecordAction(context);
+        action.open(true);
+        action.addBookmark(new Record("FOSS Browser - WIKI", "https://codeberg.org", 0, 0));
+        action.close();
+
+        sp.edit()
+                .putBoolean("profileStandard_saveData", true)
+                .putBoolean("profileStandard_images", true)
+                .putBoolean("profileStandard_adBlock", true)
+                .putBoolean("profileStandard_tracking", false)
+                .putBoolean("profileStandard_location", false)
+                .putBoolean("profileStandard_fingerPrintProtection", false)
+                .putBoolean("profileStandard_cookies", true)
+                .putBoolean("profileStandard_cookiesThirdParty", false)
+                .putBoolean("profileStandard_deny_cookie_banners", true)
+                .putBoolean("profileStandard_javascript", true)
+                .putBoolean("profileStandard_javascriptPopUp", false)
+                .putBoolean("profileStandard_saveHistory", true)
+                .putBoolean("profileStandard_camera", false)
+                .putBoolean("profileStandard_microphone", false)
+                .putBoolean("profileStandard_dom", true)
+                .putBoolean("profileStandard_night", true)
+                .putBoolean("profileStandard_desktop", false)
+                .apply();
+    }
+
+    public void setProfileChanged() {
+        sp.edit()
+                .putString("profile", "profileChanged")
+                .putBoolean("profileChanged_saveData", sp.getBoolean("profileStandard_saveData", true))
+                .putBoolean("profileChanged_images", sp.getBoolean("profileStandard_images", true))
+                .putBoolean("profileChanged_adBlock", sp.getBoolean("profileStandard_adBlock", true))
+                .putBoolean("profileChanged_tracking", sp.getBoolean("profileStandard_tracking", true))
+                .putBoolean("profileChanged_location", sp.getBoolean("profileStandard_location", false))
+                .putBoolean("profileChanged_fingerPrintProtection", sp.getBoolean("profileStandard_fingerPrintProtection", true))
+                .putBoolean("profileChanged_cookies", sp.getBoolean("_cookies", false))
+                .putBoolean("profileChanged_cookiesThirdParty", sp.getBoolean("profileStandard_cookiesThirdParty", false))
+                .putBoolean("profileChanged_deny_cookie_banners", sp.getBoolean("profileStandard_deny_cookie_banners", false))
+                .putBoolean("profileChanged_javascript", sp.getBoolean("profileStandard_javascript", true))
+                .putBoolean("profileChanged_javascriptPopUp", sp.getBoolean("profileStandard_javascriptPopUp", false))
+                .putBoolean("profileChanged_saveHistory", sp.getBoolean("profileStandard_saveHistory", true))
+                .putBoolean("profileChanged_camera", sp.getBoolean("profileStandard_camera", false))
+                .putBoolean("profileChanged_microphone", sp.getBoolean("profileStandard_microphone", false))
+                .putBoolean("profileChanged_dom", sp.getBoolean("profileStandard_dom", true))
+                .putBoolean("profileChanged_night", sp.getBoolean("profileStandard_night", true))
+                .putBoolean("profileChanged_desktop", sp.getBoolean("profileStandard_desktop", false))
+                .apply();
+    }
+
+    public synchronized HashMap<String, String> getRequestHeaders() {
+        HashMap<String, String> requestHeaders = new HashMap<>();
+        requestHeaders.put("DNT", "1");
+        requestHeaders.put("Sec-GPC", "1");
+        requestHeaders.put("X-Requested-With", "com.duckduckgo.mobile.android");
+
+        // Referer auf Basis-Domain beschneiden (verrät keine Pfade oder Suchbegriffe an fremde Seiten)
+        String currentUrl = this.getUrl();
+        if (currentUrl != null && (currentUrl.startsWith("http://") || currentUrl.startsWith("https://"))) {
+            try {
+                Uri uri = Uri.parse(currentUrl);
+                if (uri.getScheme() != null && uri.getHost() != null) {
+                    requestHeaders.put("Referer", uri.getScheme() + "://" + uri.getHost() + "/");
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        profile = sp.getString("profile", "profileStandard");
+        if (sp.getBoolean(profile + "_saveData", true)) {
+            requestHeaders.put("Save-Data", "on");
+        }
+        return requestHeaders;
+    }
+
+    @Override
+    public synchronized void stopLoading() {
+        super.stopLoading();
+    }
+
+    @Override
+    public synchronized void reload() {
+        String currentUrl = this.getUrl();
+
+        if (currentUrl != null) {
+            profileList = new ProfileList(context);
+            profile = sp.getString("profile", "profileStandard");
+            if (profileList.isWhite(currentUrl)) {
+                profile = HelperUtils.domain(currentUrl);
+            }
+        }
+
+        this.initPreferences(currentUrl);
+        super.reload();
+    }
+
+    @Override
+    public synchronized void goBack() {
+        prepareHistoryNavigation(-1);
+        super.goBack();
+    }
+
+    @Override
+    public synchronized void goForward() {
+        prepareHistoryNavigation(1);
+        super.goForward();
+    }
+
+    private void prepareHistoryNavigation(int step) {
+        WebBackForwardList backForwardList = this.copyBackForwardList();
+        int targetIndex = backForwardList.getCurrentIndex() + step;
+
+        if (targetIndex >= 0 && targetIndex < backForwardList.getSize()) {
+            WebHistoryItem historyItem = backForwardList.getItemAtIndex(targetIndex);
+            if (historyItem != null) {
+                String targetUrl = historyItem.getUrl();
+                String currentUrl = this.getUrl();
+
+                // 1. Bei Domainwechsel zuerst auf Standard-Profil zurücksetzen
+                if (currentUrl != null
+                        && !Objects.equals(HelperUtils.domain(currentUrl), HelperUtils.domain(targetUrl))
+                        && sp.getBoolean("sp_standard_always", true)) {
+                    sp.edit().putString("profile", "profileStandard").apply();
+                }
+
+                // 2. Falls die Ziel-URL ein eigenes Whitelist-Profil hat, dieses aktivieren
+                profileList = new ProfileList(context);
+                profile = sp.getString("profile", "profileStandard");
+                if (profileList.isWhite(targetUrl)) {
+                    profile = HelperUtils.domain(targetUrl);
+                }
+
+                // 3. WebView-Einstellungen für das ermittelte Profil anwenden
+                initPreferences(targetUrl);
+            }
+        }
+    }
+
+    @Override
+    public synchronized void loadUrl(@NonNull String url) {
+        InputMethodManager imm = (InputMethodManager) this.context.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(this.getWindowToken(), 0);
+        }
+
+        String urlToLoad = BrowserUnit.redirectURL(this, sp, url);
+
+        if (!Objects.equals(HelperUtils.domain(this.getUrl()), HelperUtils.domain(urlToLoad))
+                && sp.getBoolean("sp_standard_always", true)) {
+            sp.edit().putString("profile", "profileStandard").apply();
+        }
+
+        favicon = null;
+
+        profileList = new ProfileList(context);
+        profile = sp.getString("profile", "profileStandard");
+        if (profileList.isWhite(urlToLoad)) {
+            profile = HelperUtils.domain(urlToLoad);
+        }
+
+        // 1. Erst HTTP-Warnung prüfen (auf der finalen urlToLoad, falls redirectURL schon auf https gehoben hat)
+        if (urlToLoad.startsWith("http://") && sp.getBoolean("http_dialog", true)) {
+            initPreferences(BrowserUnit.queryWrapper(context, urlToLoad));
+            showHttpWarningDialog(urlToLoad);
+            return;
+        }
+
+        // 2. Dann Tracking-Parameter bereinigen (inkl. Snackbar mit Undo)
+        urlToLoad = TrackingUtils.cleanIfEnabled(this, urlToLoad);
+
+        // 3. Seite einmalig sauber initialisieren und laden
+        String wrappedUrl = BrowserUnit.queryWrapper(context, urlToLoad);
+        initPreferences(wrappedUrl);
+        super.loadUrl(wrappedUrl, getRequestHeaders());
+    }
+
+    private void showHttpWarningDialog(String url) {
+        stopLoading();
+        String message = context.getString(R.string.toast_unsecured);
+
+        View dialogView = View.inflate(context, R.layout.dialog_menu, null);
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(context);
+        builder.setPositiveButton(context.getString(R.string.app_cancel), (dialog, which) -> {
+            dialog.cancel();
+            loadUrl("about:blank");
+        });
+        builder.setView(dialogView);
+
+        TextView overflowMessage = dialogView.findViewById(R.id.overflowMessage);
+        overflowMessage.setText(message);
+        overflowMessage.setVisibility(View.VISIBLE);
+
+        String secure = url.replace("http://", "https://");
+
+        AlertDialog dialog = builder.create();
+        HelperUtils.setupCardView(HelperUtils.getActivity(context), dialogView, HelperUtils.domain(url), url, this, message, dialog, true);
+        Objects.requireNonNull(dialog.getWindow()).setGravity(Gravity.BOTTOM);
+        dialog.setCancelable(false);
+        dialog.show();
+
+        List<MenuItem> gridList = new LinkedList<>();
+        gridList.add(new MenuItem("https://", R.drawable.icon_secure));
+        gridList.add(new MenuItem("http://", R.drawable.icon_unsecure));
+        gridList.add(new MenuItem(context.getString(R.string.app_never), R.drawable.icon_close));
+
+        AdapterMenu gridAdapter = new AdapterMenu(context, gridList, (item, position) -> {
+            dialog.cancel();
+            switch (position) {
+                case 0:
+                    initPreferences(BrowserUnit.queryWrapper(context, secure));
+                    super.loadUrl(BrowserUnit.queryWrapper(context, secure), getRequestHeaders());
+                    break;
+                case 1:
+                    initPreferences(BrowserUnit.queryWrapper(context, url));
+                    super.loadUrl(BrowserUnit.queryWrapper(context, url), getRequestHeaders());
+                    break;
+                case 2:
+                    sp.edit().putBoolean("http_dialog", false).apply();
+                    initPreferences(BrowserUnit.queryWrapper(context, url));
+                    super.loadUrl(BrowserUnit.queryWrapper(context, url), getRequestHeaders());
+                    break;
+            }
+        });
+
+        HelperUtils.setupRecylerView(context, dialogView, gridAdapter);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    public void applyCustomSelectionStyle() {
+
+        int bgColor = HelperUtils.AppColors.colorSecondaryContainer;
+        int r = Color.red(bgColor);
+        int g = Color.green(bgColor);
+        int b = Color.blue(bgColor);
+
+        String selectionRgba = String.format(Locale.US, "rgba(%d, %d, %d, 0.45)", r, g, b);
+        String tapRgba = String.format(Locale.US, "rgba(%d, %d, %d, 0.30)", r, g, b);
+
+        String css = "::selection { background-color: " + selectionRgba + " !important; color: inherit !important; } " +
+                "* { -webkit-tap-highlight-color: " + tapRgba + " !important; outline-color: " + tapRgba + " !important; }";
+
+        String js = "(function() {" +
+                "  var inject = function() {" +
+                "    var target = document.head || document.documentElement;" +
+                "    if (!target) return;" +
+                "    var style = document.getElementById('custom-selection-style');" +
+                "    if (!style) {" +
+                "      style = document.createElement('style');" +
+                "      style.id = 'custom-selection-style';" +
+                "    }" +
+                "    style.textContent = '" + css + "';" +
+                "    target.appendChild(style);" +
+                "  };" +
+                "  if (document.readyState === 'loading') {" +
+                "    document.addEventListener('DOMContentLoaded', inject);" +
+                "  } else {" +
+                "    inject();" +
+                "  }" +
+                "})();";
+
+        WebSettings settings = getSettings();
+        if (settings.getJavaScriptEnabled()) {
+            if (!isDocumentStartScriptAdded && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(this, js, Collections.singleton("*"));
+                isDocumentStartScriptAdded = true;
+            }
+            evaluateJavascript(js, null);
+        } else {
+            settings.setJavaScriptEnabled(true);
+            evaluateJavascript(js, value -> settings.setJavaScriptEnabled(false));
+        }
+    }
+    private float dragStartY;
+    private int dragStartScrollY;
+    private long lastScrollTime;
+
+    @Override
+    protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+        super.onScrollChanged(l, t, oldl, oldt);
+        lastScrollTime = SystemClock.uptimeMillis();
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        float density = getResources().getDisplayMetrics().density;
+        float touchWidth = 28 * density;
+
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                // 1. Prüfen: Ist der Scrollbalken aktuell überhaupt sichtbar? (z.B. 1,5 Sek. nach Scrollen)
+                boolean isScrollbarVisible = (SystemClock.uptimeMillis() - lastScrollTime) < 1500;
+
+                if (isScrollbarVisible && event.getX() >= getWidth() - touchWidth) {
+                    int range = computeVerticalScrollRange();
+                    int extent = computeVerticalScrollExtent();
+                    int maxOffset = range - extent;
+
+                    if (maxOffset > 0) {
+                        int offset = computeVerticalScrollOffset();
+                        float thumbHeight = Math.max(48 * density, ((float) extent / range) * getHeight());
+                        float scrollableTrack = Math.max(1f, getHeight() - thumbHeight);
+                        float thumbTop = ((float) offset / maxOffset) * scrollableTrack;
+                        float thumbBottom = thumbTop + thumbHeight;
+                        float hitPadding = 16 * density;
+
+                        cachedMaxOffset = maxOffset;
+                        isFastScrollDragging = true;
+
+                        if (getParent() != null) {
+                            getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                        if (getVerticalScrollbarThumbDrawable() != null) {
+                            getVerticalScrollbarThumbDrawable().setTint(HelperUtils.AppColors.colorSecondary);
+                        }
+
+                        // Fall A: Finger trifft den Balken -> Sanftes relatives Ziehen ohne Sprung
+                        if (event.getY() >= thumbTop - hitPadding && event.getY() <= thumbBottom + hitPadding) {
+                            dragStartY = event.getY();
+                            dragStartScrollY = offset;
+                        }
+                        // Fall B: Finger tippt auf die Schiene (z.B. unten) -> Sofort dorthin springen!
+                        else {
+                            float targetThumbTop = Math.max(0f, Math.min(scrollableTrack, event.getY() - (thumbHeight / 2f)));
+                            int targetY = (int) ((targetThumbTop / scrollableTrack) * maxOffset);
+                            scrollTo(getScrollX(), targetY);
+
+                            // Danach nahtloses Weiterziehen ermöglichen
+                            dragStartY = event.getY();
+                            dragStartScrollY = targetY;
+                        }
+                        return true;
+                    }
+                }
+                break;
+
+            case MotionEvent.ACTION_MOVE:
+                if (isFastScrollDragging && cachedMaxOffset > 0) {
+                    lastScrollTime = SystemClock.uptimeMillis(); // Balken während des Ziehens wachhalten
+                    float deltaY = event.getY() - dragStartY;
+                    float thumbHeight = Math.max(48 * density, ((float) computeVerticalScrollExtent() / computeVerticalScrollRange()) * getHeight());
+                    float scrollableTrack = Math.max(1f, getHeight() - thumbHeight);
+
+                    int targetY = dragStartScrollY + (int) ((deltaY / scrollableTrack) * cachedMaxOffset);
+                    targetY = Math.max(0, Math.min(cachedMaxOffset, targetY));
+
+                    if (targetY != getScrollY()) {
+                        scrollTo(getScrollX(), targetY);
+                    }
+                    return true;
+                }
+                break;
+
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (isFastScrollDragging) {
+                    isFastScrollDragging = false;
+                    lastScrollTime = SystemClock.uptimeMillis(); // Fade-out-Timer neu starten
+                    if (getVerticalScrollbarThumbDrawable() != null) {
+                        getVerticalScrollbarThumbDrawable().setTintList(null);
+                    }
+                    return true;
+                }
+                break;
+        }
+        return super.onTouchEvent(event);
+    }
+
+
+    @Override
+    public synchronized void activate() {
+        requestFocus();
+        foreground = true;
+        if (adapterTabRecycling != null) {
+            adapterTabRecycling.setActiveAlbum(this);
+        }
+    }
+
+    @Override
+    public synchronized void deactivate() {
+        clearFocus();
+        foreground = false;
+    }
+
+    @Override
+    public synchronized void destroy() {
+        stopLoading();
+        onPause();
+        clearHistory();
+        setVisibility(GONE);
+        removeAllViews();
+        super.destroy();
+    }
+
+    @Override
+    public String getAlbumTitle() {
+        if (currentAlbumTitle != null && !currentAlbumTitle.isEmpty()) {
+            return currentAlbumTitle;
+        }
+        return getTitle() != null ? getTitle() : "";
+    }
+
+    @Override
+    public String getAlbumUrl() {
+        if (currentAlbumUrl != null && !currentAlbumUrl.isEmpty()) {
+            return currentAlbumUrl;
+        }
+        return getUrl() != null ? getUrl() : "";
+    }
+
+    public void setAlbumTitle(String title, String url) {
+        updateRecyclingMeta(title, url);
+    }
+
+    public synchronized void updateTitle(int progress) {
+        if (foreground) {
+            browserController.updateProgress(progress);
+        }
+    }
+
+    public synchronized void updateTitle(String title, String url) {
+        updateRecyclingMeta(title, url);
+    }
+
+    private void updateRecyclingMeta(String title, String url) {
+        this.currentAlbumTitle = title;
+        this.currentAlbumUrl = url;
+        if (adapterTabRecycling != null) {
+            adapterTabRecycling.updateAlbumMeta(this);
+        }
+        if (foreground && browserController != null) {
+            browserController.updateOmniBox();
+        }
+    }
+
+    @Override
+    public Bitmap getFavicon() {
+        return favicon;
+    }
+
+    public void setFavicon(Bitmap favicon) {
+        this.favicon = favicon;
+        if (favicon != null && getUrl() != null) {
+            try (FaviconHelper faviconHelper = new FaviconHelper(context)) {
+                faviconHelper.addFavicon(this.context, getUrl(), favicon);
+            }
+        }
+        if (adapterTabRecycling != null) {
+            adapterTabRecycling.updateAlbumFavicon(this);
+        }
+        if (foreground && browserController != null) {
+            browserController.updateOmniBox();
+        }
+    }
+
+    public void resetFavicon() {
+        this.favicon = null;
+        if (adapterTabRecycling != null) {
+            adapterTabRecycling.updateAlbumFavicon(this);
+        }
+        if (foreground && browserController != null) {
+            browserController.updateOmniBox();
+        }
+    }
+
+    public boolean isForeground() {
+        return foreground;
+    }
+
+    public boolean isFingerPrintProtection() {
+        return fingerPrintProtection;
+    }
+
+    public boolean isHistory() {
+        return history;
+    }
+
+    public boolean isAdBlock() {
+        return adBlock;
+    }
+
+    private boolean skipTrackingOnce;
+
+    public void loadUrlWithoutTrackingFilter(@NonNull String url) {
+        this.skipTrackingOnce = true;
+        loadUrl(url);
+    }
+
+    public boolean consumeSkipTrackingOnce() {
+        if (skipTrackingOnce) {
+            skipTrackingOnce = false;
+            return true;
+        }
+        return false;
+    }
+
+
+    public boolean isSaveData() {
+        return saveData;
+    }
+
+    public static String getProfile() {
+        return sp.getString("profile", "profileStandard");
+    }
+
+    public static BrowserController getBrowserController() {
+        return browserController;
+    }
+
+    public void setBrowserController(BrowserController browserController) {
+        NinjaWebView.browserController = browserController;
+    }
+
+    public void setAdapterTabRecycling(AdapterTabs adapterTabRecycling) {
+        this.adapterTabRecycling = adapterTabRecycling;
+    }
+    public AlbumController getPredecessor() {
+        return predecessor;
+    }
+
+    public void setPredecessor(AlbumController predecessor) {
+        this.predecessor = predecessor;
+    }
+
+}

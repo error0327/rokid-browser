@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Offizielle Material Design Spacing-Werte -->
+    <dimen name="spacing_xxsmall">2dp</dimen>
+    <dimen name="spacing_xsmall">4dp</dimen>   <!-- Sehr klein: z.B. Text-Abstände zueinander -->
+    <dimen name="spacing_small">8dp</dimen>    <!-- Klein: z.B. vertikale Listen-Abstände -->
+    <dimen name="spacing_medium">12dp</dimen>  <!-- Deine aktuellen 10dp optimiert auf das Raster -->
+    <dimen name="spacing_large">16dp</dimen>   <!-- Standard: Seitenabstände zum Bildschirmrand -->
+    <dimen name="spacing_xlarge">24dp</dimen>  <!-- Groß: Abstand zwischen Content-Blöcken -->
+
+    <!-- Du kannst hier auch direkt feste UI-Größen definieren -->
+    <dimen name="appBar_size">80dp</dimen>
+    <dimen name="button_size">40dp</dimen>
+    <dimen name="button_settings">64dp</dimen>
+    <dimen name="icon_size">20dp</dimen>
+    <dimen name="button_size_small">40dp</dimen>
+    <dimen name="icon_size_small">20dp</dimen>
+    <dimen name="favicon_size">28dp</dimen>
+</resources>

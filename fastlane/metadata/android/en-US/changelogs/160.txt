@@ -1,0 +1,24 @@
+### v 25 Dorothy Day
+
+*Dorothy Day (1897–1980) founded the Catholic Worker Movement and lived out a radical anarcho-pacifism, consistently rejecting capitalism, the state, and military service.*
+
+- fix: migrate tabs, bookmarks, history, and search to RecyclerView for better performance
+- fix: real-time updates for omnibox, favicons, and tab badges without flickering
+- fix: code cleanup and improvements
+- fix: layout improvements
+- fix: database improvements
+- fix: download improvements
+- fix: Adblock and cookie banner blocker improvements
+- fix: restore database
+- fix: scrollbars in overview
+- fix: Does not play DRM-protected media content #1301
+- fix: crash when pressing bottom bar when "Show on start" is set to "Opened Tabs" #1299
+- fix: Return Separate Option To Delete Browsing History #1297
+- fix: Custom User agent for Mobile and Desktop Mode in Seperate #1294
+- fix: Menu Editing Doesn't Work #1287
+- fix: New Tab Button Opens Another Instance Of The Same Tab #1296
+- fix: Back Gesture Always Closes App #1285
+- new: search for date
+- new: URL-info dialog (click on titke in menus)
+- new: delete all saved websites at once in settings
+- new: cat mode 😺

@@ -1,0 +1,93 @@
+<resources>
+
+    <!-- Wallpaper Dynamic Theme (Auto Day/Night) -->
+    <style name="AppTheme_wallpaper" parent="Theme.Material3.DynamicColors.DayNight">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:textColorHighlight">?attr/colorPrimaryContainer</item>
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="editTextStyle">@style/CustomTextInputEditText.Dynamic</item>
+        <item name="autoCompleteTextViewStyle">@style/CustomAutoCompleteTextView.Dynamic</item>
+    </style>
+
+    <!-- Wallpaper Dynamic Theme (Fest auf Day) -->
+    <style name="AppTheme_wallpaper_day" parent="Theme.Material3.DynamicColors.Light">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:textColorHighlight">?attr/colorPrimaryContainer</item>
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="editTextStyle">@style/CustomTextInputEditText.Dynamic</item>
+        <item name="autoCompleteTextViewStyle">@style/CustomAutoCompleteTextView.Dynamic</item>
+    </style>
+
+    <!-- Wallpaper Dynamic Theme (Fest auf Night) -->
+    <style name="AppTheme_wallpaper_night" parent="Theme.Material3.DynamicColors.Dark">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:textColorHighlight">?attr/colorPrimaryContainer</item>
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="editTextStyle">@style/CustomTextInputEditText.Dynamic</item>
+        <item name="autoCompleteTextViewStyle">@style/CustomAutoCompleteTextView.Dynamic</item>
+    </style>
+
+    <!-- Statisches Waldgrün / Hell-Beige Theme -->
+    <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/md_theme_primary</item>
+        <item name="colorOnPrimary">@color/md_theme_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/md_theme_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/md_theme_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/md_theme_secondary</item>
+        <item name="colorOnSecondary">@color/md_theme_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/md_theme_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/md_theme_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/md_theme_tertiary</item>
+        <item name="colorOnTertiary">@color/md_theme_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/md_theme_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/md_theme_onTertiaryContainer</item>
+        <item name="colorError">@color/md_theme_error</item>
+        <item name="colorOnError">@color/md_theme_onError</item>
+        <item name="colorErrorContainer">@color/md_theme_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/md_theme_onErrorContainer</item>
+        <item name="android:colorBackground">@color/md_theme_background</item>
+        <item name="colorOnBackground">@color/md_theme_onBackground</item>
+        <item name="colorSurface">@color/md_theme_surface</item>
+        <item name="colorOnSurface">@color/md_theme_onSurface</item>
+        <item name="colorSurfaceVariant">@color/md_theme_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/md_theme_onSurfaceVariant</item>
+        <item name="colorOutline">@color/md_theme_outline</item>
+        <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
+        <item name="colorPrimaryInverse">@color/md_theme_inversePrimary</item>
+        <item name="colorSurfaceDim">@color/md_theme_surfaceDim</item>
+        <item name="colorSurfaceBright">@color/md_theme_surfaceBright</item>
+        <item name="colorSurfaceContainerLowest">@color/md_theme_surfaceContainerLowest</item>
+        <item name="colorSurfaceContainerLow">@color/md_theme_surfaceContainerLow</item>
+        <item name="colorSurfaceContainer">@color/md_theme_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/md_theme_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/md_theme_surfaceContainerHighest</item>
+
+        <!-- Textauswahl mit deiner neuen md_theme_primaryHighlight Farbe -->
+        <item name="android:textColorHighlight">@color/md_theme_primaryHighlight</item>
+        <item name="colorControlActivated">@color/md_theme_primary</item>
+        <item name="editTextStyle">@style/CustomTextInputEditText.Static</item>
+        <item name="autoCompleteTextViewStyle">@style/CustomAutoCompleteTextView.Static</item>
+    </style>
+
+    <!-- Styles für statisches Theme (nutzt dein neues md_theme_primaryHighlight) -->
+    <style name="CustomTextInputEditText.Static" parent="Widget.Material3.TextInputEditText.OutlinedBox">
+        <item name="android:textColorHighlight">@color/md_theme_primaryHighlight</item>
+    </style>
+
+    <style name="CustomAutoCompleteTextView.Static" parent="Widget.Material3.AutoCompleteTextView.OutlinedBox">
+        <item name="android:textColorHighlight">@color/md_theme_primaryHighlight</item>
+    </style>
+
+    <!-- Styles für Wallpaper Dynamic Themes -->
+    <style name="CustomTextInputEditText.Dynamic" parent="Widget.Material3.TextInputEditText.OutlinedBox">
+        <item name="android:textColorHighlight">?attr/colorPrimaryContainer</item>
+    </style>
+
+    <style name="CustomAutoCompleteTextView.Dynamic" parent="Widget.Material3.AutoCompleteTextView.OutlinedBox">
+        <item name="android:textColorHighlight">?attr/colorPrimaryContainer</item>
+    </style>
+
+</resources>

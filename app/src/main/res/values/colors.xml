@@ -1,0 +1,68 @@
+<resources>
+
+    <!-- Gedecktes Khaki-Oliv / Moosbraun: hoher Kontrast auf Creme-Beige (#F7F3E8) -->
+    <color name="md_theme_primary">#5B573C</color>
+    <color name="md_theme_onPrimary">#FFFFFF</color>
+    <color name="md_theme_primaryContainer">#DFDAC0</color>
+    <color name="md_theme_onPrimaryContainer">#191705</color>
+
+    <!-- Gedämpftes Oliv für Auswahl-Pille, Tab-Badge & sekundäre Elemente -->
+    <color name="md_theme_secondary">#576B35</color>
+    <color name="md_theme_onSecondary">#FFFFFF</color>
+    <color name="md_theme_secondaryContainer">#CCC6A6</color>
+    <color name="md_theme_onSecondaryContainer">#141303</color>
+
+    <!-- Mittel-helles Wald-Salbei als dritter Akzent -->
+    <color name="md_theme_tertiary">#3B7647</color>
+    <color name="md_theme_onTertiary">#FFFFFF</color>
+    <color name="md_theme_tertiaryContainer">#B4DBC1</color>
+    <color name="md_theme_onTertiaryContainer">#002111</color>
+
+    <!-- Textauswahl & Link-Tap-Highlight -->
+    <color name="md_theme_primaryHighlight">#4D5B573C</color>
+
+    <!-- Fehlerfarben (warmes Kastanienbraun / tiefes Rost, harmonisch zu Oliv & Beige) -->
+    <color name="md_theme_error">#8C3E24</color>
+    <color name="md_theme_onError">#FFFFFF</color>
+    <color name="md_theme_errorContainer">#E8D0C5</color>
+    <color name="md_theme_onErrorContainer">#361206</color>
+
+    <!-- Warmes Creme-Beige & dunkle Logo-Textfarbe -->
+    <color name="md_theme_background">#F7F3E8</color>
+    <color name="md_theme_onBackground">#1E1D16</color>
+    <color name="md_theme_surface">#F7F3E8</color>
+    <color name="md_theme_onSurface">#1E1D16</color>
+
+    <color name="md_theme_surfaceVariant">#E6E2D3</color>
+    <color name="md_theme_onSurfaceVariant">#434137</color>
+
+    <!-- Linien & Rahmen -->
+    <color name="md_theme_outline">#737063</color>
+    <color name="md_theme_outlineVariant">#C9C5B7</color>
+
+    <!-- Inverse-Tokens für Snackbars & Tooltips -->
+    <color name="md_theme_inversePrimary">#B3AD74</color>
+
+    <!-- Sanfte Creme-Beige-Container-Abstufungen -->
+    <color name="md_theme_surfaceDim">#DDD9CE</color>
+    <color name="md_theme_surfaceBright">#F7F3E8</color>
+    <color name="md_theme_surfaceContainerLowest">#FCFBF5</color>
+    <color name="md_theme_surfaceContainerLow">#F1EDE2</color>
+    <color name="md_theme_surfaceContainer">#EBE7DC</color>
+    <color name="md_theme_surfaceContainerHigh">#E5E1D6</color>
+    <color name="md_theme_surfaceContainerHighest">#DFDBD0</color>
+
+    <!-- 11 Filterfarben: Kontrastoptimiert (≥ 3.0:1 auf #F7F3E8) & harmonisch abgestimmt -->
+    <color name="grey">#827E73</color>
+    <color name="brown">#A87D56</color>
+    <color name="orange">#C26E28</color>
+    <color name="yellow">#A88414</color>
+    <color name="lime">#7B8C22</color>
+    <color name="green">#4E8F4C</color>
+    <color name="teal">#449688</color>
+    <color name="blue">#528AB5</color>
+    <color name="purple">#8C6BB0</color>
+    <color name="pink">#C76B8E</color>
+    <color name="red">#C95A52</color>
+
+</resources>
