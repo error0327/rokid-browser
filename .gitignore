@@ -11,7 +11,9 @@ local.properties
 # Android Studio
 .idea/
 .gradle
-gradle
+/gradle/*
+!/gradle/wrapper/
+/build/
 *.iml
 /app/debug/
 /app/release/
