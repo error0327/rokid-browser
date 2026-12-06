@@ -492,7 +492,9 @@ public class NinjaWebView extends WebView implements AlbumController {
         String tapRgba = String.format(Locale.US, "rgba(%d, %d, %d, 0.30)", r, g, b);
 
         String css = "::selection { background-color: " + selectionRgba + " !important; color: inherit !important; } " +
-                "* { -webkit-tap-highlight-color: " + tapRgba + " !important; outline-color: " + tapRgba + " !important; }";
+                "* { -webkit-tap-highlight-color: " + tapRgba + " !important; } " +
+                ":focus-visible, [data-lens-navigator-selected] " +
+                "{ outline: 3px solid #70ff8a !important; outline-offset: 2px !important; }";
 
         String js = "(function() {" +
                 "  var inject = function() {" +

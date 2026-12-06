@@ -87,7 +87,7 @@ public class NinjaWebViewClient extends WebViewClient {
     public void onPageStarted(WebView view, String url, Bitmap favicon) {
         if (view instanceof NinjaWebView web && web.isForeground()
                 && HelperUtils.getActivity(view.getContext()) instanceof de.baumann.browser.activity.BrowserActivity activity) {
-            activity.closeGlassesKeyboard();
+            activity.pageStarted();
         }
 
         hideNativeErrorOverlay(view);

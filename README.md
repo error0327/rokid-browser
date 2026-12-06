@@ -4,6 +4,12 @@ Lens Navigator is a standalone browser for display-equipped Rokid glasses, with 
 
 This project is based on [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_Browser) by Gaukler Faun. The original project documentation follows.
 
+## Controls on the glasses
+
+- Swipe forward or backward to highlight the next or previous link, button, or form field. Tap to open it or start typing.
+- Hold to open browser controls. Choose **Scroll page** to read with swipes or **Links and fields** to return to item selection.
+- Double-tap while viewing a page to exit. Use **Previous page** in browser controls to go back in web history.
+
 ## FOSS Browser upstream
 
 <p align="center">

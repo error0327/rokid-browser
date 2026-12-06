@@ -4,6 +4,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import de.baumann.browser.view.GlassesKeyboard;
 import de.baumann.browser.view.GlassesDirectionKeys;
+import de.baumann.browser.view.GlassesPageNavigation;
+import java.util.Locale;
 
 import static android.content.ContentValues.TAG;
 import static android.os.Build.VERSION.SDK_INT;
@@ -41,6 +43,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.MediaStore;
@@ -51,8 +54,12 @@ import android.text.TextWatcher;
 
 import android.util.Log;
 import android.view.Gravity;
+import android.view.GestureDetector;
+import android.view.InputDevice;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -183,7 +190,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private TextInputEditText search_input;
     private EditText searchOnSiteInput;
     private GlassesKeyboard glassesKeyboard;
-    private boolean fieldNavigation;
+    private boolean fieldNavigation = true;
+    private boolean pageItemSelected;
+    private int pageNavigationGeneration;
+    private boolean pageTouchActive, pageTouchHeld;
+    private long lastPageTouch;
+    private float pageTouchX, pageTouchY;
+    private boolean rokidTouchpad;
+    private GestureDetector pageGestures;
     private int displayOffset;
     private final GlassesDirectionKeys directionKeys = new GlassesDirectionKeys();
     private RelativeLayout searchOnSiteLayout;
@@ -342,6 +356,24 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         context = this;
         sp = PreferenceManager.getDefaultSharedPreferences(context);
         displayOffset = sp.getInt("glasses_display_offset", 0);
+        final String hardware = (Build.MANUFACTURER + " " + Build.MODEL + " " + Build.PRODUCT)
+                .toLowerCase(Locale.ROOT);
+        rokidTouchpad = hardware.contains("rokid") || hardware.contains("rv101");
+        pageGestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent event) { return true; }
+            @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                if (!isFinishing() && hasWindowFocus() && glassesKeyboard == null) tapPage();
+                return true;
+            }
+            @Override public boolean onDoubleTap(MotionEvent event) {
+                exitBrowser();
+                return true;
+            }
+            @Override public void onLongPress(MotionEvent event) {
+                pageTouchHeld = true;
+                if (!isFinishing() && hasWindowFocus()) showGlassesMenu();
+            }
+        });
 
         BannerBlock.init(context);
         new AdBlock(context);
@@ -468,8 +500,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                // Ruft deine exakte Logik auf modernen Geräten auf
-                executeBackPressLogic();
+                if (glassesKeyboard != null) closeGlassesKeyboard();
+                else exitBrowser();
             }
         });
     }
@@ -500,82 +532,141 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         return tabs;
     }
 
-    // Hier lebt exakt deine Logik, zentral an einem Ort
-    private void executeBackPressLogic() {
-        if (fieldNavigation) {
-            fieldNavigation = false;
-            showGlassesMenu();
-            return;
-        }
+    private void goToPreviousPage() {
         if (fullscreenHolder != null || customView != null) {
             onHideCustomView();
             return;
         }
-
         if (searchOnSiteLayout.getVisibility() == VISIBLE) {
             searchOnSiteInput.setText("");
             searchOnSiteLayout.setVisibility(GONE);
             appBar.setVisibility(VISIBLE);
             return;
         }
-
-        if (ninjaWebView.canGoBack()) {
-            ninjaWebView.goBack();
-            return;
-        }
-
-        removeAlbum(currentAlbumController);
+        if (ninjaWebView != null && ninjaWebView.canGoBack()) ninjaWebView.goBack();
     }
 
-    // Der universelle Fallback für alle Android-Versionen (inklusive Android 15),
-    // falls der Dispatcher das Event mal nicht abfängt (z. B. durch WebView-Fokus)
     @SuppressLint("GestureBackNavigation")
     @Override
-    public boolean dispatchKeyEvent(final android.view.KeyEvent event) {
-        if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) {
-            return super.dispatchKeyEvent(event);
-        }
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) return super.dispatchKeyEvent(event);
         if (glassesKeyboard != null && glassesKeyboard.dispatch(event)) return true;
-        if (ninjaWebView != null && fullscreenHolder == null && customView == null) {
-            int key = event.getKeyCode();
-            boolean activate = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER;
-            if (key == KeyEvent.KEYCODE_MENU || (activate && !fieldNavigation && searchOnSiteLayout.getVisibility() != VISIBLE)) {
-                if (event.getAction() == KeyEvent.ACTION_UP) showGlassesMenu();
-                return true;
-            }
-            int direction = GlassesDirectionKeys.direction(event);
-            if (direction != 0 && searchOnSiteLayout.getVisibility() != VISIBLE) {
-                if (directionKeys.take(event)) {
-                    if (fieldNavigation) {
-                        ninjaWebView.requestFocus();
-                        int meta = direction < 0 ? KeyEvent.META_SHIFT_ON : 0;
-                        ninjaWebView.dispatchKeyEvent(new KeyEvent(event.getDownTime(), event.getEventTime(),
-                                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 0, meta));
-                        ninjaWebView.dispatchKeyEvent(new KeyEvent(event.getDownTime(), event.getEventTime(),
-                                KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 0, meta));
-                    } else {
-                        ninjaWebView.scrollBy(0, direction * Math.max(1, ninjaWebView.getHeight() / 3));
-                    }
-                }
-                return true;
-            }
-            if (activate && fieldNavigation && event.getAction() == KeyEvent.ACTION_UP) {
-                final NinjaWebView web = ninjaWebView;
-                if (web.openGlassesEditor()) return true;
-                web.postDelayed(web::openGlassesEditor, 100);
-            }
-        }
-        if (KeyEvent.KEYCODE_BACK == event.getKeyCode()) {
-            if (KeyEvent.ACTION_UP == event.getAction()) {
-                // Führe die Browser-Logik aus
-                executeBackPressLogic();
-                return true; // Dem System sagen: Event erfolgreich verarbeitet!
-            }
-            // Mitzählen/Konsumieren des DOWN-Events, damit das System nicht doppelt feuert
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) exitBrowser();
             return true;
         }
-        // Bei allen anderen Tasten arbeitet das System ganz normal weiter
+        if (ninjaWebView != null && fullscreenHolder == null && customView == null && dispatchPageKey(event)) {
+            return true;
+        }
         return super.dispatchKeyEvent(event);
+    }
+
+    private boolean dispatchPageKey(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (key == KeyEvent.KEYCODE_MENU) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) showGlassesMenu();
+            return true;
+        }
+        if (searchOnSiteLayout.getVisibility() == VISIBLE) return false;
+        int direction = GlassesDirectionKeys.direction(event);
+        boolean tap = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
+                || key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_SPACE;
+        if (direction == 0 && !tap) return false;
+        if (pageTouchActive || event.getEventTime() - lastPageTouch < 65) return true;
+        if (direction != 0) {
+            if (directionKeys.take(event)) moveOnPage(direction);
+        } else if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+            if (event.getEventTime() - event.getDownTime() >= android.view.ViewConfiguration.getLongPressTimeout()) {
+                showGlassesMenu();
+            } else {
+                tapPage();
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        boolean touchpad = rokidTouchpad || event.isFromSource(InputDevice.SOURCE_TOUCHPAD);
+        if (!touchpad || ninjaWebView == null || glassesKeyboard != null || customView != null
+                || searchOnSiteLayout.getVisibility() == VISIBLE) {
+            return super.dispatchTouchEvent(event);
+        }
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            pageTouchActive = true;
+            pageTouchHeld = false;
+            pageTouchX = event.getX();
+            pageTouchY = event.getY();
+        }
+        if (!pageTouchActive) return super.dispatchTouchEvent(event);
+        pageGestures.onTouchEvent(event);
+        if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+            pageTouchActive = false;
+            lastPageTouch = event.getEventTime();
+            float x = event.getX() - pageTouchX;
+            float y = event.getY() - pageTouchY;
+            float distance = Math.abs(x) > Math.abs(y) ? x : y;
+            if (!pageTouchHeld && Math.abs(distance) >= glassesPixels(24)) moveOnPage(distance > 0 ? 1 : -1);
+        } else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            pageTouchActive = false;
+        }
+        return true;
+    }
+
+    private void moveOnPage(int direction) {
+        if (!fieldNavigation) {
+            ninjaWebView.scrollBy(0, direction * Math.max(1, ninjaWebView.getHeight() / 3));
+            return;
+        }
+        NinjaWebView web = ninjaWebView;
+        web.requestFocus();
+        pageItemSelected = true;
+        int generation = pageNavigationGeneration;
+        GlassesPageNavigation.move(web, direction, result -> {
+            if (!isCurrentPage(web, generation)) return;
+            if ("native".equals(result)) {
+                sendWebKey(web, KeyEvent.KEYCODE_TAB, direction < 0 ? KeyEvent.META_SHIFT_ON : 0);
+            }
+            pageItemSelected = !"controls".equals(result);
+            updateNavigationHint();
+        });
+    }
+
+    private void tapPage() {
+        if (ninjaWebView == null) return;
+        if (!fieldNavigation || !pageItemSelected) {
+            showGlassesMenu();
+            return;
+        }
+        NinjaWebView web = ninjaWebView;
+        int generation = pageNavigationGeneration;
+        GlassesPageNavigation.activate(web, result -> {
+            if (!isCurrentPage(web, generation)) return;
+            if ("edit".equals(result)) {
+                if (!web.openGlassesEditor()) web.postDelayed(() -> {
+                    if (isCurrentPage(web, generation)) web.openGlassesEditor();
+                }, 100);
+            } else if ("native".equals(result)) {
+                if (!web.openGlassesEditor()) sendWebKey(web, KeyEvent.KEYCODE_ENTER, 0);
+            } else if ("controls".equals(result)) {
+                pageItemSelected = false;
+                updateNavigationHint();
+                showGlassesMenu();
+            }
+        });
+    }
+
+    private boolean isCurrentPage(NinjaWebView web, int generation) {
+        return !isFinishing() && fieldNavigation && web == ninjaWebView && generation == pageNavigationGeneration;
+    }
+
+    private void sendWebKey(NinjaWebView web, int code, int modifiers) {
+        web.requestFocus();
+        long now = SystemClock.uptimeMillis();
+        web.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, modifiers,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD));
+        web.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, modifiers,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD));
     }
 
     @Override
@@ -639,6 +730,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     public synchronized void showAlbum(final AlbumController controller) {
         if (controller == null) return;
         closeGlassesKeyboard();
+        pageItemSelected = false;
+        pageNavigationGeneration++;
+        updateNavigationHint();
 
         // 1. Tab-Status umschalten
         if (currentAlbumController != null) currentAlbumController.deactivate();
@@ -713,7 +807,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 ninjaWebView.loadUrl(favoriteUrl);
                 saveOpenedTabs();
             } else {
-                doubleTapsQuit();
+                exitBrowser();
             }
             return;
         }
@@ -1244,7 +1338,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void openGlassesAddress() {
-        fieldNavigation = false;
         initSearch();
         String url = ninjaWebView.getUrl();
         search_input.setText(url == null || "about:blank".equals(url) ? "" : url);
@@ -1287,17 +1380,26 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (glassesKeyboard != null && glassesKeyboard.edits(editor)) closeGlassesKeyboard();
     }
 
+    public void pageStarted() {
+        closeGlassesKeyboard();
+        pageItemSelected = false;
+        pageNavigationGeneration++;
+        updateNavigationHint();
+    }
+
     private void showGlassesMenu() {
-        fieldNavigation = false;
         final CharSequence[] actions = {"Search or address", "Links and fields", "Favorites", "Find on page",
-                "Save favorite", "Settings", "Back"};
+                "Save favorite", "Settings", "Scroll page", "Previous page"};
         final androidx.appcompat.app.AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
                 .setItems(actions, (dialog, index) -> {
                     switch (index) {
                         case 0 -> openGlassesAddress();
                         case 1 -> {
                             fieldNavigation = true;
-                            ninjaWebView.requestFocus();
+                            updateNavigationHint();
+                            ninjaWebView.post(() -> {
+                                if (fieldNavigation && !isFinishing()) moveOnPage(1);
+                            });
                         }
                         case 2 -> showOverview();
                         case 3 -> searchOnSite();
@@ -1308,7 +1410,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                             }
                         }
                         case 5 -> showDisplayPosition();
-                        case 6 -> executeBackPressLogic();
+                        case 6 -> {
+                            fieldNavigation = false;
+                            pageItemSelected = false;
+                            pageNavigationGeneration++;
+                            GlassesPageNavigation.clear(ninjaWebView);
+                            updateNavigationHint();
+                        }
+                        case 7 -> goToPreviousPage();
                     }
                 }).create();
         menu.show();
@@ -1363,6 +1472,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private int glassesPixels(int dp) {
         return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    private void updateNavigationHint() {
+        android.widget.TextView hint = findViewById(R.id.page_navigation_hint);
+        if (!fieldNavigation) hint.setText(R.string.rokid_scroll_hint);
+        else hint.setText(pageItemSelected ? R.string.rokid_selected_hint : R.string.rokid_links_hint);
     }
 
     @SuppressLint("UnsafeOptInUsageError")
@@ -1803,7 +1918,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 if (BrowserContainer.size() < 2) hideOverview();
                 dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_close) {
-                doubleTapsQuit();
+                exitBrowser();
                 dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_bookmark) {
                 saveBookmark(title, url);
@@ -2336,14 +2451,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         Objects.requireNonNull(dialogCustomSearches.getWindow()).setGravity(Gravity.BOTTOM);
     }
 
-    private void doubleTapsQuit() {
-        if (!sp.getBoolean("sp_close_browser_confirm", true)) finishAndRemoveTask();
-        else {
-            final Snackbar snackbar = Snackbar.make(ninjaWebView, R.string.toast_quit, Snackbar.LENGTH_SHORT);
-            HelperUtils.makeSnackbarRound(snackbar);
-            snackbar.setAction(context.getString(R.string.app_ok), (v -> finishAndRemoveTask()));
-            snackbar.show();
-        }
+    private void exitBrowser() {
+        closeGlassesKeyboard();
+        finishAndRemoveTask();
     }
 
     public void saveOpenedTabs() {
@@ -2482,7 +2592,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 else CatToast.show(context, R.string.toast_webview_forward, 2);
                 break;
             case "03":
-                executeBackPressLogic();
+                goToPreviousPage();
                 break;
             case "04":
                 ninjaWebView.pageUp(true);
@@ -2544,7 +2654,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 startActivity(settings);
                 break;
             case "26":
-                doubleTapsQuit();
+                exitBrowser();
                 break;
             case "27":
                 sp.edit().putString("profile", "profileStandard").apply();

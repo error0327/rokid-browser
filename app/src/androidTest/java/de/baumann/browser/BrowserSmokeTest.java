@@ -5,6 +5,7 @@ import android.app.Instrumentation;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -67,17 +68,37 @@ public final class BrowserSmokeTest extends Instrumentation {
             String liveTitle = evaluate(web, "document.title");
             runOnMainSync(() -> {
                 web.getSettings().setJavaScriptEnabled(true);
-                web.loadDataWithBaseURL(null, """
+                web.loadDataWithBaseURL("https://navigation.test/", """
                         <!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
                         <body style="margin:0;background:black;color:white">
+                        <a id=link href="#destination">Open sample link</a>
+                        <button disabled>Unavailable</button>
+                        <button id=button onclick="document.body.dataset.clicked='yes'">Press button</button>
                         <label for=name>Example form</label>
                         <input id=name style="display:block;width:300px;height:48px" autocomplete=off>
                         <input id=secret type=password style="display:block;width:300px;height:48px"
                           autocomplete=off>
+                        <div style="height:900px"></div><p id=destination>Destination</p>
                         """, "text/html", "UTF-8", null);
             });
             SystemClock.sleep(800);
-            tapWebField(web, "name");
+            touchpadGesture(activity, 120, 370);
+            SystemClock.sleep(200);
+            assertEquals("first swipe highlights link", "\"link\"", evaluate(web, "document.activeElement.id"));
+            assertEquals("selected link has a bright focus ring", "\"rgb(112, 255, 138)\"",
+                    evaluate(web, "getComputedStyle(document.activeElement).outlineColor"));
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals("tap opens highlighted link", "\"#destination\"", evaluate(web, "location.hash"));
+            evaluate(web, "history.back()");
+            SystemClock.sleep(400);
+            evaluate(web, "document.getElementById('link').focus()");
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertEquals("forward swipe highlights next button", "\"button\"", evaluate(web, "document.activeElement.id"));
+            press(KeyEvent.KEYCODE_DPAD_LEFT);
+            assertEquals("reverse swipe highlights previous link", "\"link\"", evaluate(web, "document.activeElement.id"));
+            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals("tap activates highlighted button", "\"yes\"", evaluate(web, "document.body.dataset.clicked"));
+            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
             assertKeyboard(activity);
             assertImeHidden(web);
             typeA();
@@ -94,7 +115,12 @@ public final class BrowserSmokeTest extends Instrumentation {
             typeA();
             assertEquals("masked field remains unchanged after blur", "\"a\"",
                     evaluate(web, "document.getElementById('secret').value"));
-            result.putString("stream", "\nPASS: swipe reports, address and Go, web text and masked field input, system IME hidden\n"
+            runOnMainSync(() -> ((BrowserActivity) activity).closeGlassesKeyboard());
+            verifyScrollMode(activity, web);
+            assertExitedAfterBack(activity);
+            waitForIdleSync();
+            assertExitedAfterDoubleTap(launch);
+            result.putString("stream", "\nPASS: touchpad swipe, page link and button, field input, scrolling, direct exit\n"
                     + "HTTPS page title: " + liveTitle + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
@@ -134,6 +160,67 @@ public final class BrowserSmokeTest extends Instrumentation {
         java.util.concurrent.atomic.AtomicBoolean visible = new java.util.concurrent.atomic.AtomicBoolean();
         runOnMainSync(() -> visible.set(view.getRootWindowInsets().isVisible(WindowInsets.Type.ime())));
         if (visible.get()) throw new AssertionError("The system keyboard was visible");
+    }
+
+    private void assertExitedAfterBack(Activity activity) {
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        assertExiting(activity, "Back");
+    }
+
+    private void assertExitedAfterDoubleTap(Intent launch) {
+        Activity reopened = startActivitySync(new Intent(launch));
+        SystemClock.sleep(700);
+        // A blank launch opens the browser controls. Dismiss that panel to reach the page.
+        if (!reopened.hasWindowFocus()) press(KeyEvent.KEYCODE_BACK);
+        touchpadGesture(reopened, 240, 240);
+        SystemClock.sleep(90);
+        touchpadGesture(reopened, 240, 240);
+        assertExiting(reopened, "Touchpad double-tap");
+    }
+
+    private void assertExiting(Activity activity, String action) {
+        waitForIdleSync();
+        java.util.concurrent.atomic.AtomicBoolean exited = new java.util.concurrent.atomic.AtomicBoolean();
+        runOnMainSync(() -> exited.set(activity.isFinishing()));
+        if (!exited.get()) throw new AssertionError(action + " did not exit the browser immediately");
+    }
+
+    private void verifyScrollMode(Activity activity, NinjaWebView web) throws Exception {
+        long down = SystemClock.uptimeMillis();
+        sendKeySync(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 80);
+        sendKeySync(new KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        SystemClock.sleep(300);
+        if (activity.hasWindowFocus()) throw new AssertionError("Hold did not open browser controls");
+        for (int i = 0; i < 6; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        evaluate(web, "window.scrollTo(0, 0)");
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        if (Integer.parseInt(evaluate(web, "Math.round(window.scrollY)")) <= 0) {
+            throw new AssertionError("A swipe did not scroll the page in reading mode");
+        }
+    }
+
+    private void touchpadGesture(Activity activity, int fromX, int toX) {
+        long down = SystemClock.uptimeMillis();
+        runOnMainSync(() -> dispatchTouchpad(activity, down, down, MotionEvent.ACTION_DOWN, fromX));
+        if (fromX != toX) {
+            SystemClock.sleep(35);
+            runOnMainSync(() -> dispatchTouchpad(activity, down, SystemClock.uptimeMillis(),
+                    MotionEvent.ACTION_MOVE, (fromX + toX) / 2f));
+        }
+        SystemClock.sleep(25);
+        runOnMainSync(() -> dispatchTouchpad(activity, down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, toX));
+    }
+
+    private void dispatchTouchpad(Activity activity, long down, long time, int action, float x) {
+        MotionEvent motion = MotionEvent.obtain(down, time, action, x, 280, 0);
+        motion.setSource(InputDevice.SOURCE_TOUCHPAD);
+        try {
+            activity.dispatchTouchEvent(motion);
+        } finally {
+            motion.recycle();
+        }
     }
 
     private void verifySwipeReports() {
