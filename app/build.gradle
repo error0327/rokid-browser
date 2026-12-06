@@ -21,7 +21,7 @@ android {
     }
 
     applicationVariants.configureEach { variant ->
-        variant.outputs.configureEach { outputFileName = 'Browser.apk' }
+        variant.outputs.configureEach { outputFileName = 'Lens Navigator.apk' }
     }
 
     buildTypes {

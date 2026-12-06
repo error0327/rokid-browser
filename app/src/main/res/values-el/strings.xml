@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookies &amp; δεδομένα ιστοτόπων</string>
     <string name="setting_title_profiles_content">Περιεχόμενο &amp; εμφάνιση</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">ΟΚ</string>
     <string name="app_help">Βοήθεια</string>
     <string name="app_cancel">Άκυρο</string>
@@ -114,8 +113,8 @@
     <string name="hint_database">Αυτό θα διαγράψει τα τρέχοντα δεδομένα. Συνέχεια;</string>
     <string name="toast_input_empty">Δεν έχετε εισάγει τίποτα.</string>
     <string name="toast_webview_forward">Αδυναμία φόρτωσης επόμενης ιστοσελίδας</string>
-    <string name="toast_restart">Πρέπει να επανεκκινήσετε το \"FOSS Browser\" για να εφαρμόσετε τις αλλαγές. Κλείσιμο τώρα;</string>
-    <string name="toast_quit">Θέλετε να κλείσετε το \"FOSS Browser\";</string>
+    <string name="toast_restart">Πρέπει να επανεκκινήσετε το \"Lens Navigator\" για να εφαρμόσετε τις αλλαγές. Κλείσιμο τώρα;</string>
+    <string name="toast_quit">Θέλετε να κλείσετε το \"Lens Navigator\";</string>
     <string name="toast_quit_TAB">Θέλετε να κλείσετε την καρτέλα;</string>
     <string name="toast_unsecured">Η ιστοσελίδα χρησιμοποιεί μια μη ασφαλή σύνδεση (\"http\"). Δοκιμάστε μια ασφαλή σύνδεση (\"https\");</string>
     <string name="dialog_postOnWebsiteHint">URL για άνοιγμα. Θα αποθηκευτεί για επόμενη χρήση.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Νυχτερινή προβολή</string>
     <string name="setting_title_camera">Να επιτρέπεται η χρήση κάμερας</string>
     <string name="setting_title_microphone">Επιτρέψτε τη χρήση μικροφώνου</string>
-    <string name="setting_summary_tabsReload">Επαναφόρτωση των τελευταίων ανοιχτών καρτελών, κατά την εκκίνηση του FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Επαναφορά καρτελών, όταν το FOSS Browser τερματιστεί από το σύστημα.</string>
+    <string name="setting_summary_tabsReload">Επαναφόρτωση των τελευταίων ανοιχτών καρτελών, κατά την εκκίνηση του Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Επαναφορά καρτελών, όταν το Lens Navigator τερματιστεί από το σύστημα.</string>
     <string name="hint_DRM_Media">Να επιτρέπεται η προστατευμένη αναπαραγωγή πολυμέσων DRM;</string>
     <string name="menu_reload">Επαναφόρτωση</string>
     <string name="menu_restart">Επανεκκίνηση και επαναφόρτωση καρτελών</string>
@@ -138,8 +137,7 @@
     <string name="title_appDatabase">Βάση δεδομένων</string>
     <string name="app_error_save">Έχει ήδη αποθηκευτεί.</string>
     <string name="menu_shareOpenWith">Ανοίξτε με …</string>
-    <string name="app_intro_a">Ευχαριστούμε για τη χρήση του FOSS Browser!</string>
-    <string name="app_intro_b">Ο δικτυακός τόπος που είναι ανοιχτός αυτή τη στιγμή είναι το WIKI του FOSS Browser. Αυτός ο ιστότοπος είναι επίσης αποθηκευμένος ως ο πρώτος σας σελιδοδείκτης. Στο WIKI μπορείτε να βρείτε χρήσιμες συμβουλές και συνδέσμους.</string>
+    <string name="app_intro_a">Ευχαριστούμε για τη χρήση του Lens Navigator!</string>
     <string name="setting_title_deny_cookie_banners">Αποκλεισμός banner cookie</string>
     <string name="dialog_sortDomain">Ταξινόμηση ανά τομέα</string>
     <string name="app_never">Ποτέ</string>

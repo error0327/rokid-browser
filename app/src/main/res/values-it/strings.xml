@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookie e dati dei siti</string>
     <string name="setting_title_profiles_content">Contenuti e visualizzazione</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">OK</string>
     <string name="app_help">Aiuto</string>
     <string name="app_cancel">Annulla</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">Inserisci qualcosa.</string>
     <string name="toast_webview_forward">Impossibile caricare il sito successivo.</string>
     <string name="toast_restart">Riavviare per applicare le modifiche?</string>
-    <string name="toast_quit">Uscire da \"FOSS Browser\"?</string>
+    <string name="toast_quit">Uscire da \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Chiudere la scheda?</string>
     <string name="toast_unsecured">Il sito web utilizza una connessione non protetta (\"http\"). Provare una connessione sicura (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">URL da aprire. Verrà salvato per il prossimo utilizzo.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Vista notturna</string>
     <string name="setting_title_camera">Consenti utilizzo fotocamera</string>
     <string name="setting_title_microphone">Consenti utilizzo microfono</string>
-    <string name="setting_summary_tabsReload">Ricarica le ultime schede aperte all\'avvio di FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Ripristina le schede quando FOSS Browser viene chiuso dal sistema.</string>
+    <string name="setting_summary_tabsReload">Ricarica le ultime schede aperte all\'avvio di Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Ripristina le schede quando Lens Navigator viene chiuso dal sistema.</string>
     <string name="hint_DRM_Media">Consentire la riproduzione di contenuti multimediali protetti da DRM?</string>
     <string name="menu_reload">Ricarica</string>
     <string name="menu_restart">Riavvia e ricarica le schede</string>
@@ -138,8 +137,7 @@
     <string name="title_appDatabase">Database</string>
     <string name="app_error_save">Già salvato.</string>
     <string name="menu_shareOpenWith">Apri con …</string>
-    <string name="app_intro_a">Grazie per aver utilizzato FOSS Browser!</string>
-    <string name="app_intro_b">Il sito web attualmente aperto è il WIKI di FOSS Browser. Questo sito è anche salvato come primo segnalibro. Nel WIKI puoi trovare consigli e link utili.</string>
+    <string name="app_intro_a">Grazie per aver utilizzato Lens Navigator!</string>
     <string name="setting_title_deny_cookie_banners">Blocco banner dei cookie</string>
     <string name="dialog_sortDomain">Ordina per dominio</string>
     <string name="app_always">Sempre</string>

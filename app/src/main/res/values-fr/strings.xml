@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookies et données de site</string>
     <string name="setting_title_profiles_content">Contenu et affichage</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">OK</string>
     <string name="app_help">Aide</string>
     <string name="app_cancel">Annuler</string>
@@ -114,8 +113,8 @@
     <string name="hint_database">Cela va supprimer les données actuelles. Continuer ?</string>
     <string name="toast_input_empty">Vous n\'avez rien saisi.</string>
     <string name="toast_webview_forward">Impossible de charger le site suivant</string>
-    <string name="toast_restart">Vous devez redémarrer FOSS Browser pour appliquer les modifications. Fermer maintenant ?</string>
-    <string name="toast_quit">Voulez-vous quitter FOSS Browser ?</string>
+    <string name="toast_restart">Vous devez redémarrer Lens Navigator pour appliquer les modifications. Fermer maintenant ?</string>
+    <string name="toast_quit">Voulez-vous quitter Lens Navigator ?</string>
     <string name="toast_quit_TAB">Voulez-vous fermer l\'onglet ?</string>
     <string name="toast_unsecured">Le site Web utilise une connexion non sécurisée (\"http\"). Essayez une connexion sécurisée (\"https\") ?</string>
     <string name="dialog_postOnWebsiteHint">URL à ouvrir. Sera sauvegardé pour la prochaine utilisation.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Vue nocturne</string>
     <string name="setting_title_camera">Autoriser l\'utilisation de la caméra</string>
     <string name="setting_title_microphone">Autoriser l\'utilisation du microphone</string>
-    <string name="setting_summary_tabsReload">Recharger les derniers onglets ouverts lors du démarrage de FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Restaurer les onglets quand FOSS Browser est tué par le système.</string>
+    <string name="setting_summary_tabsReload">Recharger les derniers onglets ouverts lors du démarrage de Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Restaurer les onglets quand Lens Navigator est tué par le système.</string>
     <string name="hint_DRM_Media">Autoriser la lecture des médias protégés par le DRM ?</string>
     <string name="menu_reload">Recharger</string>
     <string name="menu_restart">Redémarrer et recharger les onglets</string>
@@ -138,8 +137,7 @@
     <string name="title_appDatabase">Base de données</string>
     <string name="app_error_save">Déjà sauvegardé.</string>
     <string name="menu_shareOpenWith">Ouvrir avec …</string>
-    <string name="app_intro_b">Le site web actuellement ouvert est le WIKI du navigateur FOSS. Ce site est également enregistré comme votre premier signet. Sur le WIKI, vous trouverez des conseils et des liens utiles.</string>
-    <string name="app_intro_a">Merci d\'utiliser FOSS Browser!</string>
+    <string name="app_intro_a">Merci d\'utiliser Lens Navigator!</string>
     <string name="setting_title_deny_cookie_banners">Bloqueur de bannières de cookies</string>
     <string name="dialog_sortDomain">Trier par domaine</string>
     <string name="app_always">Toujours</string>

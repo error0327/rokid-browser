@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookies y datos de sitios</string>
     <string name="setting_title_profiles_content">Contenido y visualización</string>
 
-    <string name="app_name">Navegador FOSS</string>
     <string name="app_ok">Ok</string>
     <string name="app_help">Ayuda</string>
     <string name="app_cancel">Cancelar</string>
@@ -114,7 +113,7 @@
     <string name="toast_input_empty">Por favor, introduzca algo.</string>
     <string name="toast_webview_forward">No se puede cargar la página siguiente.</string>
     <string name="toast_restart">¿Reiniciar para aplicar los cambios?</string>
-    <string name="toast_quit">¿Salir del \"Navegador FOSS\"?</string>
+    <string name="toast_quit">¿Salir del \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">¿Cerrar la pestaña?</string>
     <string name="toast_unsecured">La página web utiliza una conexión no segura (\"http\"). ¿Prueba con una conexión segura (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">URL que se va a abrir. Se guardará para la próxima vez.</string>
@@ -124,8 +123,8 @@
     <string name="menu_nightView">Vista nocturna</string>
     <string name="setting_title_camera">Permitir uso de cámara</string>
     <string name="setting_title_microphone">Permitir el uso del micrófono</string>
-    <string name="setting_summary_tabsReload">Recarga de las últimas pestañas abiertas, al iniciar el navegador FOSS.</string>
-    <string name="setting_summary_tabsRestore">Restaurar pestañas, cuando el navegador FOSS es eliminado por el sistema.</string>
+    <string name="setting_summary_tabsReload">Recarga de las últimas pestañas abiertas, al iniciar Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Restaurar pestañas, cuando el sistema cierra Lens Navigator.</string>
     <string name="hint_DRM_Media">¿Desea permitir reproducción multimedia protegida por DRM?</string>
     <string name="menu_reload">Recargar</string>
     <string name="menu_restart">Reiniciar y recargar pestañas</string>
@@ -138,8 +137,7 @@
     <string name="title_appDatabase">Base de datos</string>
     <string name="app_error_save">Ya está guardado.</string>
     <string name="menu_shareOpenWith">Abrir con …</string>
-    <string name="app_intro_a">¡Gracias por usar FOSS Browser!</string>
-    <string name="app_intro_b">El sitio web actualmente abierto es el WIKI de FOSS Browser. Este sitio también se guarda como primer Marcador. En la WIKI puedes encontrar consejos útiles y enlaces.</string>
+    <string name="app_intro_a">¡Gracias por usar Lens Navigator!</string>
     <string name="dialog_sortDomain">Ordenar por dominio</string>
     <string name="setting_title_deny_cookie_banners">Bloqueador de banners de cookies</string>
     <string name="app_always">Siempre</string>

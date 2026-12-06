@@ -31,6 +31,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         Activity browser = null;
         try {
             verifySwipeReports();
+            assertEquals("launcher label", "Lens Navigator", getTargetContext().getApplicationInfo()
+                    .loadLabel(getTargetContext().getPackageManager()).toString());
             Intent launch = new Intent(Intent.ACTION_MAIN)
                     .setClass(getTargetContext(), BrowserActivity.class)
                     .addCategory(Intent.CATEGORY_LAUNCHER)

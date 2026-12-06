@@ -10,9 +10,9 @@
     <string name="app_error_copy">Please select and copy text manually</string>
     <string name="app_error_save">Already saved.</string>
     <string name="app_help">Help</string>
-    <string name="app_intro_a">Thanks for using FOSS Browser!</string>
-    <string name="app_intro_b">The currently opened website is the WIKI of FOSS Browser. This site is also saved as your first Bookmark. On the WIKI you can find helpful tips and links.</string>
-    <string name="app_name">FOSS Browser</string>
+    <string name="app_intro_a">Thanks for using Lens Navigator!</string>
+    <string name="app_intro_b">Use Search or address to open a page. Swipe to move through the controls and tap to select.</string>
+    <string name="app_name" translatable="false">Lens Navigator</string>
     <string name="app_ok">OK</string>
     <string name="app_permission">You must grant permission to use this feature.</string>
     <string name="app_permission_notification">Notifications</string>
@@ -70,7 +70,7 @@
     <string name="hint_blob">Cannot download in this tab. Try a new one?</string>
     <string name="hint_database">This will delete current data. Proceed?</string>
     <string name="toast_input_empty">Please input something.</string>
-    <string name="toast_quit">Quit \"FOSS Browser\"?</string>
+    <string name="toast_quit">Quit \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Close tab?</string>
     <string name="toast_restart">Restart to apply changes?</string>
     <string name="toast_unsecured">Website uses unsecured connection (\"http\"). Try secure connection (\"https\")?</string>
@@ -94,8 +94,8 @@
     <string name="setting_menu">Menu</string>
     <string name="setting_overView_onStart_title">Show on start</string>
     <string name="setting_overView_onStart">Show overview on start</string>
-    <string name="setting_summary_tabsReload">Reload last opened tabs, when starting FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Restore tabs, when FOSS Browser gets killed by the system.</string>
+    <string name="setting_summary_tabsReload">Reload last opened tabs, when starting Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Restore tabs, when Lens Navigator gets killed by the system.</string>
     <string name="setting_theme">Theme</string>
     <string name="setting_theme_system">System</string>
     <string name="setting_title_browser">Browser Settings</string>

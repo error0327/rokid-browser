@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookies och webbplatsdata</string>
     <string name="setting_title_profiles_content">Innehåll och visning</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">OK</string>
     <string name="app_help">Hjälp</string>
     <string name="app_cancel">Avbryt</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">Ange något.</string>
     <string name="toast_webview_forward">Kan inte ladda nästa webbplats.</string>
     <string name="toast_restart">Starta om för att tillämpa ändringarna?</string>
-    <string name="toast_quit">Avsluta \"FOSS Browser\"?</string>
+    <string name="toast_quit">Avsluta \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Stäng fliken?</string>
     <string name="toast_unsecured">Webbplatsen använder en osäker anslutning (\"http\"). Prova en säker anslutning (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">URL att öppna. Sparas för nästa användning.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Nattvy</string>
     <string name="setting_title_camera">Tillåt kameraanvändning</string>
     <string name="setting_title_microphone">Tillåt mikrofonanvändning</string>
-    <string name="setting_summary_tabsReload">Ladda om senast öppnade flikar när FOSS Browser startar.</string>
-    <string name="setting_summary_tabsRestore">Återställ flikar när FOSS Browser stängs av systemet.</string>
+    <string name="setting_summary_tabsReload">Ladda om senast öppnade flikar när Lens Navigator startar.</string>
+    <string name="setting_summary_tabsRestore">Återställ flikar när Lens Navigator stängs av systemet.</string>
     <string name="hint_DRM_Media">Tillåt uppspelning av DRM-skyddat media?</string>
     <string name="menu_reload">Ladda om</string>
     <string name="menu_restart">Starta om och ladda om flikar</string>
@@ -137,9 +136,8 @@
     <string name="setting_title_cookie_thirdParty">Tredjepartskakor</string>
     <string name="title_appDatabase">Databas</string>
     <string name="menu_shareOpenWith">Öppna med …</string>
-    <string name="app_intro_b">Den webbplats som är öppen just nu är WIKI för FOSS Browser. Denna sida sparas också som ditt första bokmärke. På WIKI hittar du användbara tips och länkar.</string>
     <string name="app_error_save">Redan sparad.</string>
-    <string name="app_intro_a">Tack för att du använder FOSS Browser!</string>
+    <string name="app_intro_a">Tack för att du använder Lens Navigator!</string>
     <string name="dialog_sortDomain">Sortera efter domän</string>
     <string name="setting_title_deny_cookie_banners">Blockera cookie-banners</string>
     <string name="app_always">Alltid</string>

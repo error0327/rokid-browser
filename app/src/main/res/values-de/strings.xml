@@ -23,9 +23,7 @@
     <string name="app_error_copy">Text manuell auswählen und kopieren</string>
     <string name="app_error_save">Bereits gespeichert.</string>
     <string name="app_help">Hilfe</string>
-    <string name="app_intro_a">Danke, dass du den FOSS Browser nutzt!</string>
-    <string name="app_intro_b">Die aktuelle Seite ist das FOSS Browser-WIKI und als dein erstes Lesezeichen gespeichert. Hier findest du Tipps und Links.</string>
-    <string name="app_name">FOSS Browser</string>
+    <string name="app_intro_a">Danke, dass du den Lens Navigator nutzt!</string>
     <string name="app_ok">OK</string>
     <string name="app_permission">Diese Funktion erfordert deine Berechtigung.</string>
     <string name="app_permission_notification">Benachrichtigungen</string>
@@ -81,7 +79,7 @@
     <string name="hint_blob">Download in diesem Tab nicht möglich. Neuen Tab versuchen?</string>
     <string name="hint_database">Aktuelle Daten werden gelöscht. Fortfahren?</string>
     <string name="toast_input_empty">Bitte etwas eingeben.</string>
-    <string name="toast_quit">\"FOSS Browser\" beenden?</string>
+    <string name="toast_quit">\"Lens Navigator\" beenden?</string>
     <string name="toast_quit_TAB">Tab schließen?</string>
     <string name="toast_restart">Neu starten, um Änderungen zu übernehmen?</string>
     <string name="toast_unsecured">Ungesicherte Verbindung (\"http\"). Sichere Verbindung (\"https\") versuchen?</string>

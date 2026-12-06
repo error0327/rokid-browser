@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Файлы cookie и данные сайтов</string>
     <string name="setting_title_profiles_content">Содержимое и отображение</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">ОК</string>
     <string name="app_help">Справка</string>
     <string name="app_cancel">Отмена</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">Пожалуйста, введите что-нибудь.</string>
     <string name="toast_webview_forward">Не удаётся загрузить следующий сайт.</string>
     <string name="toast_restart">Перезапустить, чтобы применить изменения?</string>
-    <string name="toast_quit">Выйти из \"FOSS Browser\"?</string>
+    <string name="toast_quit">Выйти из \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Закрыть вкладку?</string>
     <string name="toast_unsecured">Сайт использует незащищённое соединение (\"http\"). Попробовать защищённое соединение (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">URL для открытия. Будет сохранён для следующего использования.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Ночной режим</string>
     <string name="setting_title_camera">Разрешить использование камеры</string>
     <string name="setting_title_microphone">Разрешить использование микрофона</string>
-    <string name="setting_summary_tabsReload">Перезагружать последние открытые вкладки при запуске FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Восстанавливать вкладки, если FOSS Browser был закрыт системой.</string>
+    <string name="setting_summary_tabsReload">Перезагружать последние открытые вкладки при запуске Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Восстанавливать вкладки, если Lens Navigator был закрыт системой.</string>
     <string name="hint_DRM_Media">Разрешить воспроизведение медиа, защищённых DRM?</string>
     <string name="menu_reload">Обновить</string>
     <string name="menu_restart">Перезапустить и обновить вкладки</string>
@@ -137,8 +136,7 @@
     <string name="setting_title_cookie_thirdParty">Сторонние файлы cookie</string>
     <string name="title_appDatabase">База данных</string>
     <string name="app_error_save">Уже сохранено.</string>
-    <string name="app_intro_a">Спасибо за использование FOSS Browser!</string>
-    <string name="app_intro_b">Текущий открытый сайт — это WIKI FOSS Browser. Этот сайт также сохранён как ваша первая закладка. В WIKI вы найдёте полезные советы и ссылки.</string>
+    <string name="app_intro_a">Спасибо за использование Lens Navigator!</string>
     <string name="menu_shareOpenWith">Открыть с помощью …</string>
     <string name="setting_title_deny_cookie_banners">Блокировщик баннеров cookie</string>
     <string name="dialog_sortDomain">Сортировать по домену</string>

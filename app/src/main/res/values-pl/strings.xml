@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Pliki cookie i dane witryn</string>
     <string name="setting_title_profiles_content">Treść i wyświetlanie</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">OK</string>
     <string name="app_help">Pomoc</string>
     <string name="app_cancel">Anuluj</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">Wprowadź jakąś wartość.</string>
     <string name="toast_webview_forward">Nie można załadować następnej strony.</string>
     <string name="toast_restart">Uruchomić ponownie, aby zastosować zmiany?</string>
-    <string name="toast_quit">Zakończyć działanie \"FOSS Browser\"?</string>
+    <string name="toast_quit">Zakończyć działanie \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Zamknąć kartę?</string>
     <string name="toast_unsecured">Strona używa niezabezpieczonego połączenia (\"http\"). Spróbować bezpiecznego połączenia (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">Adres URL do otwarcia. Zostanie zapisany do następnego użycia.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Widok nocny</string>
     <string name="setting_title_camera">Zezwól na użycie aparatu</string>
     <string name="setting_title_microphone">Zezwól na użycie mikrofonu</string>
-    <string name="setting_summary_tabsReload">Odśwież ostatnio otwarte karty podczas uruchamiania FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Przywróć karty, gdy FOSS Browser zostanie zamknięty przez system.</string>
+    <string name="setting_summary_tabsReload">Odśwież ostatnio otwarte karty podczas uruchamiania Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Przywróć karty, gdy Lens Navigator zostanie zamknięty przez system.</string>
     <string name="hint_DRM_Media">Zezwolić na odtwarzanie multimediów chronionych DRM?</string>
     <string name="menu_restart">Uruchom ponownie i odśwież karty</string>
     <string name="setting_title_screenOn">Nie wygaszaj ekranu</string>
@@ -137,8 +136,7 @@
     <string name="setting_title_cookie_thirdParty">Pliki cookie stron trzecich</string>
     <string name="title_appDatabase">Baza danych</string>
     <string name="app_error_save">Już zapisano.</string>
-    <string name="app_intro_a">Dziękujemy za korzystanie z FOSS Browser!</string>
-    <string name="app_intro_b">Aktualnie otwarta strona to WIKI aplikacji FOSS Browser. Ta strona jest również zapisana jako Twoja pierwsza zakładka. Na WIKI znajdziesz przydatne wskazówki i linki.</string>
+    <string name="app_intro_a">Dziękujemy za korzystanie z Lens Navigator!</string>
     <string name="menu_shareOpenWith">Otwórz za pomocą …</string>
     <string name="dialog_sortDomain">Sortuj według domeny</string>
     <string name="setting_title_deny_cookie_banners">Blokowanie banerów cookie</string>

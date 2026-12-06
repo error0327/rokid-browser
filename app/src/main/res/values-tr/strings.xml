@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Çerezler ve site verileri</string>
     <string name="setting_title_profiles_content">İçerik ve görünüm</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">Tamam</string>
     <string name="app_help">Yardım</string>
     <string name="app_cancel">İptal</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">Lütfen bir şeyler girin.</string>
     <string name="toast_webview_forward">Sonraki site yüklenemiyor.</string>
     <string name="toast_restart">Değişiklikleri uygulamak için yeniden başlatılsın mı?</string>
-    <string name="toast_quit">\"FOSS Browser\" uygulamasından çıkılsın mı?</string>
+    <string name="toast_quit">\"Lens Navigator\" uygulamasından çıkılsın mı?</string>
     <string name="toast_quit_TAB">Sekme kapatılsın mı?</string>
     <string name="toast_unsecured">Web sitesi güvenli olmayan bir bağlantı (\"http\") kullanıyor. Güvenli bir bağlantı (\"https\") denensin mi?</string>
     <string name="dialog_postOnWebsiteHint">Açılacak URL. Bir sonraki kullanım için kaydedilecektir.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Gece görünümü</string>
     <string name="setting_title_camera">Kamera kullanımına izin ver</string>
     <string name="setting_title_microphone">Mikrofon kullanımına izin ver</string>
-    <string name="setting_summary_tabsReload">FOSS Browser başlatılırken son açılan sekmeleri yeniler.</string>
-    <string name="setting_summary_tabsRestore">FOSS Browser sistem tarafından kapatıldığında sekmeleri geri yükler.</string>
+    <string name="setting_summary_tabsReload">Lens Navigator başlatılırken son açılan sekmeleri yeniler.</string>
+    <string name="setting_summary_tabsRestore">Lens Navigator sistem tarafından kapatıldığında sekmeleri geri yükler.</string>
     <string name="hint_DRM_Media">DRM korumalı medya oynatmaya izin verilsin mi?</string>
     <string name="menu_reload">Yenile</string>
     <string name="menu_restart">Yeniden başlat ve sekmeleri yenile</string>
@@ -138,8 +137,7 @@
     <string name="title_appDatabase">Veritabanı</string>
     <string name="app_error_save">Zaten kaydedildi.</string>
     <string name="menu_shareOpenWith">Birlikte aç …</string>
-    <string name="app_intro_b">Şu anda açık olan web sitesi FOSS Browser\'ın WIKI sayfasıdır. Bu site aynı zamanda ilk yer işaretiniz olarak kaydedilir. WIKI\'de yararlı ipuçları ve bağlantılar bulabilirsiniz.</string>
-    <string name="app_intro_a">FOSS Browser\'ı kullandığınız için teşekkürler!</string>
+    <string name="app_intro_a">Lens Navigator\'ı kullandığınız için teşekkürler!</string>
     <string name="dialog_sortDomain">Alan adına göre sırala</string>
     <string name="setting_title_deny_cookie_banners">Çerez banner engelleyici</string>
     <string name="app_never">Asla</string>

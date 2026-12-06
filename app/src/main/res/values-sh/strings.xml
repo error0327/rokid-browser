@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Kolačići i podaci sajta</string>
     <string name="setting_title_profiles_content">Sadržaj i prikaz</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">U redu</string>
     <string name="app_help">Pomoć</string>
     <string name="app_cancel">Odustani</string>
@@ -113,7 +112,7 @@
     <string name="toast_input_empty">Molimo unesite nešto.</string>
     <string name="toast_webview_forward">Nije moguće učitati sljedeću stranicu.</string>
     <string name="toast_restart">Ponovno pokrenuti za primjenu promjena?</string>
-    <string name="toast_quit">Zatvoriti \"FOSS Browser\"?</string>
+    <string name="toast_quit">Zatvoriti \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Zatvoriti karticu?</string>
     <string name="toast_unsecured">Web-stranica koristi nesigurnu vezu (\"http\"). Pokušati sigurnu vezu (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">URL za otvaranje. Bit će spremljen za sljedeću upotrebu.</string>
@@ -123,16 +122,15 @@
     <string name="menu_nightView">Noćni prikaz</string>
     <string name="setting_title_camera">Dopusti korištenje kamere</string>
     <string name="setting_title_microphone">Dopusti korištenje mikrofona</string>
-    <string name="setting_summary_tabsReload">Ponovno učitaj posljednje otvorene kartice pri pokretanju FOSS Browsera.</string>
-    <string name="setting_summary_tabsRestore">Vrati kartice kada sustav zatvori FOSS Browser.</string>
+    <string name="setting_summary_tabsReload">Ponovno učitaj posljednje otvorene kartice pri pokretanju Lens Navigatora.</string>
+    <string name="setting_summary_tabsRestore">Vrati kartice kada sustav zatvori Lens Navigator.</string>
     <string name="hint_DRM_Media">Dopustiti reprodukciju medija zaštićenih DRM-om?</string>
     <string name="menu_reload">Ponovno učitaj</string>
     <string name="menu_restart">Ponovno pokreni i učitaj kartice</string>
     <string name="setting_title_screenOn">Ostavi zaslon uključenim</string>
     <string name="app_error_copy">Ručno odaberite i kopirajte tekst</string>
     <string name="app_error_save">Već spremljeno.</string>
-    <string name="app_intro_a">Hvala što koristite FOSS Browser!</string>
-    <string name="app_intro_b">Trenutno otvorena web-stranica je WIKI preglednika FOSS Browser. Ova je stranica također spremljena kao vaša prva knjižna oznaka. Na WIKI-ju možete pronaći korisne savjete i poveznice.</string>
+    <string name="app_intro_a">Hvala što koristite Lens Navigator!</string>
     <string name="app_permission_notification">Obavijesti</string>
     <string name="create_new">Novo</string>
     <string name="target">Odredište</string>

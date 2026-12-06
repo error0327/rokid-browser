@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">קובצי Cookie ונתוני אתרים</string>
     <string name="setting_title_profiles_content">תוכן ותצוגה</string>
 
-    <string name="app_name">דפדפן FOSS</string>
     <string name="app_ok">בסדר</string>
     <string name="app_help">עזרה</string>
     <string name="app_cancel">בטל</string>
@@ -114,8 +113,8 @@
     <string name="hint_database">פעולה זו תמחק את הנתונים הנוכחיים. להמשיך?</string>
     <string name="toast_input_empty">לא הזנת כלום.</string>
     <string name="toast_webview_forward">לא ניתן לטעון את האתר הבא</string>
-    <string name="toast_restart">עליך להפעיל מחדש את \"FOSS Browser\" כדי להחיל שינויים. לסגור עכשיו?</string>
-    <string name="toast_quit">האם ברצונך לצאת מ\"דפדפן FOSS\"?</string>
+    <string name="toast_restart">עליך להפעיל מחדש את \"Lens Navigator\" כדי להחיל שינויים. לסגור עכשיו?</string>
+    <string name="toast_quit">האם ברצונך לצאת מ\"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">האם אתה רוצה לסגור את ה-TAB?</string>
     <string name="toast_unsecured">האתר משתמש בחיבור לא מאובטח (\"http\"). האם לנסות חיבור מאובטח (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">כתובת אתר לפתיחה. יישמר לשימוש הבא.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">תצוגת לילה</string>
     <string name="setting_title_camera">אפשר שימוש במצלמה</string>
     <string name="setting_title_microphone">אפשר שימוש במיקרופון</string>
-    <string name="setting_summary_tabsReload">טען מחדש את הכרטיסיות שנפתחו לאחרונה, בעת הפעלת דפדפן FOSS.</string>
-    <string name="setting_summary_tabsRestore">שחזר כרטיסיות, כאשר דפדפן FOSS נהרג על ידי המערכת.</string>
+    <string name="setting_summary_tabsReload">טען מחדש את הכרטיסיות שנפתחו לאחרונה, בעת הפעלת Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">שחזר כרטיסיות, כאשר Lens Navigator נהרג על ידי המערכת.</string>
     <string name="hint_DRM_Media">האם לאפשר השמעת מדיה מוגנת ב-DRM?</string>
     <string name="menu_reload">טעינה מחדש</string>
     <string name="menu_restart">הפעל מחדש וטען מחדש כרטיסיות</string>
@@ -152,8 +151,7 @@
     <string name="title_appDatabase">מסד נתונים</string>
     <string name="setting_menu">תפריט</string>
     <string name="menu_delete_entry">מחק רשומה</string>
-    <string name="app_intro_a">תודה על השימוש בדפדפן FOSS!</string>
-    <string name="app_intro_b">האתר הפתוხ כרגע הוא ה-WIKI של דפדפן FOSS. אתר זה נשמר גם כסימניה הראשונה שלך. ב-WIKI תוכל למצוא טיפים וקישורים שימושיים.</string>
+    <string name="app_intro_a">תודה על השימוש בLens Navigator!</string>
     <string name="dialog_content_resubmission">לשלוח שוב את הנתונים?</string>
     <string name="dialog_supported">נתמכים קבצי טקסט בלבד.</string>
     <string name="menu_share_altText">שתף טקסט חלופי</string>

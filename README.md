@@ -1,3 +1,11 @@
+# Lens Navigator
+
+Lens Navigator is a standalone browser for display-equipped Rokid glasses, with touchpad navigation and a built-in keyboard. The Android build produces `Lens Navigator.apk`.
+
+This project is based on [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_Browser) by Gaukler Faun. The original project documentation follows.
+
+## FOSS Browser upstream
+
 <p align="center">
 <img src="https://codeberg.org/Gaukler_Faun/FOSS_Browser/raw/branch/master/fastlane/metadata/android/en-US/images/featuresGraphic.png" alt="FOSS Browser" width="600"/>
 </p>

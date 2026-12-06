@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookie とサイトデータ</string>
     <string name="setting_title_profiles_content">コンテンツと表示</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">OK</string>
     <string name="app_help">ヘルプ</string>
     <string name="app_cancel">キャンセル</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">何か入力してください。</string>
     <string name="toast_webview_forward">次のサイトを読み込めません。</string>
     <string name="toast_restart">変更を適用するために再起動しますか？</string>
-    <string name="toast_quit">\"FOSS Browser\" を終了しますか？</string>
+    <string name="toast_quit">\"Lens Navigator\" を終了しますか？</string>
     <string name="toast_quit_TAB">タブを閉じますか？</string>
     <string name="toast_unsecured">ウェブサイトは安全でない接続（\"http\"）を使用しています。安全な接続（\"https\"）を試しますか？</string>
     <string name="dialog_postOnWebsiteHint">開く URL。次回の使用のために保存されます。</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">ナイトビュー</string>
     <string name="setting_title_camera">カメラの使用を許可</string>
     <string name="setting_title_microphone">マイクの使用を許可</string>
-    <string name="setting_summary_tabsReload">FOSS Browser の起動時に最後に開いたタブを再読み込みします。</string>
-    <string name="setting_summary_tabsRestore">システムによって FOSS Browser が終了されたときにタブを復元します。</string>
+    <string name="setting_summary_tabsReload">Lens Navigator の起動時に最後に開いたタブを再読み込みします。</string>
+    <string name="setting_summary_tabsRestore">システムによって Lens Navigator が終了されたときにタブを復元します。</string>
     <string name="hint_DRM_Media">DRM 保護されたメディアの再生を許可しますか？</string>
     <string name="menu_reload">再読み込み</string>
     <string name="menu_restart">再起動してタブを再読み込み</string>
@@ -137,8 +136,7 @@
     <string name="setting_title_cookie_thirdParty">サードパーティ Cookie</string>
     <string name="title_appDatabase">データベース</string>
     <string name="app_error_save">すでに保存されています。</string>
-    <string name="app_intro_a">FOSS Browser をご利用いただきありがとうございます！</string>
-    <string name="app_intro_b">現在開いているウェブサイトは FOSS Browser の WIKI です。このサイトは最初のブックマークとしても保存されています。WIKI には役立つヒントやリンクがあります。</string>
+    <string name="app_intro_a">Lens Navigator をご利用いただきありがとうございます！</string>
     <string name="menu_shareOpenWith">アプリで開く …</string>
     <string name="dialog_sortDomain">ドメイン順</string>
     <string name="setting_title_deny_cookie_banners">Cookie バナーブロッカー</string>

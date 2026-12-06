@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Колачићи и подаци сајта</string>
     <string name="setting_title_profiles_content">Садржај и приказ</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">У реду</string>
     <string name="app_help">Помоћ</string>
     <string name="app_cancel">Откажи</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">Молимо вас да унесете нешто.</string>
     <string name="toast_webview_forward">Није могуће учитати следећу локацију.</string>
     <string name="toast_restart">Поново покренути да би се примениле промене?</string>
-    <string name="toast_quit">Изаћи из \"FOSS Browser\"?</string>
+    <string name="toast_quit">Изаћи из \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Затворити картицу?</string>
     <string name="toast_unsecured">Веб-локација користи небезбедну везу (\"http\"). Покушати безбедну везу (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">URL за отварање. Биће сачуван за следећу употребу.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Ноћни приказ</string>
     <string name="setting_title_camera">Дозволи коришћење камере</string>
     <string name="setting_title_microphone">Дозволи коришћење микрофона</string>
-    <string name="setting_summary_tabsReload">Поново учитај последње отворене картице при покретању FOSS Browser-а.</string>
-    <string name="setting_summary_tabsRestore">Врати картице када систем затвори FOSS Browser.</string>
+    <string name="setting_summary_tabsReload">Поново учитај последње отворене картице при покретању Lens Navigator-а.</string>
+    <string name="setting_summary_tabsRestore">Врати картице када систем затвори Lens Navigator.</string>
     <string name="hint_DRM_Media">Дозволити репродукцију медија заштићених DRM-ом?</string>
     <string name="menu_reload">Поново учитај</string>
     <string name="menu_restart">Поново покрени и учитај картице</string>
@@ -152,8 +151,7 @@
     <string name="title_appDatabase">База података</string>
     <string name="setting_menu">Мени</string>
     <string name="menu_delete_entry">Избриши унос</string>
-    <string name="app_intro_a">Хвала што користите FOSS Browser!</string>
-    <string name="app_intro_b">Тренутно отворена веб-локација је WIKI за FOSS Browser. Ова локација је такође сачувана као ваш први обележивач. На WIKI-ју можете пронаћи корисне савете и везе.</string>
+    <string name="app_intro_a">Хвала што користите Lens Navigator!</string>
     <string name="dialog_content_resubmission">Поново послати податке?</string>
     <string name="dialog_supported">Подржане су само текстуалне датотеке.</string>
     <string name="menu_share_altText">Подели алтернативни текст</string>

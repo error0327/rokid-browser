@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookie &amp; data situs</string>
     <string name="setting_title_profiles_content">Konten &amp; tampilan</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">Oke</string>
     <string name="app_help">Bantuan</string>
     <string name="app_cancel">Batal</string>
@@ -114,7 +113,7 @@
     <string name="toast_input_empty">Silakan masukkan sesuatu.</string>
     <string name="toast_webview_forward">Tidak dapat memuat situs berikutnya.</string>
     <string name="toast_restart">Mulai ulang untuk menerapkan perubahan?</string>
-    <string name="toast_quit">Keluar dari \"FOSS Browser\"?</string>
+    <string name="toast_quit">Keluar dari \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Tutup tab?</string>
     <string name="toast_unsecured">Situs web menggunakan koneksi tidak aman (\"http\"). Coba koneksi aman (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">URL yang akan dibuka. Akan disimpan untuk penggunaan berikutnya.</string>
@@ -124,8 +123,8 @@
     <string name="menu_nightView">Tampilan malam</string>
     <string name="setting_title_camera">Izinkan penggunaan kamera</string>
     <string name="setting_title_microphone">Izinkan penggunaan mikrofon</string>
-    <string name="setting_summary_tabsReload">Muat ulang tab yang terakhir dibuka saat memulai FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Pulihkan tab saat FOSS Browser dihentikan oleh sistem.</string>
+    <string name="setting_summary_tabsReload">Muat ulang tab yang terakhir dibuka saat memulai Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Pulihkan tab saat Lens Navigator dihentikan oleh sistem.</string>
     <string name="hint_DRM_Media">Izinkan pemutaran media yang dilindungi DRM?</string>
     <string name="menu_reload">Muat ulang</string>
     <string name="menu_restart">Mulai ulang dan muat ulang tab</string>
@@ -137,8 +136,7 @@
     <string name="setting_title_cookie_thirdParty">Cookie Pihak Ketiga</string>
     <string name="title_appDatabase">Basis data</string>
     <string name="menu_shareOpenWith">Buka dengan …</string>
-    <string name="app_intro_a">Terima kasih telah menggunakan FOSS Browser!</string>
-    <string name="app_intro_b">Situs web yang saat ini dibuka adalah WIKI dari FOSS Browser. Situs ini juga disimpan sebagai Penanda pertama Anda. Di WIKI Anda dapat menemukan tips dan tautan yang bermanfaat.</string>
+    <string name="app_intro_a">Terima kasih telah menggunakan Lens Navigator!</string>
     <string name="app_error_save">Sudah disimpan.</string>
     <string name="setting_title_deny_cookie_banners">Pemblokir Banner Cookie</string>
     <string name="dialog_sortDomain">Urutkan berdasarkan domain</string>

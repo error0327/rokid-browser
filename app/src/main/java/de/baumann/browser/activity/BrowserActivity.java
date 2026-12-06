@@ -2747,7 +2747,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         } else if (null != url && Intent.ACTION_SEND.equals(action)) {
             addAlbum(null, url, true);
         } else if (1 > BrowserContainer.size()) {
-            addAlbum(getString(R.string.rokid_browser_name), sp.getString("favoriteURL", "about:blank"), true);
+            addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "about:blank"), true);
             if (Intent.ACTION_MAIN.equals(action)) findViewById(R.id.main).post(this::showGlassesMenu);
         }
 

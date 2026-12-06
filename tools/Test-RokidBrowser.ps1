@@ -44,7 +44,7 @@ try {
     if (!(Confirm-Preview) -or ((& $adb -s $serial shell getprop sys.boot_completed) -ne '1')) {
         throw 'The verified shared preview did not finish booting.'
     }
-    & $adb -s $serial install -r app\build\outputs\apk\debug\Browser.apk
+    & $adb -s $serial install -r 'app\build\outputs\apk\debug\Lens Navigator.apk'
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }

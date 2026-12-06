@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookie và dữ liệu trang web</string>
     <string name="setting_title_profiles_content">Nội dung và hiển thị</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">OK</string>
     <string name="app_help">Trợ giúp</string>
     <string name="app_cancel">Hủy</string>
@@ -114,7 +113,7 @@
     <string name="toast_input_empty">Vui lòng nhập nội dung.</string>
     <string name="toast_webview_forward">Không thể tải trang tiếp theo.</string>
     <string name="toast_restart">Khởi động lại để áp dụng thay đổi?</string>
-    <string name="toast_quit">Thoát khỏi \"FOSS Browser\"?</string>
+    <string name="toast_quit">Thoát khỏi \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Đóng tab?</string>
     <string name="toast_unsecured">Trang web sử dụng kết nối không an toàn (\"http\"). Thử kết nối an toàn (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">URL để mở. Sẽ được lưu cho lần sử dụng tiếp theo.</string>
@@ -124,8 +123,8 @@
     <string name="menu_nightView">Chế độ ban đêm</string>
     <string name="setting_title_camera">Cho phép sử dụng máy ảnh</string>
     <string name="setting_title_microphone">Cho phép sử dụng micrô</string>
-    <string name="setting_summary_tabsReload">Tải lại các tab mở lần cuối khi khởi động FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Khôi phục các tab khi FOSS Browser bị hệ thống đóng.</string>
+    <string name="setting_summary_tabsReload">Tải lại các tab mở lần cuối khi khởi động Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Khôi phục các tab khi Lens Navigator bị hệ thống đóng.</string>
     <string name="hint_DRM_Media">Cho phép phát nội dung đa phương tiện được bảo vệ bằng DRM?</string>
     <string name="menu_reload">Tải lại</string>
     <string name="menu_restart">Khởi động lại và tải lại các tab</string>
@@ -152,8 +151,7 @@
     <string name="title_appDatabase">Cơ sở dữ liệu</string>
     <string name="setting_menu">Menu</string>
     <string name="menu_delete_entry">Xóa mục</string>
-    <string name="app_intro_a">Cảm ơn bạn đã sử dụng FOSS Browser!</string>
-    <string name="app_intro_b">Trang web hiện đang mở là trang WIKI của FOSS Browser. Trang này cũng được lưu làm dấu trang đầu tiên của bạn. Trên WIKI, bạn có thể tìm thấy các mẹo và liên kết hữu ích.</string>
+    <string name="app_intro_a">Cảm ơn bạn đã sử dụng Lens Navigator!</string>
     <string name="dialog_content_resubmission">Gửi lại dữ liệu?</string>
     <string name="dialog_supported">Chỉ hỗ trợ các tệp văn bản.</string>
     <string name="menu_share_altText">Chia sẻ văn bản thay thế</string>

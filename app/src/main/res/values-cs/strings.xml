@@ -15,7 +15,6 @@
     <string name="setting_title_profiles_storage">Soubory cookie a data webů</string>
     <string name="setting_title_profiles_content">Obsah a zobrazení</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">OK</string>
     <string name="app_help">Nápověda</string>
     <string name="app_cancel">Zrušit</string>
@@ -115,8 +114,8 @@
     <string name="hint_database">Tímto odstraníte aktuální data. Chcete pokračovat?</string>
     <string name="toast_input_empty">Nic jste nevložili.</string>
     <string name="toast_webview_forward">Nelze načíst další stránku</string>
-    <string name="toast_restart">Pro provedení změn musíte restartovat aplikaci „FOSS Browser“. Ukončit nyní?</string>
-    <string name="toast_quit">Opravdu chcete ukončit aplikaci „FOSS Browser“?</string>
+    <string name="toast_restart">Pro provedení změn musíte restartovat aplikaci „Lens Navigator“. Ukončit nyní?</string>
+    <string name="toast_quit">Opravdu chcete ukončit aplikaci „Lens Navigator“?</string>
     <string name="toast_quit_TAB">Chcete zavřít KARTU?</string>
     <string name="toast_unsecured">Stránka používá nezabezpečené připojení („http“). Chcete zkusit zabezpečné připojení („https“)?</string>
     <string name="dialog_postOnWebsiteHint">URL pro otevření. Uloží se pro další použití.</string>
@@ -126,8 +125,8 @@
     <string name="menu_nightView">Noční zobrazení</string>
     <string name="setting_title_camera">Povolit používání kamery</string>
     <string name="setting_title_microphone">Povolit použití mikrofonu</string>
-    <string name="setting_summary_tabsReload">Znovu načíst naposledy otevřené karty při spuštění aplikace FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Obnovit karty při ukončení aplikace FOSS Browser systémem.</string>
+    <string name="setting_summary_tabsReload">Znovu načíst naposledy otevřené karty při spuštění aplikace Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Obnovit karty při ukončení aplikace Lens Navigator systémem.</string>
     <string name="hint_DRM_Media">Povolit přehrávání médií chráněných DRM?</string>
     <string name="menu_reload">Obnovit</string>
     <string name="menu_restart">Restartování a opětovné načtení karet</string>
@@ -139,8 +138,7 @@
     <string name="title_appDatabase">Databáze</string>
     <string name="app_error_save">Již uloženo.</string>
     <string name="menu_shareOpenWith">Otevřete s …</string>
-    <string name="app_intro_a">Děkujeme, že používáte FOSS Browser!</string>
-    <string name="app_intro_b">Aktuálně otevřená webová stránka je WIKI prohlížeče FOSS. Tato stránka je také uložena jako první záložka. Na WIKI najdete užitečné tipy a odkazy.</string>
+    <string name="app_intro_a">Děkujeme, že používáte Lens Navigator!</string>
     <string name="setting_title_deny_cookie_banners">Blokátor bannerů cookie</string>
     <string name="dialog_sortDomain">Třídit podle domény</string>
     <string name="app_never">Nikdy</string>

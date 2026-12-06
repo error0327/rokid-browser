@@ -1,4 +1,4 @@
-# Rokid Browser
+# Lens Navigator
 
 Planning snapshot for 6 December 2026. The target is one Android APK running directly on the display-equipped Rokid glasses. With the phone off and the glasses on Wi-Fi, the wearer should be able to search, open a result, read, fill in a field and go back using the temple touchpad alone. The keyboard works offline. Live websites still need internet access.
 

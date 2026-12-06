@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookie 與網站資料</string>
     <string name="setting_title_profiles_content">內容與顯示</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">確定</string>
     <string name="app_help">說明</string>
     <string name="app_done">完成</string>
@@ -107,7 +106,7 @@
     <string name="toast_input_empty">請輸入內容。</string>
     <string name="toast_webview_forward">無法載入下一個網站。</string>
     <string name="toast_restart">是否重新啟動以套用變更？</string>
-    <string name="toast_quit">是否結束「FOSS Browser」？</string>
+    <string name="toast_quit">是否結束「Lens Navigator」？</string>
     <string name="toast_quit_TAB">是否關閉分頁？</string>
     <string name="toast_unsecured">此網站使用不安全的連線（\"http\"）。是否嘗試安全連線（\"https\"）？</string>
     <string name="dialog_postOnWebsiteHint">要開啟的網址。將儲存以供下次使用。</string>
@@ -117,8 +116,8 @@
     <string name="menu_nightView">夜間檢視</string>
     <string name="setting_title_camera">允許使用相機</string>
     <string name="setting_title_microphone">允許使用麥克風</string>
-    <string name="setting_summary_tabsReload">啟動 FOSS Browser 時，重新載入上次開啟的分頁。</string>
-    <string name="setting_summary_tabsRestore">當 FOSS Browser 被系統終止時，還原分頁。</string>
+    <string name="setting_summary_tabsReload">啟動 Lens Navigator 時，重新載入上次開啟的分頁。</string>
+    <string name="setting_summary_tabsRestore">當 Lens Navigator 被系統終止時，還原分頁。</string>
     <string name="hint_DRM_Media">是否允許播放受 DRM 保護的媒體？</string>
     <string name="menu_reload">重新載入</string>
     <string name="menu_restart">重新啟動並重新載入分頁</string>
@@ -140,8 +139,7 @@
     <string name="dialog_backGround">在背景開啟連結 …</string>
     <string name="setting_title_cookie_thirdParty">第三方 Cookie</string>
     <string name="title_appDatabase">資料庫</string>
-    <string name="app_intro_a">感謝您使用 FOSS Browser！</string>
-    <string name="app_intro_b">目前開啟的網站是 FOSS Browser 的維基頁面。這個網站也已儲存為您的第一個書籤。在維基上，您可以找到有用的提示和連結。</string>
+    <string name="app_intro_a">感謝您使用 Lens Navigator！</string>
     <string name="app_never">從不</string>
     <string name="setting_title_deny_cookie_banners">Cookie 橫幅封鎖程式</string>
     <string name="dialog_sortDomain">按網域排序</string>

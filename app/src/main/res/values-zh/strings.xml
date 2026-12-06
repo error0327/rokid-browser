@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookie 和网站数据</string>
     <string name="setting_title_profiles_content">内容和显示</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">确定</string>
     <string name="app_help">帮助</string>
     <string name="app_cancel">取消</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">请输入内容。</string>
     <string name="toast_webview_forward">无法加载下一个网站。</string>
     <string name="toast_restart">是否重启以应用更改？</string>
-    <string name="toast_quit">是否退出“FOSS Browser”？</string>
+    <string name="toast_quit">是否退出“Lens Navigator”？</string>
     <string name="toast_quit_TAB">是否关闭标签页？</string>
     <string name="toast_unsecured">网站使用不安全的连接（“http”）。是否尝试安全连接（“https”）？</string>
     <string name="dialog_postOnWebsiteHint">要打开的网址。将保存以供下次使用。</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">夜间视图</string>
     <string name="setting_title_camera">允许使用相机</string>
     <string name="setting_title_microphone">允许使用麦克风</string>
-    <string name="setting_summary_tabsReload">启动 FOSS Browser 时，重新加载上次打开的标签页。</string>
-    <string name="setting_summary_tabsRestore">当 FOSS Browser 被系统终止时，恢复标签页。</string>
+    <string name="setting_summary_tabsReload">启动 Lens Navigator 时，重新加载上次打开的标签页。</string>
+    <string name="setting_summary_tabsRestore">当 Lens Navigator 被系统终止时，恢复标签页。</string>
     <string name="hint_DRM_Media">是否允许播放受 DRM 保护的媒体？</string>
     <string name="menu_reload">重新加载</string>
     <string name="menu_restart">重启并重新加载标签页</string>
@@ -138,8 +137,7 @@
     <string name="title_appDatabase">数据库</string>
     <string name="app_error_save">已保存。</string>
     <string name="menu_shareOpenWith">打开方式…</string>
-    <string name="app_intro_b">当前打开的网站是 FOSS Browser 的维基页面。该网站也已保存为您的第一个书签。在维基上，您可以找到有用的提示和链接。</string>
-    <string name="app_intro_a">感谢您使用 FOSS Browser！</string>
+    <string name="app_intro_a">感谢您使用 Lens Navigator！</string>
     <string name="setting_title_deny_cookie_banners">Cookie 横幅拦截器</string>
     <string name="dialog_sortDomain">按域名排序</string>
     <string name="app_never">从不</string>

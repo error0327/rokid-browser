@@ -24,9 +24,7 @@
     <string name="app_error_copy">Bonvolu elekti kaj kopii tekston permane</string>
     <string name="app_error_save">Jam konservita.</string>
     <string name="app_help">Helpo</string>
-    <string name="app_intro_a">Dankon pro via uzo de FOSS Browser!</string>
-    <string name="app_intro_b">La nuntempe malfermita retejo estas la VIKI de FOSS Retumilo. Ĉi tiu retejo ankaŭ estas konservita kiel via unua legosigno. En la VIKI vi povas trovi utilajn konsiletojn kaj ligilojn.</string>
-    <string name="app_name">FOSS Retumilo</string>
+    <string name="app_intro_a">Dankon pro via uzo de Lens Navigator!</string>
     <string name="app_never">Neniam</string>
     <string name="app_ok">Bone</string>
     <string name="app_permission">Vi devas doni permeson por uzi ĉi tiun funkcion.</string>
@@ -126,8 +124,8 @@
     <string name="setting_label">Agordoj</string>
     <string name="setting_menu">Menuo</string>
     <string name="setting_overView_onStart_title">Montru ĉe lanĉo</string>
-    <string name="setting_summary_tabsReload">Reŝargi lastatempe malfermitajn langetojn komence de FOSS Browser</string>
-    <string name="setting_summary_tabsRestore">Restarigi langetojn, kiam FOSS Browser estas fermita de la sistemo.</string>
+    <string name="setting_summary_tabsReload">Reŝargi lastatempe malfermitajn langetojn komence de Lens Navigator</string>
+    <string name="setting_summary_tabsRestore">Restarigi langetojn, kiam Lens Navigator estas fermita de la sistemo.</string>
     <string name="setting_theme">Etoso</string>
     <string name="setting_theme_system">Sistema</string>
     <string name="setting_title_adblock">AdBlock</string>
@@ -167,7 +165,7 @@
     <string name="target">Celo</string>
     <string name="title_appDatabase">Datumbazo</string>
     <string name="toast_input_empty">Bonvolu enigi ion.</string>
-    <string name="toast_quit">Ĉu vi volas ĉesi \"FOSS Browser\"\?</string>
+    <string name="toast_quit">Ĉu vi volas ĉesi \"Lens Navigator\"\?</string>
     <string name="toast_quit_TAB">Ĉu fermi langeton\?</string>
     <string name="toast_restart">Ĉu rekomenci por apliki ŝanĝojn\?</string>
     <string name="toast_unsecured">La retejo uzas nesekuran konekton (\"http\"). Ĉu provi sekuran konekton (\"https\")\?</string>

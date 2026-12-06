@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookies en sitegegevens</string>
     <string name="setting_title_profiles_content">Inhoud en weergave</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">OK</string>
     <string name="app_help">Help</string>
     <string name="app_cancel">Annuleren</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">Voer iets in.</string>
     <string name="toast_webview_forward">Kan volgende site niet laden.</string>
     <string name="toast_restart">Opnieuw opstarten om wijzigingen toe te passen?</string>
-    <string name="toast_quit">\"FOSS Browser\" afsluiten?</string>
+    <string name="toast_quit">\"Lens Navigator\" afsluiten?</string>
     <string name="toast_quit_TAB">Tabblad sluiten?</string>
     <string name="toast_unsecured">Website gebruikt een onbeveiligde verbinding (\"http\"). Beveiligde verbinding (\"https\") proberen?</string>
     <string name="dialog_postOnWebsiteHint">URL om te openen. Wordt opgeslagen voor volgend gebruik.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Nachtweergave</string>
     <string name="setting_title_camera">Cameragebruik toestaan</string>
     <string name="setting_title_microphone">Microfoongebruik toestaan</string>
-    <string name="setting_summary_tabsReload">Laatst geopende tabbladen opnieuw laden bij het starten van FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Tabbladen herstellen wanneer FOSS Browser door het systeem wordt afgesloten.</string>
+    <string name="setting_summary_tabsReload">Laatst geopende tabbladen opnieuw laden bij het starten van Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Tabbladen herstellen wanneer Lens Navigator door het systeem wordt afgesloten.</string>
     <string name="hint_DRM_Media">Afspelen van met DRM beveiligde media toestaan?</string>
     <string name="menu_reload">Opnieuw laden</string>
     <string name="menu_restart">Herstarten en tabbladen opnieuw laden</string>
@@ -138,8 +137,7 @@
     <string name="title_appDatabase">Database</string>
     <string name="app_error_save">Al opgeslagen.</string>
     <string name="menu_shareOpenWith">Openen met …</string>
-    <string name="app_intro_a">Bedankt voor het gebruiken van FOSS Browser!</string>
-    <string name="app_intro_b">De momenteel geopende website is de WIKI van FOSS Browser. Deze site is ook opgeslagen als je eerste bladwijzer. Op de WIKI kun je handige tips en links vinden.</string>
+    <string name="app_intro_a">Bedankt voor het gebruiken van Lens Navigator!</string>
     <string name="dialog_sortDomain">Sorteren op domein</string>
     <string name="setting_title_deny_cookie_banners">Cookiebannerblokkering</string>
     <string name="app_never">Nooit</string>

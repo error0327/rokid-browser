@@ -14,7 +14,6 @@
     <string name="setting_title_profiles_storage">Cookie-uri și date ale site-urilor</string>
     <string name="setting_title_profiles_content">Conținut și afișare</string>
 
-    <string name="app_name">FOSS Browser</string>
     <string name="app_ok">OK</string>
     <string name="app_help">Ajutor</string>
     <string name="app_cancel">Anulează</string>
@@ -115,7 +114,7 @@
     <string name="toast_input_empty">Te rugăm să introduci ceva.</string>
     <string name="toast_webview_forward">Nu se poate încărca site-ul următor.</string>
     <string name="toast_restart">Repornești pentru a aplica modificările?</string>
-    <string name="toast_quit">Închizi \"FOSS Browser\"?</string>
+    <string name="toast_quit">Închizi \"Lens Navigator\"?</string>
     <string name="toast_quit_TAB">Închizi fila?</string>
     <string name="toast_unsecured">Site-ul folosește o conexiune nesecurizată (\"http\"). Încerci o conexiune securizată (\"https\")?</string>
     <string name="dialog_postOnWebsiteHint">URL de deschis. Va fi salvat pentru următoarea utilizare.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">Vizualizare de noapte</string>
     <string name="setting_title_camera">Permite utilizarea camerei</string>
     <string name="setting_title_microphone">Permite utilizarea microfonului</string>
-    <string name="setting_summary_tabsReload">Reîncarcă ultimele file deschise la pornirea FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">Restaurează filele atunci când FOSS Browser este închis de sistem.</string>
+    <string name="setting_summary_tabsReload">Reîncarcă ultimele file deschise la pornirea Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">Restaurează filele atunci când Lens Navigator este închis de sistem.</string>
     <string name="hint_DRM_Media">Permiți redarea conținutului media protejat DRM?</string>
     <string name="menu_reload">Reîncarcă</string>
     <string name="menu_restart">Repornește și reîncarcă filele</string>
@@ -138,8 +137,7 @@
     <string name="title_appDatabase">Bază de date</string>
     <string name="app_error_save">Deja salvat.</string>
     <string name="menu_shareOpenWith">Deschide cu …</string>
-    <string name="app_intro_a">Îți mulțumim că folosești FOSS Browser!</string>
-    <string name="app_intro_b">Site-ul web deschis în prezent este WIKI-ul FOSS Browser. Acest site este salvat și ca primul tău marcaj. Pe WIKI poți găsi sfaturi și linkuri utile.</string>
+    <string name="app_intro_a">Îți mulțumim că folosești Lens Navigator!</string>
     <string name="setting_title_deny_cookie_banners">Blocare bannere cookie</string>
     <string name="dialog_sortDomain">Sortează după domeniu</string>
     <string name="app_never">Niciodată</string>

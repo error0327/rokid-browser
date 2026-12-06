@@ -15,7 +15,6 @@
     <string name="setting_title_profiles_storage">ملفات تعريف الارتباط وبيانات الموقع</string>
     <string name="setting_title_profiles_content">المحتوى والعرض</string>
 
-    <string name="app_name">المتصفح الحر FOSS Browser</string>
     <string name="app_ok">موافق</string>
     <string name="app_help">مساعدة</string>
     <string name="app_cancel">إلغاء</string>
@@ -114,8 +113,8 @@
     <string name="hint_database">هذا سيحذف البيانات الحالية. أواصل؟</string>
     <string name="toast_input_empty">لم تُدخل أي شيء.</string>
     <string name="toast_webview_forward">لا يمكن تحميل الموقع التالي</string>
-    <string name="toast_restart">يجب عليك إعادة تشغيل المتصفح الحر\"FOSS Browser\" لتطبيق التغييرات. أغلق الآن؟</string>
-    <string name="toast_quit">أتريد إنهاء المتصفح الحر\"FOSS Browser\"؟</string>
+    <string name="toast_restart">يجب عليك إعادة تشغيل Lens Navigator\" لتطبيق التغييرات. أغلق الآن؟</string>
+    <string name="toast_quit">أتريد إنهاء Lens Navigator\"؟</string>
     <string name="toast_quit_TAB">أتريد إغلاق التبويب؟</string>
     <string name="toast_unsecured">يستخدم الموقع اتصالا غير آمن (\"http\"). أجرب اتصالا آمنا (\"https\")؟</string>
     <string name="dialog_postOnWebsiteHint">الرابط للفتح. سيتم حفظه للاستخدام التالي.</string>
@@ -125,8 +124,8 @@
     <string name="menu_nightView">عرض ليلي</string>
     <string name="setting_title_camera">السماح باستخدام الكاميرا</string>
     <string name="setting_title_microphone">السماح باستخدام لاقط الصوت</string>
-    <string name="setting_summary_tabsReload">إعادة تحميل آخر علامات التبويب المفتوحة، عند بدء المتصفح الحر FOSS Browser.</string>
-    <string name="setting_summary_tabsRestore">استعادة علامات التبويب عندما يقتل المتصفح الحر FOSS Browser بواسطة النظام.</string>
+    <string name="setting_summary_tabsReload">إعادة تحميل آخر علامات التبويب المفتوحة، عند بدء Lens Navigator.</string>
+    <string name="setting_summary_tabsRestore">استعادة علامات التبويب عندما يقتل Lens Navigator بواسطة النظام.</string>
     <string name="hint_DRM_Media">السماح بتشغيل الوسائط محمية الحقوق الرقمية DRM؟</string>
     <string name="menu_reload">إعادة تحميل</string>
     <string name="menu_restart">إعادة تشغيل وإعادة تحميل علامات التبويب</string>
@@ -139,8 +138,7 @@
     <string name="title_appDatabase">قاعدة البيانات</string>
     <string name="app_error_save">تم الحفظ بالفعل.</string>
     <string name="menu_shareOpenWith">افتح مع …</string>
-    <string name="app_intro_a">شكراً لاستخدامك متصفح FOSS!</string>
-    <string name="app_intro_b">الموقع المفتوح حالياً هو WIKI لمتصفح FOSS. يتم حفظ هذا الموقع أيضاً كأول إشارة مرجعية لك. في WIKI يمكنك العثور على نصائح وروابط مفيدة.</string>
+    <string name="app_intro_a">شكراً لاستخدامك Lens Navigator!</string>
     <string name="dialog_sortDomain">فرز حسب المجال</string>
     <string name="setting_title_deny_cookie_banners">مانع شعارات ملفات تعريف الارتباط</string>
     <string name="app_always">دائماً</string>
