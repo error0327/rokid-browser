@@ -98,14 +98,14 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertToolbarSelection(activity, R.id.rokid_omnibox_mic);
             touchpadGesture(activity, 120, 370);
             SystemClock.sleep(200);
-            assertToolbarSelection(activity, R.id.rokid_omnibox_settings);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
             touchpadGesture(activity, 120, 120);
             SystemClock.sleep(90);
             touchpadGesture(activity, 120, 370);
             SystemClock.sleep(200);
             assertToolbarSelection(activity, R.id.rokid_omnibox_back);
             press(KeyEvent.KEYCODE_DPAD_LEFT);
-            assertToolbarSelection(activity, R.id.rokid_omnibox_settings);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
             selectPageItems();
             assertEquals("first swipe highlights link", "\"link\"", evaluate(web, "document.activeElement.id"));
             assertEquals("selected link has a bright focus ring", "\"rgb(112, 255, 138)\"",
@@ -154,7 +154,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             waitForIdleSync();
             assertExitedAfterDoubleTap(launch, savedDisplayOffset);
             result.putString("stream", "\nPASS: full-width browser " + browserSize + ", toolbar Back and Refresh, "
-                    + "scrolling from the address bar, full Settings menu, display position, "
+                    + "scrolling from the address bar, browser menu, Settings and display position, "
                     + "top-level Go, quiet speech to Google, page navigation, mouse click, "
                     + "one step per swipe, direct exit\n");
             resultCode = Activity.RESULT_OK;
@@ -215,7 +215,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     private void assertToolbarSelection(Activity activity, int selected) {
         AtomicReference<String> failure = new AtomicReference<>();
         runOnMainSync(() -> {
-            int[] controls = {R.id.appBar, R.id.rokid_omnibox_mic, R.id.rokid_omnibox_settings,
+            int[] controls = {R.id.appBar, R.id.rokid_omnibox_mic, R.id.rokid_omnibox_menu,
                     R.id.rokid_omnibox_back, R.id.rokid_omnibox_refresh};
             android.graphics.Rect bounds = new android.graphics.Rect();
             int previousRight = 0;
@@ -233,8 +233,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void selectPageItems() {
-        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
-                KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_RIGHT);
     }
 
     private void pressAddressGo() {
@@ -362,7 +361,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     private void verifyScrollMode(Activity activity, NinjaWebView web) throws Exception {
         holdSelect();
         if (activity.hasWindowFocus()) throw new AssertionError("Hold did not open browser controls");
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
         evaluate(web, "window.scrollTo(0, 0)");
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         if (Integer.parseInt(evaluate(web, "Math.round(window.scrollY)")) <= 0) {
@@ -397,9 +396,12 @@ public final class BrowserSmokeTest extends Instrumentation {
     private int verifyDisplayAdjustment(Activity activity) throws Exception {
         initialDisplayOffset = displayOffset(activity);
         press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertToolbarSelection(activity, R.id.rokid_omnibox_settings);
-        verifySettingsMenu(activity);
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
+        verifyBrowserMenu(activity);
+        openSettingsFromMenu();
+        assertMenuActions(activity, "Display position");
+        press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertMenuActions(activity, "Display position");
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         if (!activity.findViewById(R.id.display_adjustment).isShown()) {
             throw new AssertionError("Display position was not the first Settings option");
@@ -431,8 +433,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
             throw new AssertionError("Tap did not save and close display adjustment");
         }
-        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER,
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
+        openSettingsFromMenu();
+        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
         if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
             throw new AssertionError("Back did not cancel the temporary movement");
         }
@@ -440,12 +442,17 @@ public final class BrowserSmokeTest extends Instrumentation {
         return 8;
     }
 
-    private void verifySettingsMenu(Activity activity) throws Exception {
+    private void openSettingsFromMenu() {
         press(KeyEvent.KEYCODE_DPAD_CENTER);
+        for (int i = 0; i < 9; i++) press(KeyEvent.KEYCODE_DPAD_DOWN);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+    }
+
+    private void assertMenuActions(Activity activity, String... expectedActions) throws Exception {
         java.lang.reflect.Field settings = BrowserActivity.class.getDeclaredField("glassesControlsDialog");
         settings.setAccessible(true);
         androidx.appcompat.app.AlertDialog menu = (androidx.appcompat.app.AlertDialog) settings.get(activity);
-        if (menu == null || !menu.isShowing()) throw new AssertionError("The Settings gear did not open the menu");
+        if (menu == null || !menu.isShowing()) throw new AssertionError("The browser menu did not open");
         AtomicReference<String[]> visibleActions = new AtomicReference<>();
         runOnMainSync(() -> {
             android.widget.ListAdapter adapter = menu.getListView().getAdapter();
@@ -453,21 +460,27 @@ public final class BrowserSmokeTest extends Instrumentation {
             for (int i = 0; i < labels.length; i++) labels[i] = adapter.getItem(i).toString();
             visibleActions.set(labels);
         });
-        String[] allActions = {"Display position", "Select page items", "Scroll page", "Previous page", "Favorites",
-                "Find on page", "Save favorite", "Search Google", "Voice search", "More options"};
-        if (!java.util.Arrays.equals(allActions, visibleActions.get())) {
-            throw new AssertionError("Unexpected Settings menu " + java.util.Arrays.toString(visibleActions.get()));
+        if (!java.util.Arrays.equals(expectedActions, visibleActions.get())) {
+            throw new AssertionError("Unexpected menu actions " + java.util.Arrays.toString(visibleActions.get()));
         }
-        for (int i = 1; i < allActions.length; i++) press(KeyEvent.KEYCODE_DPAD_DOWN);
+    }
+
+    private void verifyBrowserMenu(Activity activity) throws Exception {
+        assertEquals("accessible toolbar label", "Menu",
+                activity.findViewById(R.id.rokid_omnibox_menu).getContentDescription().toString());
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertMenuActions(activity, "Select page items", "Scroll page", "Previous page", "Favorites",
+                "Find on page", "Save favorite", "Search Google", "Voice search", "More options", "Settings");
+        for (int i = 0; i < 8; i++) press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         java.lang.reflect.Field overflow = BrowserActivity.class.getDeclaredField("dialog_overflow");
         overflow.setAccessible(true);
         android.app.Dialog moreOptions = (android.app.Dialog) overflow.get(activity);
         if (moreOptions == null || !moreOptions.isShowing()) {
-            throw new AssertionError("More options could not be opened from the end of the Settings menu");
+            throw new AssertionError("More options could not be opened from the browser menu");
         }
         press(KeyEvent.KEYCODE_BACK);
-        assertToolbarSelection(activity, R.id.rokid_omnibox_settings);
+        assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
     }
 
     private void verifyBrowserSize(Activity activity) {

@@ -144,10 +144,10 @@
             android:src="@drawable/icon_voice_search" />
 
         <ImageButton
-            android:id="@+id/rokid_omnibox_settings"
+            android:id="@+id/rokid_omnibox_menu"
             style="@style/RokidToolbarButton"
-            android:contentDescription="@string/rokid_settings"
-            android:src="@drawable/icon_settings" />
+            android:contentDescription="@string/rokid_browser_menu"
+            android:src="@drawable/icon_browser_menu" />
 
         <ImageButton
             android:id="@+id/rokid_omnibox_back"

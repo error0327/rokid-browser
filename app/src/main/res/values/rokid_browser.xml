@@ -1,6 +1,7 @@
 <resources>
     <string name="rokid_search_google">Search Google</string>
     <string name="rokid_google_host" translatable="false">google.com</string>
+    <string name="rokid_browser_menu">Menu</string>
     <string name="rokid_settings">Settings</string>
     <string name="rokid_previous_page">Previous page</string>
     <string name="rokid_refresh_page">Refresh page</string>

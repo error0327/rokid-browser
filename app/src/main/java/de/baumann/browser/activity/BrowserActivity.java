@@ -29,6 +29,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -84,6 +85,7 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.annotation.StringRes;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.PopupMenu;
@@ -193,7 +195,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private EditText searchOnSiteInput;
     private GlassesKeyboard glassesKeyboard;
     private static final String GOOGLE_HOME = "https://www.google.com/";
-    private enum BrowserTarget { ADDRESS, MICROPHONE, SETTINGS, BACK, REFRESH, PAGE }
+    private enum BrowserTarget { ADDRESS, MICROPHONE, MENU, BACK, REFRESH, PAGE }
     private BrowserTarget browserTarget = BrowserTarget.ADDRESS;
     private boolean fieldNavigation = true;
     private boolean pageItemSelected;
@@ -660,13 +662,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 else enterPage(false);
             }
             case MICROPHONE -> {
-                selectBrowserTarget(direction < 0 ? BrowserTarget.ADDRESS : BrowserTarget.SETTINGS);
+                selectBrowserTarget(direction < 0 ? BrowserTarget.ADDRESS : BrowserTarget.MENU);
             }
-            case SETTINGS -> {
+            case MENU -> {
                 selectBrowserTarget(direction < 0 ? BrowserTarget.MICROPHONE : BrowserTarget.BACK);
             }
             case BACK -> {
-                selectBrowserTarget(direction < 0 ? BrowserTarget.SETTINGS : BrowserTarget.REFRESH);
+                selectBrowserTarget(direction < 0 ? BrowserTarget.MENU : BrowserTarget.REFRESH);
             }
             case REFRESH -> {
                 if (direction < 0) selectBrowserTarget(BrowserTarget.BACK);
@@ -735,7 +737,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         switch (browserTarget) {
             case ADDRESS -> openGlassesAddress();
             case MICROPHONE -> requestVoiceSearch();
-            case SETTINGS -> showGlassesMenu();
+            case MENU -> showGlassesMenu();
             case BACK -> goToPreviousPage();
             case REFRESH -> reloadWebview();
             case PAGE -> tapWebPage();
@@ -1312,7 +1314,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         appBar_buttons = findViewById(R.id.appBar_buttons);
         bindToolbarButton(R.id.appBar, BrowserTarget.ADDRESS);
         bindToolbarButton(R.id.rokid_omnibox_mic, BrowserTarget.MICROPHONE);
-        bindToolbarButton(R.id.rokid_omnibox_settings, BrowserTarget.SETTINGS);
+        bindToolbarButton(R.id.rokid_omnibox_menu, BrowserTarget.MENU);
         bindToolbarButton(R.id.rokid_omnibox_back, BrowserTarget.BACK);
         bindToolbarButton(R.id.rokid_omnibox_refresh, BrowserTarget.REFRESH);
         updateToolbarSelection();
@@ -1593,45 +1595,73 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void showGlassesMenu() {
+        showGlassesMenu(false);
+    }
+
+    private void showGlassesMenu(boolean returningFromSettings) {
         if (glassesControlsDialog != null || ninjaWebView == null) return;
         final CharSequence[] actions = {
-                getString(R.string.rokid_display_position), getString(R.string.rokid_select_page_items),
-                getString(R.string.rokid_scroll_page), getString(R.string.rokid_previous_page),
-                getString(R.string.rokid_favorites), getString(R.string.rokid_find_on_page),
-                getString(R.string.rokid_save_favorite), getString(R.string.rokid_search_google),
-                getString(R.string.rokid_voice_search), getString(R.string.rokid_more_options)
+                getString(R.string.rokid_select_page_items), getString(R.string.rokid_scroll_page),
+                getString(R.string.rokid_previous_page), getString(R.string.rokid_favorites),
+                getString(R.string.rokid_find_on_page), getString(R.string.rokid_save_favorite),
+                getString(R.string.rokid_search_google), getString(R.string.rokid_voice_search),
+                getString(R.string.rokid_more_options), getString(R.string.rokid_settings)
         };
-        final androidx.appcompat.app.AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
-                .setTitle(R.string.rokid_settings)
-                .setItems(actions, (dialog, index) -> {
-                    switch (index) {
-                        case 0 -> beginDisplayAdjustment();
-                        case 1 -> enterPage(true);
-                        case 2 -> enterPage(false);
-                        case 3 -> goToPreviousPage();
-                        case 4 -> showOverview();
-                        case 5 -> searchOnSite();
-                        case 6 -> {
-                            String url = ninjaWebView.getUrl();
-                            if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
-                                saveBookmark(ninjaWebView.getTitle() == null ? url : ninjaWebView.getTitle(), url);
-                            }
-                        }
-                        case 7 -> openGlassesAddress();
-                        case 8 -> {
-                            selectBrowserTarget(BrowserTarget.MICROPHONE);
-                            requestVoiceSearch();
-                        }
-                        case 9 -> {
-                            String url = ninjaWebView.getUrl();
-                            if (!TextUtils.isEmpty(url)) showOverflow(null, 0, ninjaWebView.getTitle(), url, null, null, 0);
-                        }
+        showGlassesList(R.string.rokid_browser_menu, actions, returningFromSettings ? actions.length - 1 : 0,
+                (dialog, index) -> {
+            switch (index) {
+                case 0 -> enterPage(true);
+                case 1 -> enterPage(false);
+                case 2 -> goToPreviousPage();
+                case 3 -> showOverview();
+                case 4 -> searchOnSite();
+                case 5 -> {
+                    String url = ninjaWebView.getUrl();
+                    if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+                        saveBookmark(ninjaWebView.getTitle() == null ? url : ninjaWebView.getTitle(), url);
                     }
-                }).create();
+                }
+                case 6 -> openGlassesAddress();
+                case 7 -> {
+                    selectBrowserTarget(BrowserTarget.MICROPHONE);
+                    requestVoiceSearch();
+                }
+                case 8 -> {
+                    String url = ninjaWebView.getUrl();
+                    if (!TextUtils.isEmpty(url)) showOverflow(null, 0, ninjaWebView.getTitle(), url, null, null, 0);
+                }
+                case 9 -> {
+                    dialog.dismiss();
+                    showGlassesSettings();
+                }
+            }
+        });
+    }
+
+    private void showGlassesSettings() {
+        CharSequence[] actions = {getString(R.string.rokid_display_position)};
+        AlertDialog settings = showGlassesList(R.string.rokid_settings, actions, 0,
+                (dialog, index) -> beginDisplayAdjustment());
+        settings.setOnCancelListener(dialog -> {
+            if (glassesControlsDialog != dialog) return;
+            glassesControlsDialog = null;
+            showGlassesMenu(true);
+        });
+    }
+
+    private AlertDialog showGlassesList(@StringRes int title, CharSequence[] actions, int selection,
+                                        DialogInterface.OnClickListener onClick) {
+        AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
+                .setTitle(title)
+                .setItems(actions, onClick)
+                .create();
         glassesControlsDialog = menu;
-        menu.setOnDismissListener(dialog -> glassesControlsDialog = null);
+        menu.setOnDismissListener(dialog -> {
+            if (glassesControlsDialog == menu) glassesControlsDialog = null;
+        });
         menu.show();
-        configureGlassesList(menu);
+        configureGlassesList(menu, selection);
+        return menu;
     }
 
     private void configureDisplaySlider() {
@@ -1708,7 +1738,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         window.setAttributes(params);
     }
 
-    private void configureGlassesList(androidx.appcompat.app.AlertDialog menu) {
+    private void configureGlassesList(AlertDialog menu, int initialSelection) {
         final Window window = Objects.requireNonNull(menu.getWindow());
         window.setBackgroundDrawableResource(android.R.color.black);
         shiftCenteredWindow(window);
@@ -1716,12 +1746,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
         android.widget.ListView list = menu.getListView();
         list.requestFocusFromTouch();
-        list.setSelection(0);
+        list.setSelection(initialSelection);
         android.graphics.drawable.GradientDrawable highlight = new android.graphics.drawable.GradientDrawable();
         highlight.setColor(0xff193d21);
         highlight.setStroke(glassesPixels(2), 0xff70ff8a);
         list.setSelector(highlight);
-        int[] selected = {0};
+        int[] selected = {initialSelection};
         boolean[] touchActive = {false};
         float[] touchOrigin = {0f, 0f};
         GlassesDirectionKeys menuKeys = new GlassesDirectionKeys();
@@ -1791,7 +1821,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void updateToolbarSelection() {
         findViewById(R.id.appBar).setSelected(browserTarget == BrowserTarget.ADDRESS);
         findViewById(R.id.rokid_omnibox_mic).setSelected(browserTarget == BrowserTarget.MICROPHONE);
-        findViewById(R.id.rokid_omnibox_settings).setSelected(browserTarget == BrowserTarget.SETTINGS);
+        findViewById(R.id.rokid_omnibox_menu).setSelected(browserTarget == BrowserTarget.MENU);
         findViewById(R.id.rokid_omnibox_back).setSelected(browserTarget == BrowserTarget.BACK);
         findViewById(R.id.rokid_omnibox_refresh).setSelected(browserTarget == BrowserTarget.REFRESH);
     }
