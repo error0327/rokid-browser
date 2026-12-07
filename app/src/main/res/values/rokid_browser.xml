@@ -1,17 +1,13 @@
 <resources>
     <string name="rokid_search_google">Search Google</string>
     <string name="rokid_google_host" translatable="false">google.com</string>
-    <string name="rokid_address_hint">Tap to type · Swipe right for mic</string>
-    <string name="rokid_mic_hint">Tap to speak · Swipe right for page</string>
+    <string name="rokid_settings">Settings</string>
     <string name="rokid_voice_search">Voice search</string>
-    <string name="rokid_voice_listening">Speak now. Search starts when you pause.</string>
+    <string name="rokid_voice_listening">Speak now, then pause.</string>
     <string name="rokid_voice_processing">Transcribing on the glasses…</string>
     <string name="rokid_voice_permission">Allow microphone access to search by voice.</string>
     <string name="rokid_voice_no_speech">No speech detected. Try voice search again.</string>
     <string name="rokid_voice_error">Voice search couldn’t use the microphone or transcribe audio.</string>
-    <string name="rokid_links_hint">Swipe right for page items · Hold for controls</string>
-    <string name="rokid_selected_hint">Swipe items · Tap to open · Hold for controls</string>
-    <string name="rokid_scroll_hint">Swipe to scroll · Tap for the address bar</string>
     <string name="rokid_display_position">Display position</string>
     <string name="rokid_display_center">Center</string>
     <string name="rokid_display_done">Done</string>

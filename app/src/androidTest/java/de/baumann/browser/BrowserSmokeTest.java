@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public final class BrowserSmokeTest extends Instrumentation {
     private Integer initialDisplayOffset;
+    private String browserSize;
 
     @Override
     public void onCreate(Bundle arguments) {
@@ -61,13 +62,13 @@ public final class BrowserSmokeTest extends Instrumentation {
             typeA();
             assertEquals("address edit", "a", addressText(activity));
             sendKeyDownUpSync(KeyEvent.KEYCODE_DEL);
-            sendStringSync("example.com");
-            assertEquals("address before Go", "example.com", addressText(activity));
-            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER,
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER);
+            sendStringSync("example website");
+            assertEquals("address before Go", "example website", addressText(activity));
+            pressAddressGo();
 
-            assertGoogleResults(initialWeb, "example.com");
-            assertEquals("the search term shown in the address bar", "example.com", toolbarText(activity));
+            assertGoogleResults(initialWeb, "example website");
+            assertEquals("the search term shown in the address bar", "example website", toolbarText(activity));
+            verifyDirectAddress(activity, initialWeb);
             press(KeyEvent.KEYCODE_MENU);
             getTargetContext().startActivity(new Intent(launch));
             SystemClock.sleep(900);
@@ -96,14 +97,22 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertToolbarSelection(activity, false, true);
             touchpadGesture(activity, 120, 370);
             SystemClock.sleep(200);
+            assertSettingsSelected(activity);
+            touchpadGesture(activity, 120, 120);
+            SystemClock.sleep(90);
+            touchpadGesture(activity, 120, 370);
+            SystemClock.sleep(200);
+            assertSettingsSelected(activity);
+            selectPageItems();
             assertEquals("first swipe highlights link", "\"link\"", evaluate(web, "document.activeElement.id"));
             assertEquals("selected link has a bright focus ring", "\"rgb(112, 255, 138)\"",
                     evaluate(web, "getComputedStyle(document.activeElement).outlineColor"));
             press(KeyEvent.KEYCODE_DPAD_LEFT);
-            assertToolbarSelection(activity, false, true);
+            assertSettingsSelected(activity);
             press(KeyEvent.KEYCODE_DPAD_RIGHT);
-            assertToolbarSelection(activity, false, false);
-            assertEquals("right from mic returns to first page item", "\"link\"",
+            assertSettingsSelected(activity);
+            selectPageItems();
+            assertEquals("page selection returns to the first page item", "\"link\"",
                     evaluate(web, "document.activeElement.id"));
             press(KeyEvent.KEYCODE_DPAD_CENTER);
             assertEquals("tap opens highlighted link", "\"#destination\"", evaluate(web, "location.hash"));
@@ -140,12 +149,12 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertExitedAfterBack(activity);
             waitForIdleSync();
             assertExitedAfterDoubleTap(launch, savedDisplayOffset);
-            result.putString("stream", "\nPASS: direct Google launch, address and microphone focus, Google search, "
-                    + "recorded speech fixture to Google, "
+            result.putString("stream", "\nPASS: full-width browser " + browserSize + ", address/mic/Settings focus, top-level Go, "
+                    + "quiet speech fixture to address field and Google, "
                     + "page navigation, mouse click, one step per swipe, display position, direct exit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
-            result.putString("stream", "\nFAIL: " + failure + "\n");
+            result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
         } finally {
             if (initialDisplayOffset != null) {
                 androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext())
@@ -176,6 +185,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void assertGoogleHome(Activity activity, NinjaWebView web) {
+        for (int i = 0; i < 20 && !activity.hasWindowFocus(); i++) SystemClock.sleep(250);
         if (!activity.hasWindowFocus()) throw new AssertionError("A dialog covered Google on launch");
         Uri home = Uri.EMPTY;
         for (int i = 0; i < 20; i++) {
@@ -209,6 +219,65 @@ public final class BrowserSmokeTest extends Instrumentation {
                     && voiceView.getGlobalVisibleRect(voiceBounds) && addressBounds.right <= voiceBounds.left);
         });
         if (!valid.get()) throw new AssertionError("Unexpected address or microphone selection");
+    }
+
+    private View settingsButton(Activity activity) {
+        View gear = activity.findViewById(R.id.rokid_omnibox_settings);
+        if (gear == null) throw new AssertionError("The toolbar has no Settings gear");
+        return gear;
+    }
+
+    private void assertSettingsSelected(Activity activity) {
+        assertToolbarSelection(activity, false, false);
+        java.util.concurrent.atomic.AtomicBoolean valid = new java.util.concurrent.atomic.AtomicBoolean();
+        runOnMainSync(() -> {
+            View gear = settingsButton(activity);
+            valid.set(!activity.isFinishing() && gear.isShown() && gear.isSelected()
+                    && activity.findViewById(R.id.rokid_omnibox_mic).getRight() <= gear.getLeft());
+        });
+        if (!valid.get()) throw new AssertionError("A right swipe should stop on the Settings gear after the microphone");
+    }
+
+    private void selectPageItems() {
+        press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_DPAD_RIGHT);
+    }
+
+    private void pressAddressGo() {
+        for (int i = 0; i < 6; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+    }
+
+    private void verifyDirectAddress(Activity activity, NinjaWebView web) throws Exception {
+        AtomicReference<android.webkit.WebViewClient> originalClient = new AtomicReference<>();
+        AtomicReference<String> requestedUrl = new AtomicReference<>();
+        CountDownLatch request = new CountDownLatch(1);
+        runOnMainSync(() -> {
+            web.stopLoading();
+            originalClient.set(web.getWebViewClient());
+            web.setWebViewClient(new android.webkit.WebViewClient() {
+                @Override public android.webkit.WebResourceResponse shouldInterceptRequest(
+                        android.webkit.WebView view, android.webkit.WebResourceRequest resource) {
+                    if (!resource.isForMainFrame()) return null;
+                    requestedUrl.set(resource.getUrl().toString());
+                    request.countDown();
+                    byte[] html = "<title>Example website</title>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    return new android.webkit.WebResourceResponse("text/html", "UTF-8", new java.io.ByteArrayInputStream(html));
+                }
+            });
+            activity.findViewById(R.id.appBar).performClick();
+        });
+        try {
+            SystemClock.sleep(350);
+            assertKeyboard(activity);
+            sendStringSync("example.com");
+            assertEquals("website address before Go", "example.com", addressText(activity));
+            pressAddressGo();
+            if (!request.await(8, TimeUnit.SECONDS)) throw new AssertionError("Go did not request the typed address");
+            assertEquals("Go opens a typed website directly", "https://example.com/", requestedUrl.get());
+        } finally {
+            runOnMainSync(() -> web.setWebViewClient(originalClient.get()));
+        }
     }
 
     private Object voiceDialog(Activity activity) throws ReflectiveOperationException {
@@ -293,13 +362,16 @@ public final class BrowserSmokeTest extends Instrumentation {
 
     private int verifyDisplayAdjustment(Activity activity) throws Exception {
         initialDisplayOffset = displayOffset(activity);
-        press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_CENTER);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSettingsSelected(activity);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
         if (!activity.findViewById(R.id.display_adjustment).isShown()) {
-            throw new AssertionError("Display position was not the first browser control");
+            throw new AssertionError("The Settings gear did not open display positioning");
         }
         runOnMainSync(() -> activity.findViewById(R.id.display_position_center).performClick());
         waitForIdleSync();
         int[] center = hudGeometry(activity);
+        verifyBrowserSize(activity);
 
         verticalTouchpadSwipe(activity, 360, 100);
         if (displayOffset(activity) != -4) throw new AssertionError("A long upward swipe did not move exactly one step");
@@ -323,11 +395,35 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
             throw new AssertionError("Tap did not save and close display adjustment");
         }
-        press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
+        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
         if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
             throw new AssertionError("Back did not cancel the temporary movement");
         }
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT);
         return 8;
+    }
+
+    private void verifyBrowserSize(Activity activity) {
+        int[] size = new int[4];
+        runOnMainSync(() -> {
+            View hud = activity.findViewById(R.id.main);
+            View page = activity.findViewById(R.id.main_content);
+            android.graphics.Insets insets = hud.getRootWindowInsets().getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+            float density = hud.getResources().getDisplayMetrics().density;
+            int height = hud.getHeight() - insets.top - insets.bottom;
+            int previousLimitDp = Math.min(80, Math.round(height / density) / 6);
+            size[0] = page.getWidth();
+            size[1] = hud.getWidth() - insets.left - insets.right;
+            size[2] = page.getHeight();
+            size[3] = height - hud.getResources().getDimensionPixelSize(R.dimen.appBar_size)
+                    - 2 * Math.round(previousLimitDp * density) - Math.round(30 * density);
+        });
+        float growth = (float) (size[2] - size[3]) / size[3];
+        if (size[0] != size[1] || growth < 0.27f || growth > 0.33f) {
+            throw new AssertionError("Unexpected browser size " + java.util.Arrays.toString(size));
+        }
+        browserSize = size[0] + "×" + size[2] + " px (was " + size[3] + " px tall)";
     }
 
     private int displayOffset(Activity activity) throws Exception {
@@ -459,10 +555,12 @@ public final class BrowserSmokeTest extends Instrumentation {
         runOnMainSync(() -> ((BrowserActivity) activity).hideSearch());
         waitForIdleSync();
 
-        // Provide PCM at the microphone read boundary and exercise the toolbar's normal search flow.
+        // Provide quiet PCM at the microphone read boundary and exercise the toolbar's normal search flow.
         java.lang.reflect.Field recorderField = BrowserActivity.class.getDeclaredField("voiceSearch");
         recorderField.setAccessible(true);
-        OfflineVoiceSearch fixture = SpeechFixture.createRecorder(activity, speechSamples());
+        short[] quietSpeech = speechSamples();
+        for (int i = 0; i < quietSpeech.length; i++) quietSpeech[i] /= 96;
+        OfflineVoiceSearch fixture = SpeechFixture.createRecorder(activity, quietSpeech);
         AtomicReference<ReflectiveOperationException> error = new AtomicReference<>();
         runOnMainSync(() -> {
             try {
@@ -477,22 +575,16 @@ public final class BrowserSmokeTest extends Instrumentation {
         });
         if (error.get() != null) throw error.get();
         if (voiceDialog(activity) == null) throw new AssertionError("Toolbar microphone did not start");
-        for (int attempt = 0; attempt < 140; attempt++) {
-            Uri url = Uri.parse(currentUrl(web));
-            if (url.isHierarchical() && "www.google.com".equals(url.getHost()) && "/search".equals(url.getPath())) {
-                String query = url.getQueryParameter("q");
-                if (query != null) {
-                    if (!query.toLowerCase(java.util.Locale.ROOT).contains("fellow america")) {
-                        throw new AssertionError("Voice search recognized unexpected words: " + query);
-                    }
-                    assertEquals("microphone transcript in the address bar", query, toolbarText(activity));
-                    return;
-                }
-            }
-            if (voiceDialog(activity) == null) break;
-            SystemClock.sleep(250);
+        for (int attempt = 0; attempt < 140 && voiceDialog(activity) != null; attempt++) SystemClock.sleep(250);
+        waitForIdleSync();
+        assertKeyboard(activity);
+        assertEquals("dictation waits for Go", beforeRecording, currentUrl(web));
+        String query = addressText(activity);
+        if (!query.toLowerCase(java.util.Locale.ROOT).contains("fellow america")) {
+            throw new AssertionError("Quiet voice input recognized unexpected words: " + query);
         }
-        throw new AssertionError("Recorded speech did not reach Google");
+        pressAddressGo();
+        assertGoogleResults(web, query);
     }
 
     private void assertGoogleResults(NinjaWebView web, String query) {

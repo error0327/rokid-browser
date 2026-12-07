@@ -6,11 +6,11 @@ This project is based on [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_B
 
 ## Controls on the glasses
 
-- The app opens directly to Google with the address bar highlighted. Tap it to open the keyboard and search Google.
-- Swipe right from the address bar to highlight the microphone. Tap it, speak and pause for a Google voice search. Swipe right again to select the first item on the webpage.
+- The app opens directly to Google with the address bar highlighted. Tap it to open the keyboard. **Go** follows **Tools** and opens the typed address or searches Google.
+- Swipe right from the address bar to highlight the microphone. Tap it, speak and pause to fill the address field, then select **Go** to submit it.
+- Swipe right from the microphone to highlight the **Settings** gear. Tap it to adjust the display position. Each up or down swipe moves the browser one step. Tap to save, hold to center, or use the slider with a mouse.
 - In the webpage, swipe forward or backward to highlight the next or previous link, button, or form field. Tap to open it or start typing.
-- Hold to open browser controls. Choose **Scroll page** to read with swipes or **Select page items** to return to item selection.
-- Choose **Display position** in browser controls. Each up or down swipe moves the whole browser one step. Tap to save, hold to center, or use the slider with a mouse. The adjustment stops at the edges of the usable display.
+- Hold to open browser controls. Choose **Select page items** to move focus to the page or **Scroll page** to read with swipes when the page is selected.
 - Double-tap while viewing a page to exit. Use **Previous page** in browser controls to go back in web history.
 - Allow microphone access the first time you use voice search. Transcription runs on the glasses, and Google receives the resulting search text.
 - With a mouse connected to the Android device, click links, buttons, and fields at the pointer.
@@ -21,7 +21,7 @@ Initialize the Whisper source with `git submodule update --init --recursive`. Th
 voice model is included in the repository. Build with Gradle, Android SDK 37, NDK
 28.2.13676358, and CMake 3.22.1. The project’s emulator verifier is
 `tools/Test-RokidBrowser.ps1`. The voice test uses recorded speech to exercise
-the microphone control, speech detection, offline transcription, and Google search.
+the microphone control, quiet-speech detection, offline transcription, and submission with **Go**.
 
 ## FOSS Browser upstream
 

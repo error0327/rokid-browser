@@ -24,6 +24,9 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     private static final long WAIT_FOR_SPEECH_MS = 5_000;
     private static final long END_OF_SPEECH_MS = 850;
     private static final int CONFIRM_SPEECH_FRAMES = 4;
+    private static final double MIN_SPEECH_RMS = 24;
+    private static final int TARGET_PEAK = 16_384;
+    private static final double MAX_GAIN = 64;
 
     public interface Listener {
         void onTranscribing();
@@ -62,6 +65,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
                 String transcript = "";
                 if (pcm.length > 0) {
                     publish(request, listener::onTranscribing);
+                    amplifyQuietSpeech(pcm);
                     transcript = transcribe(assets, pcm);
                 }
                 String result = transcript;
@@ -100,14 +104,23 @@ public final class OfflineVoiceSearch implements AutoCloseable {
 
     private static native byte[] decode(AssetManager assets, short[] samples);
 
+    private static short[] record() {
+        try {
+            return record(MediaRecorder.AudioSource.MIC);
+        } catch (IllegalStateException | IllegalArgumentException unavailable) {
+            if (Thread.currentThread().isInterrupted()) return new short[0];
+            return record(MediaRecorder.AudioSource.VOICE_RECOGNITION);
+        }
+    }
+
     // The activity requests microphone permission before calling start().
     @SuppressLint("MissingPermission")
-    private static short[] record() {
+    private static short[] record(int source) {
         final int channel = AudioFormat.CHANNEL_IN_MONO;
         final int encoding = AudioFormat.ENCODING_PCM_16BIT;
         int minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, channel, encoding);
         if (minimum <= 0) throw new IllegalStateException("Audio format unsupported");
-        AudioRecord recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
+        AudioRecord recorder = new AudioRecord(source,
                 SAMPLE_RATE, channel, encoding, Math.max(minimum, FRAME * 10 * Short.BYTES));
         try {
             if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
@@ -144,7 +157,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         int inspected = 0;
         int firstSpeech = -1;
         int loudFrames = 0;
-        double ambient = 45;
+        double ambient = 0;
         while (!Thread.currentThread().isInterrupted() && total < audio.length) {
             long now = SystemClock.elapsedRealtime();
             if (now - started >= 10_000
@@ -165,7 +178,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
             total += read;
             while (total - inspected >= FRAME) {
                 double rms = rms(audio, inspected);
-                if (rms >= Math.max(150, ambient * 2.5)) {
+                if (rms >= Math.max(MIN_SPEECH_RMS, ambient * 2.5)) {
                     loudFrames++;
                     if (firstSpeech < 0 && loudFrames >= CONFIRM_SPEECH_FRAMES) {
                         firstSpeech = Math.max(0, inspected - 10 * FRAME);
@@ -179,6 +192,15 @@ public final class OfflineVoiceSearch implements AutoCloseable {
             }
         }
         return firstSpeech < 0 ? new short[0] : Arrays.copyOfRange(audio, firstSpeech, total);
+    }
+
+    private static void amplifyQuietSpeech(short[] audio) {
+        int peak = 0;
+        for (short sample : audio) peak = Math.max(peak, Math.abs((int) sample));
+        if (peak == 0 || peak >= TARGET_PEAK) return;
+
+        double gain = Math.min(MAX_GAIN, (double) TARGET_PEAK / peak);
+        for (int i = 0; i < audio.length; i++) audio[i] = (short) Math.round(audio[i] * gain);
     }
 
     private static double rms(short[] audio, int start) {

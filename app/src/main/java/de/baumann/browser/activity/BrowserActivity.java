@@ -193,7 +193,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private EditText searchOnSiteInput;
     private GlassesKeyboard glassesKeyboard;
     private static final String GOOGLE_HOME = "https://www.google.com/";
-    private enum BrowserTarget { ADDRESS, MICROPHONE, PAGE }
+    private enum BrowserTarget { ADDRESS, MICROPHONE, SETTINGS, PAGE }
     private BrowserTarget browserTarget = BrowserTarget.ADDRESS;
     private boolean fieldNavigation = true;
     private boolean pageItemSelected;
@@ -205,6 +205,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private GestureDetector pageGestures;
     private static final int MAX_DISPLAY_OFFSET_DP = 80;
     private static final int DISPLAY_STEP_DP = 4;
+    private static final int REMOVED_NAVIGATION_HINT_DP = 30;
     private int displayOffset;
     private int displayLimit = MAX_DISPLAY_OFFSET_DP;
     private int originalDisplayOffset;
@@ -379,9 +380,15 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 if (!isFinishing() && hasWindowFocus() && glassesKeyboard == null) tapPage();
                 return true;
             }
-            @Override public boolean onDoubleTap(MotionEvent event) {
-                if (adjustingDisplay) finishDisplayAdjustment(false);
-                else exitBrowser();
+            @Override public boolean onDoubleTapEvent(MotionEvent event) {
+                // The second touch can start close to a tap and turn into a swipe.
+                if (event.getActionMasked() == MotionEvent.ACTION_UP && !pageTouchHeld) {
+                    int slop = android.view.ViewConfiguration.get(BrowserActivity.this).getScaledTouchSlop();
+                    if (Math.hypot(event.getX() - pageTouchX, event.getY() - pageTouchY) <= slop) {
+                        if (adjustingDisplay) finishDisplayAdjustment(false);
+                        else exitBrowser();
+                    }
+                }
                 return true;
             }
             @Override public void onLongPress(MotionEvent event) {
@@ -652,17 +659,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 if (direction > 0) selectBrowserTarget(BrowserTarget.MICROPHONE);
             }
             case MICROPHONE -> {
-                if (direction < 0) {
-                    selectBrowserTarget(BrowserTarget.ADDRESS);
-                } else {
-                    fieldNavigation = true;
-                    selectBrowserTarget(BrowserTarget.PAGE);
-                    moveOnPage(1);
-                }
+                selectBrowserTarget(direction < 0 ? BrowserTarget.ADDRESS : BrowserTarget.SETTINGS);
+            }
+            case SETTINGS -> {
+                if (direction < 0) selectBrowserTarget(BrowserTarget.MICROPHONE);
             }
             case PAGE -> {
                 if (fieldNavigation && !pageItemSelected && direction < 0) {
-                    selectBrowserTarget(BrowserTarget.MICROPHONE);
+                    selectBrowserTarget(BrowserTarget.SETTINGS);
                 } else {
                     moveOnPage(direction);
                 }
@@ -679,7 +683,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             pageItemSelected = false;
             pageNavigationGeneration++;
         }
-        updateNavigationHint();
+        updateToolbarSelection();
     }
 
     private void moveOnPage(int direction) {
@@ -697,10 +701,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 sendWebKey(web, KeyEvent.KEYCODE_TAB, direction < 0 ? KeyEvent.META_SHIFT_ON : 0);
             }
             if ("controls".equals(result)) {
-                selectBrowserTarget(direction < 0 ? BrowserTarget.MICROPHONE : BrowserTarget.ADDRESS);
+                selectBrowserTarget(direction < 0 ? BrowserTarget.SETTINGS : BrowserTarget.ADDRESS);
             } else {
                 pageItemSelected = true;
-                updateNavigationHint();
             }
         });
     }
@@ -717,6 +720,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         }
         if (browserTarget == BrowserTarget.MICROPHONE) {
             requestVoiceSearch();
+            return;
+        }
+        if (browserTarget == BrowserTarget.SETTINGS) {
+            beginDisplayAdjustment();
             return;
         }
         if (!fieldNavigation) {
@@ -831,7 +838,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         closeGlassesKeyboard();
         pageItemSelected = false;
         pageNavigationGeneration++;
-        updateNavigationHint();
 
         // 1. Tab-Status umschalten
         if (currentAlbumController != null) currentAlbumController.deactivate();
@@ -1291,7 +1297,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             selectBrowserTarget(BrowserTarget.MICROPHONE);
             requestVoiceSearch();
         });
-        updateNavigationHint();
+        findViewById(R.id.rokid_omnibox_settings).setOnClickListener(view -> {
+            selectBrowserTarget(BrowserTarget.SETTINGS);
+            beginDisplayAdjustment();
+        });
+        updateToolbarSelection();
         final FloatingActionButton fab_showAppBar = findViewById(R.id.fab_showAppBar);
 
         fab_showAppBar.setOnClickListener(v1 -> {
@@ -1442,7 +1452,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         hideSearch();
         fieldNavigation = true;
         selectBrowserTarget(BrowserTarget.PAGE);
-        ninjaWebView.loadUrl(BrowserUnit.googleSearchUrl(term));
+        String url = BrowserUnit.isURL(term) ? BrowserUnit.queryWrapper(this, term) : BrowserUnit.googleSearchUrl(term);
+        ninjaWebView.loadUrl(url);
     }
 
     private void openGlassesAddress() {
@@ -1513,12 +1524,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }
 
             @Override public void onResult(String transcript) {
+                dialog.dismiss();
                 if (transcript.isEmpty()) {
                     CatToast.show(BrowserActivity.this, R.string.rokid_voice_no_speech, 3);
-                } else {
-                    submitVoiceSearch(transcript);
+                    return;
                 }
-                dialog.dismiss();
+                if (!dialogSearch.isShowing()) openGlassesAddress();
+                search_input.setText(transcript);
+                search_input.setSelection(search_input.length());
             }
 
             @Override public void onError() {
@@ -1526,11 +1539,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 dialog.dismiss();
             }
         });
-    }
-
-    private void submitVoiceSearch(String transcript) {
-        if (isFinishing() || ninjaWebView == null || transcript.trim().isEmpty()) return;
-        handleFinalSearch(transcript);
     }
 
     private void openNativeGlassesEditor(EditText editor, Runnable submit) {
@@ -1565,7 +1573,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         closeGlassesKeyboard();
         pageItemSelected = false;
         pageNavigationGeneration++;
-        updateNavigationHint();
     }
 
     private void holdBrowserControls() {
@@ -1575,15 +1582,16 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void showGlassesMenu() {
         if (glassesControlsDialog != null) return;
+        boolean enterPageSelection = browserTarget != BrowserTarget.PAGE || !fieldNavigation;
         final CharSequence[] actions = {getString(R.string.rokid_display_position),
-                fieldNavigation ? "Scroll page" : "Select page items", "Previous page", "Favorites",
+                enterPageSelection ? "Select page items" : "Scroll page", "Previous page", "Favorites",
                 "Find on page", "Save favorite"};
         final androidx.appcompat.app.AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
                 .setItems(actions, (dialog, index) -> {
                     switch (index) {
                         case 0 -> beginDisplayAdjustment();
                         case 1 -> {
-                            fieldNavigation = !fieldNavigation;
+                            fieldNavigation = enterPageSelection;
                             pageItemSelected = false;
                             pageNavigationGeneration++;
                             GlassesPageNavigation.clear(ninjaWebView);
@@ -1649,8 +1657,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         int bottom = Math.max(bars.bottom, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
         int height = hud.getHeight() > 0 ? hud.getHeight() : getResources().getDisplayMetrics().heightPixels;
         int availableDp = Math.round((height - bars.top - bottom) / getResources().getDisplayMetrics().density);
-        // Leave at least two thirds of the usable display for the browser at every position.
-        displayLimit = Math.min(MAX_DISPLAY_OFFSET_DP, Math.max(0, availableDp / 6));
+        int previousLimit = Math.min(MAX_DISPLAY_OFFSET_DP, Math.max(0, availableDp / 6));
+        int toolbarDp = Math.round(getResources().getDimension(R.dimen.appBar_size)
+                / getResources().getDisplayMetrics().density);
+        int previousPageDp = availableDp - 2 * previousLimit - toolbarDp - REMOVED_NAVIGATION_HINT_DP;
+        // Reclaim enough of the symmetric padding to expand the old viewport by about 30%.
+        int paddingReduction = Math.max(0, Math.round((previousPageDp * 0.30f - REMOVED_NAVIGATION_HINT_DP) / 2));
+        int minimumLimit = Math.min(previousLimit, 2 * DISPLAY_STEP_DP);
+        displayLimit = Math.max(minimumLimit, previousLimit - paddingReduction);
         displayOffset = Math.max(-displayLimit, Math.min(displayLimit, displayOffset));
         int margin = glassesPixels(displayLimit);
         int shift = glassesPixels(displayOffset);
@@ -1747,16 +1761,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 
-    private void updateNavigationHint() {
-        final TextView hint = findViewById(R.id.page_navigation_hint);
+    private void updateToolbarSelection() {
         findViewById(R.id.appBar).setSelected(browserTarget == BrowserTarget.ADDRESS);
         findViewById(R.id.rokid_omnibox_mic).setSelected(browserTarget == BrowserTarget.MICROPHONE);
-        hint.setText(switch (browserTarget) {
-            case ADDRESS -> R.string.rokid_address_hint;
-            case MICROPHONE -> R.string.rokid_mic_hint;
-            case PAGE -> !fieldNavigation ? R.string.rokid_scroll_hint
-                    : pageItemSelected ? R.string.rokid_selected_hint : R.string.rokid_links_hint;
-        });
+        findViewById(R.id.rokid_omnibox_settings).setSelected(browserTarget == BrowserTarget.SETTINGS);
     }
 
     @SuppressLint("UnsafeOptInUsageError")

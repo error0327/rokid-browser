@@ -50,7 +50,10 @@ try {
     $result = & $adb -s $serial shell am instrument -w dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
     $result | Write-Output
     if ($LASTEXITCODE -or -not ($result -match '^PASS:')) {
-        if (Confirm-Preview) { & $adb -s $serial logcat -d -b crash -t 65 }
+        if (Confirm-Preview) {
+            & $adb -s $serial shell dumpsys window | Select-String 'mCurrentFocus|mFocusedApp'
+            & $adb -s $serial logcat -d -b crash -t 65
+        }
         throw 'Browser smoke test failed'
     }
 } finally {

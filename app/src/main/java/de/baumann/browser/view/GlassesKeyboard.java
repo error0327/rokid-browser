@@ -179,18 +179,23 @@ public final class GlassesKeyboard {
             String chars = shifted && !symbols ? groups[group].toUpperCase(Locale.ROOT) : groups[group];
             return chars.chars().mapToObj(c -> Character.toString((char) c)).toArray(String[]::new);
         }
-        String[] labels = new String[groups.length + 1];
+        String[] labels = new String[groups.length + (submit == null ? 1 : 2)];
         for (int i = 0; i < groups.length; i++) {
             String chars = groups[i];
             labels[i] = !symbols ? (chars.charAt(0) + "–" + chars.charAt(chars.length() - 1))
                     .toUpperCase(Locale.ROOT) : chars;
         }
         labels[groups.length] = "Tools";
+        if (submit != null) labels[groups.length + 1] = "Go";
         return labels;
     }
 
     private void select() {
         if (group < 0) {
+            if (selection > groups().length) {
+                finish();
+                return;
+            }
             category = selection;
             group = selection;
             selection = 0;
