@@ -36,8 +36,8 @@
         android:id="@+id/appBar"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:layout_marginStart="@dimen/spacing_large"
-        android:layout_marginEnd="8dp"
+        android:layout_marginStart="@dimen/spacing_small"
+        android:layout_marginEnd="@dimen/spacing_xsmall"
         android:layout_marginBottom="12dp"
         android:layout_alignParentStart="true"
         android:layout_toStartOf="@+id/appBar_buttons"
@@ -55,9 +55,9 @@
             android:gravity="center_vertical">
 
             <RelativeLayout
-                android:layout_width="@dimen/spacing_xlarge"
-                android:layout_height="@dimen/spacing_xlarge"
-                android:layout_marginStart="@dimen/spacing_large"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_marginStart="@dimen/spacing_small"
                 android:gravity="center_vertical">
 
                 <com.google.android.material.card.MaterialCardView
@@ -91,8 +91,8 @@
                 android:id="@+id/textGroup"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_marginStart="@dimen/spacing_medium"
-                android:layout_marginEnd="@dimen/spacing_small"
+                android:layout_marginStart="@dimen/spacing_xsmall"
+                android:layout_marginEnd="@dimen/spacing_xsmall"
                 android:gravity="center_vertical"
                 android:orientation="vertical">
 
@@ -132,35 +132,34 @@
         android:layout_height="@dimen/appBar_size"
         android:layout_alignParentBottom="true"
         android:layout_alignParentEnd="true"
-        android:layout_marginEnd="@dimen/spacing_large"
+        android:layout_marginEnd="@dimen/spacing_small"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         tools2:ignore="RelativeOverlap">
 
         <ImageButton
             android:id="@+id/rokid_omnibox_mic"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:background="@drawable/rokid_toolbar_selection"
+            style="@style/RokidToolbarButton"
             android:contentDescription="@string/rokid_voice_search"
-            android:defaultFocusHighlightEnabled="false"
-            android:focusable="true"
-            android:padding="13dp"
-            android:src="@drawable/icon_voice_search"
-            app:tint="#70FF8A" />
+            android:src="@drawable/icon_voice_search" />
 
         <ImageButton
             android:id="@+id/rokid_omnibox_settings"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/rokid_toolbar_selection"
+            style="@style/RokidToolbarButton"
             android:contentDescription="@string/rokid_settings"
-            android:defaultFocusHighlightEnabled="false"
-            android:focusable="true"
-            android:padding="13dp"
-            android:src="@drawable/icon_settings"
-            app:tint="#70FF8A" />
+            android:src="@drawable/icon_settings" />
+
+        <ImageButton
+            android:id="@+id/rokid_omnibox_back"
+            style="@style/RokidToolbarButton"
+            android:contentDescription="@string/rokid_previous_page"
+            android:src="@drawable/icon_browser_back" />
+
+        <ImageButton
+            android:id="@+id/rokid_omnibox_refresh"
+            style="@style/RokidToolbarButton"
+            android:contentDescription="@string/rokid_refresh_page"
+            android:src="@drawable/icon_refresh" />
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/fab_overview"

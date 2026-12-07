@@ -92,25 +92,29 @@ public final class BrowserSmokeTest extends Instrumentation {
                         """, "text/html", "UTF-8", null);
             });
             SystemClock.sleep(800);
+            verifyAddressScroll(activity, web);
             touchpadGesture(activity, 120, 370);
             SystemClock.sleep(200);
-            assertToolbarSelection(activity, false, true);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_mic);
             touchpadGesture(activity, 120, 370);
             SystemClock.sleep(200);
-            assertSettingsSelected(activity);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_settings);
             touchpadGesture(activity, 120, 120);
             SystemClock.sleep(90);
             touchpadGesture(activity, 120, 370);
             SystemClock.sleep(200);
-            assertSettingsSelected(activity);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_back);
+            press(KeyEvent.KEYCODE_DPAD_LEFT);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_settings);
             selectPageItems();
             assertEquals("first swipe highlights link", "\"link\"", evaluate(web, "document.activeElement.id"));
             assertEquals("selected link has a bright focus ring", "\"rgb(112, 255, 138)\"",
                     evaluate(web, "getComputedStyle(document.activeElement).outlineColor"));
             press(KeyEvent.KEYCODE_DPAD_LEFT);
-            assertSettingsSelected(activity);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_refresh);
             press(KeyEvent.KEYCODE_DPAD_RIGHT);
-            assertSettingsSelected(activity);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_refresh);
+            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT);
             selectPageItems();
             assertEquals("page selection returns to the first page item", "\"link\"",
                     evaluate(web, "document.activeElement.id"));
@@ -149,9 +153,10 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertExitedAfterBack(activity);
             waitForIdleSync();
             assertExitedAfterDoubleTap(launch, savedDisplayOffset);
-            result.putString("stream", "\nPASS: full-width browser " + browserSize + ", address/mic/Settings focus, top-level Go, "
-                    + "quiet speech fixture to address field and Google, "
-                    + "page navigation, mouse click, one step per swipe, display position, direct exit\n");
+            result.putString("stream", "\nPASS: full-width browser " + browserSize + ", toolbar Back and Refresh, "
+                    + "scrolling from the address bar, full Settings menu, display position, "
+                    + "top-level Go, quiet speech to Google, page navigation, mouse click, "
+                    + "one step per swipe, direct exit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -175,13 +180,13 @@ public final class BrowserSmokeTest extends Instrumentation {
         assertGoogleHome(activity, web);
         getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertToolbarSelection(activity, false, true);
+        assertToolbarSelection(activity, R.id.rokid_omnibox_mic);
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         if (voiceDialog(activity) == null) throw new AssertionError("The toolbar microphone did not open");
         press(KeyEvent.KEYCODE_BACK);
         if (voiceDialog(activity) != null) throw new AssertionError("The toolbar microphone did not cancel");
         press(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertToolbarSelection(activity, true, false);
+        assertToolbarSelection(activity, R.id.appBar);
     }
 
     private void assertGoogleHome(Activity activity, NinjaWebView web) {
@@ -197,7 +202,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             throw new AssertionError("The launch page was not Google");
         }
         assertEquals("Google homepage path", "/", home.getPath());
-        assertToolbarSelection(activity, true, false);
+        assertToolbarSelection(activity, R.id.appBar);
         assertEquals("startup address label", "google.com", toolbarText(activity));
     }
 
@@ -207,39 +212,28 @@ public final class BrowserSmokeTest extends Instrumentation {
         return value.get();
     }
 
-    private void assertToolbarSelection(Activity activity, boolean address, boolean microphone) {
-        java.util.concurrent.atomic.AtomicBoolean valid = new java.util.concurrent.atomic.AtomicBoolean();
+    private void assertToolbarSelection(Activity activity, int selected) {
+        AtomicReference<String> failure = new AtomicReference<>();
         runOnMainSync(() -> {
-            View addressView = activity.findViewById(R.id.appBar);
-            View voiceView = activity.findViewById(R.id.rokid_omnibox_mic);
-            android.graphics.Rect addressBounds = new android.graphics.Rect();
-            android.graphics.Rect voiceBounds = new android.graphics.Rect();
-            valid.set(addressView.isSelected() == address && voiceView.isSelected() == microphone
-                    && addressView.getGlobalVisibleRect(addressBounds)
-                    && voiceView.getGlobalVisibleRect(voiceBounds) && addressBounds.right <= voiceBounds.left);
+            int[] controls = {R.id.appBar, R.id.rokid_omnibox_mic, R.id.rokid_omnibox_settings,
+                    R.id.rokid_omnibox_back, R.id.rokid_omnibox_refresh};
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            int previousRight = 0;
+            for (int id : controls) {
+                View control = activity.findViewById(id);
+                if (activity.isFinishing() || !control.getGlobalVisibleRect(bounds)
+                        || bounds.left < previousRight || control.isSelected() != (id == selected)) {
+                    failure.set(activity.getResources().getResourceEntryName(id));
+                    return;
+                }
+                previousRight = bounds.right;
+            }
         });
-        if (!valid.get()) throw new AssertionError("Unexpected address or microphone selection");
-    }
-
-    private View settingsButton(Activity activity) {
-        View gear = activity.findViewById(R.id.rokid_omnibox_settings);
-        if (gear == null) throw new AssertionError("The toolbar has no Settings gear");
-        return gear;
-    }
-
-    private void assertSettingsSelected(Activity activity) {
-        assertToolbarSelection(activity, false, false);
-        java.util.concurrent.atomic.AtomicBoolean valid = new java.util.concurrent.atomic.AtomicBoolean();
-        runOnMainSync(() -> {
-            View gear = settingsButton(activity);
-            valid.set(!activity.isFinishing() && gear.isShown() && gear.isSelected()
-                    && activity.findViewById(R.id.rokid_omnibox_mic).getRight() <= gear.getLeft());
-        });
-        if (!valid.get()) throw new AssertionError("A right swipe should stop on the Settings gear after the microphone");
+        if (failure.get() != null) throw new AssertionError("Unexpected toolbar layout or selection at " + failure.get());
     }
 
     private void selectPageItems() {
-        press(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
+        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
                 KeyEvent.KEYCODE_DPAD_RIGHT);
     }
 
@@ -249,9 +243,13 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void verifyDirectAddress(Activity activity, NinjaWebView web) throws Exception {
+        String firstPage = "https://example.com/";
+        String secondPage = "https://example.com/next";
         AtomicReference<android.webkit.WebViewClient> originalClient = new AtomicReference<>();
         AtomicReference<String> requestedUrl = new AtomicReference<>();
         CountDownLatch request = new CountDownLatch(1);
+        java.util.concurrent.BlockingQueue<String> finishedPages = new java.util.concurrent.LinkedBlockingQueue<>();
+        java.util.concurrent.atomic.AtomicInteger pageRequests = new java.util.concurrent.atomic.AtomicInteger();
         runOnMainSync(() -> {
             web.stopLoading();
             originalClient.set(web.getWebViewClient());
@@ -260,9 +258,15 @@ public final class BrowserSmokeTest extends Instrumentation {
                         android.webkit.WebView view, android.webkit.WebResourceRequest resource) {
                     if (!resource.isForMainFrame()) return null;
                     requestedUrl.set(resource.getUrl().toString());
+                    pageRequests.incrementAndGet();
                     request.countDown();
                     byte[] html = "<title>Example website</title>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    return new android.webkit.WebResourceResponse("text/html", "UTF-8", new java.io.ByteArrayInputStream(html));
+                    return new android.webkit.WebResourceResponse("text/html", "UTF-8", 200, "OK",
+                            java.util.Map.of("Cache-Control", "no-store"), new java.io.ByteArrayInputStream(html));
+                }
+
+                @Override public void onPageFinished(android.webkit.WebView view, String url) {
+                    if (url.equals(firstPage) || url.equals(secondPage)) finishedPages.add(url);
                 }
             });
             activity.findViewById(R.id.appBar).performClick();
@@ -274,7 +278,21 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertEquals("website address before Go", "example.com", addressText(activity));
             pressAddressGo();
             if (!request.await(8, TimeUnit.SECONDS)) throw new AssertionError("Go did not request the typed address");
-            assertEquals("Go opens a typed website directly", "https://example.com/", requestedUrl.get());
+            assertEquals("Go opens a typed website directly", firstPage, requestedUrl.get());
+            assertEquals("Go loaded the typed website", firstPage, finishedPages.poll(8, TimeUnit.SECONDS));
+
+            runOnMainSync(() -> web.loadUrl(secondPage));
+            assertEquals("test loaded the second page", secondPage, finishedPages.poll(8, TimeUnit.SECONDS));
+            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_back);
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals("Back restores the previous page", firstPage, finishedPages.poll(8, TimeUnit.SECONDS));
+            int requestsBeforeRefresh = pageRequests.get();
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_refresh);
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals("Refresh reloads the current page", firstPage, finishedPages.poll(8, TimeUnit.SECONDS));
+            if (pageRequests.get() <= requestsBeforeRefresh) throw new AssertionError("Refresh did not request the page again");
         } finally {
             runOnMainSync(() -> web.setWebViewClient(originalClient.get()));
         }
@@ -344,12 +362,28 @@ public final class BrowserSmokeTest extends Instrumentation {
     private void verifyScrollMode(Activity activity, NinjaWebView web) throws Exception {
         holdSelect();
         if (activity.hasWindowFocus()) throw new AssertionError("Hold did not open browser controls");
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
         evaluate(web, "window.scrollTo(0, 0)");
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         if (Integer.parseInt(evaluate(web, "Math.round(window.scrollY)")) <= 0) {
             throw new AssertionError("A swipe did not scroll the page in reading mode");
         }
+    }
+
+    private void verifyAddressScroll(Activity activity, NinjaWebView web) throws Exception {
+        evaluate(web, "window.scrollTo(0, 0)");
+        touchpadGesture(activity, 370, 120);
+        SystemClock.sleep(180);
+        assertToolbarSelection(activity, View.NO_ID);
+        assertEquals("entering the page keeps the current position", "0", evaluate(web, "Math.round(scrollY)"));
+        verticalTouchpadSwipe(activity, 100, 360);
+        if (Integer.parseInt(evaluate(web, "Math.round(scrollY)")) <= 0) {
+            throw new AssertionError("Swiping down did not scroll the page after entering from the address bar");
+        }
+        verticalTouchpadSwipe(activity, 360, 100);
+        assertEquals("swiping up scrolls back to the start", "0", evaluate(web, "Math.round(scrollY)"));
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertToolbarSelection(activity, R.id.appBar);
     }
 
     private void holdSelect() {
@@ -362,11 +396,13 @@ public final class BrowserSmokeTest extends Instrumentation {
 
     private int verifyDisplayAdjustment(Activity activity) throws Exception {
         initialDisplayOffset = displayOffset(activity);
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertSettingsSelected(activity);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertToolbarSelection(activity, R.id.rokid_omnibox_settings);
+        verifySettingsMenu(activity);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         if (!activity.findViewById(R.id.display_adjustment).isShown()) {
-            throw new AssertionError("The Settings gear did not open display positioning");
+            throw new AssertionError("Display position was not the first Settings option");
         }
         runOnMainSync(() -> activity.findViewById(R.id.display_position_center).performClick());
         waitForIdleSync();
@@ -395,12 +431,43 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
             throw new AssertionError("Tap did not save and close display adjustment");
         }
-        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
+        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
         if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
             throw new AssertionError("Back did not cancel the temporary movement");
         }
         press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT);
         return 8;
+    }
+
+    private void verifySettingsMenu(Activity activity) throws Exception {
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        java.lang.reflect.Field settings = BrowserActivity.class.getDeclaredField("glassesControlsDialog");
+        settings.setAccessible(true);
+        androidx.appcompat.app.AlertDialog menu = (androidx.appcompat.app.AlertDialog) settings.get(activity);
+        if (menu == null || !menu.isShowing()) throw new AssertionError("The Settings gear did not open the menu");
+        AtomicReference<String[]> visibleActions = new AtomicReference<>();
+        runOnMainSync(() -> {
+            android.widget.ListAdapter adapter = menu.getListView().getAdapter();
+            String[] labels = new String[adapter.getCount()];
+            for (int i = 0; i < labels.length; i++) labels[i] = adapter.getItem(i).toString();
+            visibleActions.set(labels);
+        });
+        String[] allActions = {"Display position", "Select page items", "Scroll page", "Previous page", "Favorites",
+                "Find on page", "Save favorite", "Search Google", "Voice search", "More options"};
+        if (!java.util.Arrays.equals(allActions, visibleActions.get())) {
+            throw new AssertionError("Unexpected Settings menu " + java.util.Arrays.toString(visibleActions.get()));
+        }
+        for (int i = 1; i < allActions.length; i++) press(KeyEvent.KEYCODE_DPAD_DOWN);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        java.lang.reflect.Field overflow = BrowserActivity.class.getDeclaredField("dialog_overflow");
+        overflow.setAccessible(true);
+        android.app.Dialog moreOptions = (android.app.Dialog) overflow.get(activity);
+        if (moreOptions == null || !moreOptions.isShowing()) {
+            throw new AssertionError("More options could not be opened from the end of the Settings menu");
+        }
+        press(KeyEvent.KEYCODE_BACK);
+        assertToolbarSelection(activity, R.id.rokid_omnibox_settings);
     }
 
     private void verifyBrowserSize(Activity activity) {

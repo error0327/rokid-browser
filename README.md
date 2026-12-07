@@ -8,10 +8,11 @@ This project is based on [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_B
 
 - The app opens directly to Google with the address bar highlighted. Tap it to open the keyboard. **Go** follows **Tools** and opens the typed address or searches Google.
 - Swipe right from the address bar to highlight the microphone. Tap it, speak and pause to fill the address field, then select **Go** to submit it.
-- Swipe right from the microphone to highlight the **Settings** gear. Tap it to adjust the display position. Each up or down swipe moves the browser one step. Tap to save, hold to center, or use the slider with a mouse.
-- In the webpage, swipe forward or backward to highlight the next or previous link, button, or form field. Tap to open it or start typing.
-- Hold to open browser controls. Choose **Select page items** to move focus to the page or **Scroll page** to read with swipes when the page is selected.
-- Double-tap while viewing a page to exit. Use **Previous page** in browser controls to go back in web history.
+- The toolbar order is **Address**, **Microphone**, **Settings**, **Back**, and **Refresh**. Back opens the previous page in history. Refresh reloads the current page.
+- Swipe backward from the address bar to enter the page. Swipe up or down to scroll, then tap to return to the address bar.
+- Tap **Settings** or hold to open the full browser menu. Choose **Select page items** to swipe through links, buttons, and fields. **Scroll page** switches back to reading with swipes.
+- In **Settings → Display position**, each up or down swipe moves the browser one step. Tap to save, hold to center, or use the slider with a mouse.
+- Double-tap while viewing a page to exit.
 - Allow microphone access the first time you use voice search. Transcription runs on the glasses, and Google receives the resulting search text.
 - With a mouse connected to the Android device, click links, buttons, and fields at the pointer.
 
