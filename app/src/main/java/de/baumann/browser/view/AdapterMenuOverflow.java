@@ -2,6 +2,7 @@ package de.baumann.browser.view;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,6 +20,7 @@ public class AdapterMenuOverflow extends RecyclerView.Adapter<AdapterMenuOverflo
 
     private final List<MenuItemOverflow> gridItems;
     private final OnItemClickListener listener;
+    private int selection = RecyclerView.NO_POSITION;
 
     public interface OnItemClickListener {
         void onItemClick(MenuItemOverflow item);
@@ -46,6 +48,10 @@ public class AdapterMenuOverflow extends RecyclerView.Adapter<AdapterMenuOverflo
         int stringResId = context.getResources().getIdentifier(technicalKey, "string", context.getPackageName());
         holder.titleTextView.setText(stringResId != 0 ? context.getString(stringResId) : technicalKey);
         holder.iconImageView.setImageResource(item.getIconResId());
+        boolean selected = position == selection;
+        if (selected) holder.itemView.setBackgroundResource(R.drawable.rokid_toolbar_selection);
+        else holder.itemView.setBackground(holder.defaultBackground);
+        holder.itemView.setSelected(selected);
     }
 
     @Override
@@ -53,21 +59,39 @@ public class AdapterMenuOverflow extends RecyclerView.Adapter<AdapterMenuOverflo
         return gridItems.size();
     }
 
+    public int getSelection() {
+        return selection;
+    }
+
+    public void select(int position) {
+        int previous = selection;
+        selection = position;
+        if (previous != RecyclerView.NO_POSITION) notifyItemChanged(previous);
+        notifyItemChanged(position);
+    }
+
+    public void clickSelected() {
+        clickItem(selection);
+    }
+
+    private void clickItem(int position) {
+        if (position >= 0 && position < gridItems.size() && listener != null) {
+            listener.onItemClick(gridItems.get(position));
+        }
+    }
+
     public class ViewHolder extends RecyclerView.ViewHolder {
         final ImageView iconImageView;
         final TextView titleTextView;
+        final Drawable defaultBackground;
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
             iconImageView = itemView.findViewById(R.id.gridIcon);
             titleTextView = itemView.findViewById(R.id.gridTitle);
 
-            itemView.setOnClickListener(v -> {
-                int pos = getBindingAdapterPosition();
-                if (pos != RecyclerView.NO_POSITION && listener != null) {
-                    listener.onItemClick(gridItems.get(pos));
-                }
-            });
+            defaultBackground = itemView.getBackground();
+            itemView.setOnClickListener(v -> clickItem(getBindingAdapterPosition()));
         }
     }
 }

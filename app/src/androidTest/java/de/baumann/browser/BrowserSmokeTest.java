@@ -12,11 +12,15 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.TextView;
+
+import androidx.recyclerview.widget.RecyclerView;
 
 import de.baumann.browser.activity.BrowserActivity;
 import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.OfflineVoiceSearch;
 import de.baumann.browser.unit.SpeechFixture;
+import de.baumann.browser.view.AdapterMenuOverflow;
 import de.baumann.browser.view.GlassesDirectionKeys;
 import de.baumann.browser.view.NinjaWebView;
 
@@ -76,23 +80,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertGoogleHome(activity, web);
             verifyWidePageFit(web);
 
-            runOnMainSync(() -> {
-                web.getSettings().setJavaScriptEnabled(true);
-                web.loadDataWithBaseURL("https://navigation.test/", """
-                        <!doctype html><meta name=viewport content="width=device-width, initial-scale=1, maximum-scale=1">
-                        <body style="margin:0;background:black;color:white">
-                        <a id=link href="#destination">Open sample link</a>
-                        <button disabled>Unavailable</button>
-                        <button id=button onclick="document.body.dataset.clicked='yes'">Press button</button>
-                        <span id=mouse onclick="document.body.dataset.clicked='mouse'">Pointer target</span>
-                        <label for=name>Example form</label>
-                        <input id=name style="display:block;width:300px;height:48px" autocomplete=off>
-                        <input id=secret type=password style="display:block;width:300px;height:48px"
-                          autocomplete=off>
-                        <div style="height:900px"></div><p id=destination>Destination</p>
-                        """, "text/html", "UTF-8", null);
-            });
-            SystemClock.sleep(800);
+            loadNavigationPage(web);
             verifyMobileViewport(web);
             verifyAddressScroll(activity, web);
             touchpadGesture(activity, 120, 370);
@@ -108,18 +96,15 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertToolbarSelection(activity, R.id.rokid_omnibox_back);
             press(KeyEvent.KEYCODE_DPAD_LEFT);
             assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
-            selectPageItems();
+            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER);
+            assertKeyboard(activity);
+            sendStringSync("about:blank");
+            pressAddressGo();
+            loadNavigationPage(web);
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
             assertEquals("first swipe highlights link", "\"link\"", evaluate(web, "document.activeElement.id"));
             assertEquals("selected link has a bright focus ring", "\"rgb(112, 255, 138)\"",
                     evaluate(web, "getComputedStyle(document.activeElement).outlineColor"));
-            press(KeyEvent.KEYCODE_DPAD_LEFT);
-            assertToolbarSelection(activity, R.id.rokid_omnibox_refresh);
-            press(KeyEvent.KEYCODE_DPAD_RIGHT);
-            assertToolbarSelection(activity, R.id.rokid_omnibox_refresh);
-            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT);
-            selectPageItems();
-            assertEquals("page selection returns to the first page item", "\"link\"",
-                    evaluate(web, "document.activeElement.id"));
             press(KeyEvent.KEYCODE_DPAD_CENTER);
             assertEquals("tap opens highlighted link", "\"#destination\"", evaluate(web, "location.hash"));
             evaluate(web, "history.back()");
@@ -150,14 +135,16 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertEquals("masked field remains unchanged after blur", "\"a\"",
                     evaluate(web, "document.getElementById('secret').value"));
             runOnMainSync(() -> ((BrowserActivity) activity).closeGlassesKeyboard());
-            verifyScrollMode(activity, web);
+            holdSelect();
+            originalMenu(activity);
+            press(KeyEvent.KEYCODE_BACK);
             verifyVoiceSearch(activity, web);
             assertExitedAfterBack(activity);
             waitForIdleSync();
             assertExitedAfterDoubleTap(launch, savedDisplayOffset);
             result.putString("stream", "\nPASS: full-width browser " + browserSize + ", zoomed-out mobile pages and wide page fit, "
                     + "toolbar Back and Refresh, "
-                    + "scrolling from the address bar, browser menu, Settings and display position, "
+                    + "scrolling from the address bar, original browser menu and display position, "
                     + "top-level Go, quiet speech to Google, page navigation, mouse click, "
                     + "one step per swipe, direct exit\n");
             resultCode = Activity.RESULT_OK;
@@ -235,8 +222,23 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (failure.get() != null) throw new AssertionError("Unexpected toolbar layout or selection at " + failure.get());
     }
 
-    private void selectPageItems() {
-        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_RIGHT);
+    private void loadNavigationPage(NinjaWebView web) {
+        runOnMainSync(() -> {
+            web.getSettings().setJavaScriptEnabled(true);
+            web.loadDataWithBaseURL("https://navigation.test/", """
+                    <!doctype html><meta name=viewport content="width=device-width, initial-scale=1, maximum-scale=1">
+                    <body style="margin:0;background:black;color:white">
+                    <a id=link href="#destination">Open sample link</a>
+                    <button disabled>Unavailable</button>
+                    <button id=button onclick="document.body.dataset.clicked='yes'">Press button</button>
+                    <span id=mouse onclick="document.body.dataset.clicked='mouse'">Pointer target</span>
+                    <label for=name>Example form</label>
+                    <input id=name style="display:block;width:300px;height:48px" autocomplete=off>
+                    <input id=secret type=password style="display:block;width:300px;height:48px" autocomplete=off>
+                    <div style="height:900px"></div><p id=destination>Destination</p>
+                    """, "text/html", "UTF-8", null);
+        });
+        SystemClock.sleep(800);
     }
 
     private void pressAddressGo() {
@@ -361,17 +363,6 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (!exited.get()) throw new AssertionError(action + " did not exit the browser immediately");
     }
 
-    private void verifyScrollMode(Activity activity, NinjaWebView web) throws Exception {
-        holdSelect();
-        if (activity.hasWindowFocus()) throw new AssertionError("Hold did not open browser controls");
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
-        evaluate(web, "window.scrollTo(0, 0)");
-        press(KeyEvent.KEYCODE_DPAD_RIGHT);
-        if (Integer.parseInt(evaluate(web, "Math.round(window.scrollY)")) <= 0) {
-            throw new AssertionError("A swipe did not scroll the page in reading mode");
-        }
-    }
-
     private void verifyAddressScroll(Activity activity, NinjaWebView web) throws Exception {
         evaluate(web, "window.scrollTo(0, 0)");
         touchpadGesture(activity, 370, 120);
@@ -443,14 +434,9 @@ public final class BrowserSmokeTest extends Instrumentation {
         initialDisplayOffset = displayOffset(activity);
         press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
-        verifyBrowserMenu(activity);
-        openSettingsFromMenu();
-        assertMenuActions(activity, "Display position");
-        press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertMenuActions(activity, "Display position");
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        openDisplayPosition(activity, true);
         if (!activity.findViewById(R.id.display_adjustment).isShown()) {
-            throw new AssertionError("Display position was not the first Settings option");
+            throw new AssertionError("Display position did not open from the original menu");
         }
         runOnMainSync(() -> activity.findViewById(R.id.display_position_center).performClick());
         waitForIdleSync();
@@ -479,8 +465,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
             throw new AssertionError("Tap did not save and close display adjustment");
         }
-        openSettingsFromMenu();
-        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
+        openDisplayPosition(activity, false);
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
         if (activity.findViewById(R.id.display_adjustment).isShown() || displayOffset(activity) != 8) {
             throw new AssertionError("Back did not cancel the temporary movement");
         }
@@ -488,45 +474,65 @@ public final class BrowserSmokeTest extends Instrumentation {
         return 8;
     }
 
-    private void openSettingsFromMenu() {
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
-        for (int i = 0; i < 9; i++) press(KeyEvent.KEYCODE_DPAD_DOWN);
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
-    }
-
-    private void assertMenuActions(Activity activity, String... expectedActions) throws Exception {
-        java.lang.reflect.Field settings = BrowserActivity.class.getDeclaredField("glassesControlsDialog");
-        settings.setAccessible(true);
-        androidx.appcompat.app.AlertDialog menu = (androidx.appcompat.app.AlertDialog) settings.get(activity);
-        if (menu == null || !menu.isShowing()) throw new AssertionError("The browser menu did not open");
-        AtomicReference<String[]> visibleActions = new AtomicReference<>();
-        runOnMainSync(() -> {
-            android.widget.ListAdapter adapter = menu.getListView().getAdapter();
-            String[] labels = new String[adapter.getCount()];
-            for (int i = 0; i < labels.length; i++) labels[i] = adapter.getItem(i).toString();
-            visibleActions.set(labels);
-        });
-        if (!java.util.Arrays.equals(expectedActions, visibleActions.get())) {
-            throw new AssertionError("Unexpected menu actions " + java.util.Arrays.toString(visibleActions.get()));
-        }
-    }
-
-    private void verifyBrowserMenu(Activity activity) throws Exception {
-        assertEquals("accessible toolbar label", "Menu",
-                activity.findViewById(R.id.rokid_omnibox_menu).getContentDescription().toString());
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertMenuActions(activity, "Select page items", "Scroll page", "Previous page", "Favorites",
-                "Find on page", "Save favorite", "Search Google", "Voice search", "More options", "Settings");
-        for (int i = 0; i < 8; i++) press(KeyEvent.KEYCODE_DPAD_DOWN);
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
+    private RecyclerView originalMenu(Activity activity) throws Exception {
         java.lang.reflect.Field overflow = BrowserActivity.class.getDeclaredField("dialog_overflow");
         overflow.setAccessible(true);
-        android.app.Dialog moreOptions = (android.app.Dialog) overflow.get(activity);
-        if (moreOptions == null || !moreOptions.isShowing()) {
-            throw new AssertionError("More options could not be opened from the browser menu");
+        android.app.Dialog menu = (android.app.Dialog) overflow.get(activity);
+        if (menu == null || !menu.isShowing()) throw new AssertionError("The original browser menu did not open directly");
+        RecyclerView rows = menu.findViewById(R.id.recyclerView);
+        if (rows == null || !(rows.getAdapter() instanceof AdapterMenuOverflow)) {
+            throw new AssertionError("The toolbar did not open the original menu rows");
         }
-        press(KeyEvent.KEYCODE_BACK);
-        assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
+        return rows;
+    }
+
+    private void openDisplayPosition(Activity activity, boolean verifySwipes) throws Exception {
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        RecyclerView rows = originalMenu(activity);
+        AdapterMenuOverflow adapter = (AdapterMenuOverflow) rows.getAdapter();
+        if (verifySwipes) {
+            assertEquals("original first menu action", activity.getString(R.string.menu_openFav), selectedMenuText(rows, adapter));
+            menuSwipe(rows, 42, 280);
+            if (adapter.getSelection() != 1) throw new AssertionError("Long menu swipe did not move one row");
+            menuSwipe(rows, 280, 42);
+            if (adapter.getSelection() != 0) throw new AssertionError("Reverse menu swipe did not move one row");
+        }
+        for (int i = 0; i < adapter.getItemCount(); i++) {
+            if ("Display position".equals(selectedMenuText(rows, adapter))) {
+                press(KeyEvent.KEYCODE_DPAD_CENTER);
+                return;
+            }
+            press(KeyEvent.KEYCODE_DPAD_DOWN);
+        }
+        throw new AssertionError("Display position was missing from the original menu");
+    }
+
+    private String selectedMenuText(RecyclerView rows, AdapterMenuOverflow adapter) {
+        AtomicReference<String> label = new AtomicReference<>();
+        runOnMainSync(() -> {
+            RecyclerView.ViewHolder holder = rows.findViewHolderForAdapterPosition(adapter.getSelection());
+            if (holder != null && holder.itemView.isSelected()) {
+                TextView title = holder.itemView.findViewById(R.id.gridTitle);
+                label.set(title.getText().toString());
+            }
+        });
+        return label.get();
+    }
+
+    private void menuSwipe(RecyclerView rows, int start, int end) {
+        long down = SystemClock.uptimeMillis();
+        for (int i = 0; i < 3; i++) {
+            int action = i == 0 ? MotionEvent.ACTION_DOWN : i == 1 ? MotionEvent.ACTION_MOVE : MotionEvent.ACTION_UP;
+            float y = start + (end - start) * i / 2f;
+            runOnMainSync(() -> {
+                MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 64f, y, 0);
+                event.setSource(InputDevice.SOURCE_TOUCHPAD);
+                rows.dispatchTouchEvent(event);
+                event.recycle();
+            });
+            SystemClock.sleep(35);
+        }
+        SystemClock.sleep(90);
     }
 
     private void verifyBrowserSize(Activity activity) {

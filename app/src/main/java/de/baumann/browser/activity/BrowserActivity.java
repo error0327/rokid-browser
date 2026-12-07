@@ -29,7 +29,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -85,7 +84,6 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
-import androidx.annotation.StringRes;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.PopupMenu;
@@ -319,7 +317,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private ActivityResultLauncher<String> requestVoicePermissionLauncher;
     private OfflineVoiceSearch voiceSearch;
     private androidx.appcompat.app.AlertDialog voiceSearchDialog;
-    private androidx.appcompat.app.AlertDialog glassesControlsDialog;
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -659,7 +656,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         switch (browserTarget) {
             case ADDRESS -> {
                 if (direction > 0) selectBrowserTarget(BrowserTarget.MICROPHONE);
-                else enterPage(false);
+                else {
+                    fieldNavigation = false;
+                    selectBrowserTarget(BrowserTarget.PAGE);
+                    GlassesPageNavigation.clear(ninjaWebView);
+                }
             }
             case MICROPHONE -> {
                 selectBrowserTarget(direction < 0 ? BrowserTarget.ADDRESS : BrowserTarget.MENU);
@@ -695,17 +696,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         updateToolbarSelection();
     }
 
-    private void enterPage(boolean selectItems) {
-        fieldNavigation = selectItems;
-        if (browserTarget == BrowserTarget.PAGE) {
-            pageItemSelected = false;
-            pageNavigationGeneration++;
-        } else {
-            selectBrowserTarget(BrowserTarget.PAGE);
-        }
-        GlassesPageNavigation.clear(ninjaWebView);
-    }
-
     private void moveOnPage(int direction) {
         if (!fieldNavigation) {
             ninjaWebView.scrollBy(0, direction * Math.max(1, ninjaWebView.getHeight() / 3));
@@ -737,7 +727,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         switch (browserTarget) {
             case ADDRESS -> openGlassesAddress();
             case MICROPHONE -> requestVoiceSearch();
-            case MENU -> showGlassesMenu();
+            case MENU -> showBrowserMenu();
             case BACK -> goToPreviousPage();
             case REFRESH -> reloadWebview();
             case PAGE -> tapWebPage();
@@ -847,7 +837,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @Override
     public boolean onKeyDown(final int keyCode, final KeyEvent event) {
         if (KeyEvent.KEYCODE_MENU == keyCode) {
-            showOverflow(null, 0, ninjaWebView.getTitle(), ninjaWebView.getUrl(), null, null, 0);
+            showBrowserMenu();
         }
         return false;
     }
@@ -1360,12 +1350,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         });
 
         appBar.setOnLongClickListener(v -> {
-            showGlassesMenu();
+            showBrowserMenu();
             return true;
         });
 
         fab_menu = findViewById(R.id.fab_menu);
-        fab_menu.setOnClickListener(view -> showOverflow(null, 0, ninjaWebView.getTitle(), ninjaWebView.getUrl(), null, null, 0));
+        fab_menu.setOnClickListener(view -> showBrowserMenu());
         fab_menu.setOnLongClickListener(view -> {
             performGesture("setting_gesture_tabButton", ninjaWebView.getUrl());
             return true;
@@ -1591,77 +1581,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void holdBrowserControls() {
         if (adjustingDisplay) setDisplayOffset(0);
-        else showGlassesMenu();
+        else showBrowserMenu();
     }
 
-    private void showGlassesMenu() {
-        showGlassesMenu(false);
-    }
-
-    private void showGlassesMenu(boolean returningFromSettings) {
-        if (glassesControlsDialog != null || ninjaWebView == null) return;
-        final CharSequence[] actions = {
-                getString(R.string.rokid_select_page_items), getString(R.string.rokid_scroll_page),
-                getString(R.string.rokid_previous_page), getString(R.string.rokid_favorites),
-                getString(R.string.rokid_find_on_page), getString(R.string.rokid_save_favorite),
-                getString(R.string.rokid_search_google), getString(R.string.rokid_voice_search),
-                getString(R.string.rokid_more_options), getString(R.string.rokid_settings)
-        };
-        showGlassesList(R.string.rokid_browser_menu, actions, returningFromSettings ? actions.length - 1 : 0,
-                (dialog, index) -> {
-            switch (index) {
-                case 0 -> enterPage(true);
-                case 1 -> enterPage(false);
-                case 2 -> goToPreviousPage();
-                case 3 -> showOverview();
-                case 4 -> searchOnSite();
-                case 5 -> {
-                    String url = ninjaWebView.getUrl();
-                    if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
-                        saveBookmark(ninjaWebView.getTitle() == null ? url : ninjaWebView.getTitle(), url);
-                    }
-                }
-                case 6 -> openGlassesAddress();
-                case 7 -> {
-                    selectBrowserTarget(BrowserTarget.MICROPHONE);
-                    requestVoiceSearch();
-                }
-                case 8 -> {
-                    String url = ninjaWebView.getUrl();
-                    if (!TextUtils.isEmpty(url)) showOverflow(null, 0, ninjaWebView.getTitle(), url, null, null, 0);
-                }
-                case 9 -> {
-                    dialog.dismiss();
-                    showGlassesSettings();
-                }
-            }
-        });
-    }
-
-    private void showGlassesSettings() {
-        CharSequence[] actions = {getString(R.string.rokid_display_position)};
-        AlertDialog settings = showGlassesList(R.string.rokid_settings, actions, 0,
-                (dialog, index) -> beginDisplayAdjustment());
-        settings.setOnCancelListener(dialog -> {
-            if (glassesControlsDialog != dialog) return;
-            glassesControlsDialog = null;
-            showGlassesMenu(true);
-        });
-    }
-
-    private AlertDialog showGlassesList(@StringRes int title, CharSequence[] actions, int selection,
-                                        DialogInterface.OnClickListener onClick) {
-        AlertDialog menu = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
-                .setTitle(title)
-                .setItems(actions, onClick)
-                .create();
-        glassesControlsDialog = menu;
-        menu.setOnDismissListener(dialog -> {
-            if (glassesControlsDialog == menu) glassesControlsDialog = null;
-        });
-        menu.show();
-        configureGlassesList(menu, selection);
-        return menu;
+    private void showBrowserMenu() {
+        if (ninjaWebView == null || (dialog_overflow != null && dialog_overflow.isShowing())) return;
+        String url = Objects.requireNonNullElse(ninjaWebView.getUrl(), "about:blank");
+        showOverflow(null, 0, ninjaWebView.getTitle(), url, null, null, 0);
     }
 
     private void configureDisplaySlider() {
@@ -1738,73 +1664,71 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         window.setAttributes(params);
     }
 
-    private void configureGlassesList(AlertDialog menu, int initialSelection) {
-        final Window window = Objects.requireNonNull(menu.getWindow());
-        window.setBackgroundDrawableResource(android.R.color.black);
-        shiftCenteredWindow(window);
+    private void configureOverflowNavigation(AlertDialog menu, RecyclerView rows, AdapterMenuOverflow adapter) {
+        Window window = Objects.requireNonNull(menu.getWindow());
         window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
-        android.widget.ListView list = menu.getListView();
-        list.requestFocusFromTouch();
-        list.setSelection(initialSelection);
-        android.graphics.drawable.GradientDrawable highlight = new android.graphics.drawable.GradientDrawable();
-        highlight.setColor(0xff193d21);
-        highlight.setStroke(glassesPixels(2), 0xff70ff8a);
-        list.setSelector(highlight);
-        int[] selected = {initialSelection};
-        boolean[] touchActive = {false};
-        float[] touchOrigin = {0f, 0f};
-        GlassesDirectionKeys menuKeys = new GlassesDirectionKeys();
-        list.setOnTouchListener((view, event) -> {
-            if (GlassesPointer.isDirectPointer(event)
-                    || (!rokidTouchpad && !event.isFromSource(InputDevice.SOURCE_TOUCHPAD))) return false;
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN -> {
-                    touchActive[0] = true;
-                    touchOrigin[0] = event.getX();
-                    touchOrigin[1] = event.getY();
-                }
-                case MotionEvent.ACTION_UP -> {
-                    if (!touchActive[0]) return true;
-                    touchActive[0] = false;
-                    float x = event.getX() - touchOrigin[0];
-                    float y = event.getY() - touchOrigin[1];
-                    float delta = Math.abs(x) > Math.abs(y) ? x : y;
-                    if (Math.abs(delta) < glassesPixels(24)) clickMenuRow(list, selected[0]);
-                    else {
-                        int step = delta < 0 ? -1 : 1;
-                        if (menuKeys.takeTouch(step, event.getDownTime(), event.getEventTime())) {
-                            selected[0] = moveMenuSelection(list, selected[0], step);
-                        }
-                    }
-                }
-                case MotionEvent.ACTION_CANCEL -> touchActive[0] = false;
-            }
-            return true;
-        });
-        menu.setOnKeyListener((dialog, key, event) -> {
-            if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) {
-                if (event.getAction() == KeyEvent.ACTION_UP && !touchActive[0]) clickMenuRow(list, selected[0]);
+        rows.setItemAnimator(null);
+        adapter.select(0);
+        GlassesDirectionKeys keys = new GlassesDirectionKeys();
+        class MenuNavigation extends RecyclerView.SimpleOnItemTouchListener {
+            private boolean touchActive;
+            private float touchX, touchY;
+            private long lastTouch = -100;
+
+            @Override public boolean onInterceptTouchEvent(@NonNull RecyclerView view, @NonNull MotionEvent event) {
+                if (GlassesPointer.isDirectPointer(event)
+                        || (!rokidTouchpad && !event.isFromSource(InputDevice.SOURCE_TOUCHPAD))
+                        || event.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
+                touchActive = true;
+                touchX = event.getX();
+                touchY = event.getY();
                 return true;
             }
-            int step = GlassesDirectionKeys.direction(event);
-            if (step == 0) return false;
-            if (!touchActive[0] && menuKeys.take(event)) {
-                selected[0] = moveMenuSelection(list, selected[0], step);
+
+            @Override public void onTouchEvent(@NonNull RecyclerView view, @NonNull MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_UP -> {
+                        if (!touchActive) return;
+                        touchActive = false;
+                        lastTouch = event.getEventTime();
+                        float x = event.getX() - touchX;
+                        float y = event.getY() - touchY;
+                        float delta = Math.abs(x) > Math.abs(y) ? x : y;
+                        if (Math.abs(delta) < glassesPixels(24)) adapter.clickSelected();
+                        else {
+                            int step = delta < 0 ? -1 : 1;
+                            if (keys.takeTouch(step, event.getDownTime(), lastTouch)) move(step);
+                        }
+                    }
+                    case MotionEvent.ACTION_CANCEL -> touchActive = false;
+                }
             }
-            return true;
-        });
-    }
 
-    private int moveMenuSelection(android.widget.ListView list, int selected, int step) {
-        int next = Math.max(0, Math.min(list.getCount() - 1, selected + step));
-        list.setSelection(next);
-        return next;
-    }
+            private boolean onKey(KeyEvent event) {
+                int code = event.getKeyCode();
+                if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                        || code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_SPACE) {
+                    if (!touchActive && event.getEventTime() - lastTouch > 65
+                            && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) adapter.clickSelected();
+                    return true;
+                }
+                int step = GlassesDirectionKeys.direction(event);
+                if (step == 0) return false;
+                if (!touchActive && keys.take(event)) move(step);
+                return true;
+            }
 
-    private void clickMenuRow(android.widget.ListView list, int index) {
-        View row = list.getChildAt(index - list.getFirstVisiblePosition());
-        list.performItemClick(row, index, list.getItemIdAtPosition(index));
+            private void move(int step) {
+                int next = Math.max(0, Math.min(adapter.getItemCount() - 1, adapter.getSelection() + step));
+                if (next == adapter.getSelection()) return;
+                adapter.select(next);
+                rows.scrollToPosition(next);
+            }
+        }
+        MenuNavigation navigation = new MenuNavigation();
+        rows.addOnItemTouchListener(navigation);
+        menu.setOnKeyListener((dialog, code, event) -> navigation.onKey(event));
     }
 
     private int glassesPixels(int dp) {
@@ -2179,8 +2103,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @SuppressLint("ClickableViewAccessibility")
     public void showOverflow(final Dialog dialog, final int hideMenu, final String title, final String url, AdapterRecord adapterRecord, final List<Record> recordList, final int location) {
 
-        final View dialogView = View.inflate(context, R.layout.dialog_menu, null);
-        final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(context);
+        final boolean mainMenu = hideMenu == 0;
+        final MaterialAlertDialogBuilder builder = mainMenu
+                ? new MaterialAlertDialogBuilder(context, R.style.RokidDialog) : new MaterialAlertDialogBuilder(context);
+        final View dialogView = View.inflate(mainMenu ? builder.getContext() : context, R.layout.dialog_menu, null);
         builder.setView(dialogView);
         dialog_overflow = builder.create();
         HelperUtils.setupCardView(HelperUtils.getActivity(context), dialogView, title, url, ninjaWebView, null, dialog_overflow, true);
@@ -2239,6 +2165,18 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             if (0 != iconRes) {
                 item.setIconResId(iconRes);
             }
+        }
+
+        if (mainMenu) {
+            int displayPosition = selectedItemsList.size();
+            for (int index = 0; index < selectedItemsList.size(); index++) {
+                if (selectedItemsList.get(index).getIconResId() == R.drawable.icon_settings) {
+                    displayPosition = index + 1;
+                    break;
+                }
+            }
+            selectedItemsList.add(displayPosition, new MenuItemOverflow(getString(R.string.rokid_display_position),
+                    R.drawable.icon_display_position, true));
         }
 
         @SuppressLint("NonConstantResourceId") final AdapterMenuOverflow adapter = new AdapterMenuOverflow(selectedItemsList, item -> {
@@ -2317,6 +2255,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             } else if (resId == R.drawable.icon_settings) {
                 startActivity(new Intent(this, Settings_Activity.class));
                 dialog_overflow.cancel();
+            } else if (resId == R.drawable.icon_display_position) {
+                dialog_overflow.dismiss();
+                beginDisplayAdjustment();
             } else if (resId == R.drawable.icon_restart) {
                 triggerRebirth(context);
                 dialog_overflow.cancel();
@@ -2395,6 +2336,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 break;
         }
 
+        if (mainMenu) configureOverflowNavigation(dialog_overflow, recyclerView, adapter);
     }
 
     private void showDatabaseDeleteSnackbar(View anchorView, View.OnClickListener onConfirm) {
@@ -3215,7 +3157,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void openGoogleHome() {
-        if (glassesControlsDialog != null) glassesControlsDialog.dismiss();
+        if (dialog_overflow != null) dialog_overflow.dismiss();
         if (voiceSearchDialog != null) voiceSearchDialog.dismiss();
         hideSearch();
         hideOverview();
