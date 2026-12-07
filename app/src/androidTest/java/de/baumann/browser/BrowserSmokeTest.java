@@ -74,11 +74,12 @@ public final class BrowserSmokeTest extends Instrumentation {
             SystemClock.sleep(900);
             NinjaWebView web = launchWebView(activity);
             assertGoogleHome(activity, web);
+            verifyWidePageFit(web);
 
             runOnMainSync(() -> {
                 web.getSettings().setJavaScriptEnabled(true);
                 web.loadDataWithBaseURL("https://navigation.test/", """
-                        <!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
+                        <!doctype html><meta name=viewport content="width=device-width, initial-scale=1, maximum-scale=1">
                         <body style="margin:0;background:black;color:white">
                         <a id=link href="#destination">Open sample link</a>
                         <button disabled>Unavailable</button>
@@ -92,6 +93,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                         """, "text/html", "UTF-8", null);
             });
             SystemClock.sleep(800);
+            verifyMobileViewport(web);
             verifyAddressScroll(activity, web);
             touchpadGesture(activity, 120, 370);
             SystemClock.sleep(200);
@@ -153,7 +155,8 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertExitedAfterBack(activity);
             waitForIdleSync();
             assertExitedAfterDoubleTap(launch, savedDisplayOffset);
-            result.putString("stream", "\nPASS: full-width browser " + browserSize + ", toolbar Back and Refresh, "
+            result.putString("stream", "\nPASS: full-width browser " + browserSize + ", zoomed-out mobile pages and wide page fit, "
+                    + "toolbar Back and Refresh, "
                     + "scrolling from the address bar, browser menu, Settings and display position, "
                     + "top-level Go, quiet speech to Google, page navigation, mouse click, "
                     + "one step per swipe, direct exit\n");
@@ -383,6 +386,49 @@ public final class BrowserSmokeTest extends Instrumentation {
         assertEquals("swiping up scrolls back to the start", "0", evaluate(web, "Math.round(scrollY)"));
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         assertToolbarSelection(activity, R.id.appBar);
+    }
+
+    private void verifyMobileViewport(NinjaWebView web) throws Exception {
+        int[] viewportSize = new int[2];
+        java.util.concurrent.atomic.AtomicBoolean fillsViewport = new java.util.concurrent.atomic.AtomicBoolean();
+        runOnMainSync(() -> {
+            View viewport = (View) web.getParent();
+            viewportSize[0] = viewport.getWidth();
+            viewportSize[1] = viewport.getHeight();
+            android.graphics.Rect pageBounds = new android.graphics.Rect();
+            android.graphics.Rect viewportBounds = new android.graphics.Rect();
+            fillsViewport.set(web.getGlobalVisibleRect(pageBounds) && viewport.getGlobalVisibleRect(viewportBounds)
+                    && pageBounds.equals(viewportBounds));
+        });
+        float density = web.getResources().getDisplayMetrics().density;
+        org.json.JSONArray visible = new org.json.JSONArray(evaluate(web, "[visualViewport.width, visualViewport.height]"));
+        double widthGain = visible.getDouble(0) * density / viewportSize[0];
+        double heightGain = visible.getDouble(1) * density / viewportSize[1];
+        if (!fillsViewport.get() || widthGain < 1.2 || widthGain > 1.3 || heightGain < 1.2 || heightGain > 1.3) {
+            throw new AssertionError("Mobile page should fill the box with about 25% more content in each direction. "
+                    + "Measured width " + widthGain + " and height " + heightGain);
+        }
+        assertPageFitsWidth(web);
+    }
+
+    private void verifyWidePageFit(NinjaWebView web) throws Exception {
+        runOnMainSync(() -> {
+            web.getSettings().setJavaScriptEnabled(true);
+            web.loadDataWithBaseURL("https://wide.test/", """
+                    <!doctype html><body style="margin:0"><main id=wide style="width:900px">Wide page</main>
+                    """, "text/html", "UTF-8", null);
+        });
+        SystemClock.sleep(800);
+        assertEquals("wide page fixture is present", "900", evaluate(web, "document.getElementById('wide').offsetWidth"));
+        assertPageFitsWidth(web);
+    }
+
+    private void assertPageFitsWidth(NinjaWebView web) throws Exception {
+        double visibleWidth = Double.parseDouble(evaluate(web, "visualViewport.width"));
+        double pageWidth = Double.parseDouble(evaluate(web, "document.documentElement.scrollWidth"));
+        if (visibleWidth + 1 < pageWidth) {
+            throw new AssertionError("Only " + visibleWidth + " CSS pixels fit across a " + pageWidth + " CSS pixel page");
+        }
     }
 
     private void holdSelect() {
@@ -774,7 +820,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                 (() => {
                   const element = document.getElementById('%s');
                   element.scrollIntoView({block: 'center', inline: 'nearest'});
-                  const rect = element.getBoundingClientRect();
+                  const rect = element.getClientRects()[0];
                   const viewport = window.visualViewport;
                   const scale = viewport.scale * devicePixelRatio;
                   return [
@@ -784,14 +830,16 @@ public final class BrowserSmokeTest extends Instrumentation {
                 })()
                 """.formatted(id));
         org.json.JSONArray coords = new org.json.JSONArray(point);
+        int viewX = coords.getInt(0);
+        int viewY = coords.getInt(1);
         int[] location = new int[2];
         runOnMainSync(() -> {
             if (target == null) web.getLocationOnScreen(location);
             else web.getLocationInWindow(location);
+            location[0] += Math.round(viewX * web.getScaleX());
+            location[1] += Math.round(viewY * web.getScaleY());
         });
-        int x = location[0] + coords.getInt(0);
-        int y = location[1] + coords.getInt(1);
-        clickPointer(target, x, y, mouse);
+        clickPointer(target, location[0], location[1], mouse);
     }
 
     private void clickPointer(Activity target, int x, int y, boolean mouse) {

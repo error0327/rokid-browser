@@ -10,6 +10,7 @@ This project is based on [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_B
 - Swipe right from the address bar to highlight the microphone. Tap it, speak and pause to fill the address field, then select **Go** to submit it.
 - The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, and **Refresh**. Back opens the previous page in history. Refresh reloads the current page.
 - Swipe backward from the address bar to enter the page. Swipe up or down to scroll, then tap to return to the address bar.
+- Mobile pages open zoomed out so more of the page fits in the browser area. Scroll to see the rest of a long page.
 - Tap the three-line **Menu** icon or hold to open the browser menu. Choose **Select page items** to swipe through links, buttons, and fields. **Scroll page** switches back to reading with swipes.
 - Choose **Settings** at the bottom of the menu, then **Display position**. Each up or down swipe moves the browser one step. Tap to save, hold to center, or use the slider with a mouse.
 - Double-tap while viewing a page to exit.

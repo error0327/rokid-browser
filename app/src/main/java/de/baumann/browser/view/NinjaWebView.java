@@ -62,6 +62,7 @@ import de.baumann.browser.unit.HelperUtils;
 import de.baumann.browser.unit.TrackingUtils;
 
 public class NinjaWebView extends WebView implements AlbumController {
+    private static final float MOBILE_PAGE_SCALE = 0.8f;
 
     private static String profile;
     private static SharedPreferences sp;
@@ -240,16 +241,26 @@ public class NinjaWebView extends WebView implements AlbumController {
             desktopUserAgent = ownUserAgentDesktop;
         }
 
-        if (sp.getBoolean(profile + "_desktop", false)) {
+        boolean desktop = sp.getBoolean(profile + "_desktop", false);
+        if (desktop) {
             webSettings.setUserAgentString(desktopUserAgent);
             webSettings.setUseWideViewPort(true);
             webSettings.setLoadWithOverviewMode(true);
             this.setInitialScale(100);
         } else {
             webSettings.setUserAgentString(mobileUserAgent);
-            webSettings.setUseWideViewPort(false);
-            webSettings.setLoadWithOverviewMode(false);
+            webSettings.setUseWideViewPort(true);
+            webSettings.setLoadWithOverviewMode(true);
             this.setInitialScale(0);
+        }
+
+        float viewportScale = desktop ? 1f : MOBILE_PAGE_SCALE;
+        if (getScaleX() != viewportScale) {
+            setPivotX(0);
+            setPivotY(0);
+            setScaleX(viewportScale);
+            setScaleY(viewportScale);
+            requestLayout();
         }
     }
 
