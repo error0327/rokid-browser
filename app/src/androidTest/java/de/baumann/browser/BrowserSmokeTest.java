@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -29,8 +30,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class BrowserSmokeTest extends Instrumentation {
-    private Integer initialDisplayOffset;
     private String browserSize;
+    private String fullPageSize;
 
     @Override
     public void onCreate(Bundle arguments) {
@@ -43,7 +44,16 @@ public final class BrowserSmokeTest extends Instrumentation {
         Bundle result = new Bundle();
         Activity browser = null;
         int resultCode = Activity.RESULT_CANCELED;
+        SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext());
+        SharedPreferences.Editor restore = prefs.edit();
+        for (String key : new String[]{"glasses_display_offset", "glasses_page_zoom", "glasses_pin_toolbar"}) {
+            Object value = prefs.getAll().get(key);
+            if (value instanceof Integer number) restore.putInt(key, number);
+            else if (value instanceof Boolean flag) restore.putBoolean(key, flag);
+            else restore.remove(key);
+        }
         try {
+            prefs.edit().remove("glasses_page_zoom").remove("glasses_pin_toolbar").commit();
             verifySwipeReports();
             verifyGoogleSearch();
             assertEquals("launcher label", "Lens Navigator", getTargetContext().getApplicationInfo()
@@ -150,7 +160,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertExitedAfterBack(activity);
             waitForIdleSync();
             assertExitedAfterDoubleTap(launch, savedDisplayOffset);
-            result.putString("stream", "\nPASS: full-width browser " + browserSize + ", zoomed-out mobile pages and wide page fit, "
+            result.putString("stream", "\nPASS: toolbar " + browserSize + ", full page " + fullPageSize + ", page zoom and wide page fit, "
                     + "Back, Forward and Refresh, icon and HUD focus, "
                     + "nested scrolling, visible controls, browser menu and display position, "
                     + "top-level Go, quiet speech to Google, page navigation, mouse click, "
@@ -159,10 +169,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
         } finally {
-            if (initialDisplayOffset != null) {
-                androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext())
-                        .edit().putInt("glasses_display_offset", initialDisplayOffset).commit();
-            }
+            restore.commit();
         }
         finish(resultCode, result);
     }
@@ -261,7 +268,8 @@ public final class BrowserSmokeTest extends Instrumentation {
                 View control = activity.findViewById(id);
                 if (activity.isFinishing() || !control.getGlobalVisibleRect(bounds)
                         || bounds.left < previousRight || control.isSelected() != (id == selected)) {
-                    failure.set(activity.getResources().getResourceEntryName(id));
+                    failure.set(activity.getResources().getResourceEntryName(id) + " selected=" + control.isSelected()
+                            + " shown=" + control.isShown() + " expectedId=" + selected + " bounds=" + bounds);
                     return;
                 }
                 previousRight = bounds.right;
@@ -429,17 +437,33 @@ public final class BrowserSmokeTest extends Instrumentation {
         evaluate(web, "window.scrollTo(0, 0)");
         touchpadGesture(activity, 370, 120);
         SystemClock.sleep(180);
-        assertToolbarSelection(activity, View.NO_ID);
+        verifyFullPage(activity, web);
+        verifyPaintedCorners(activity, web);
         assertEquals("entering the page keeps the current position", "0", evaluate(web, "Math.round(scrollY)"));
         verticalTouchpadSwipe(activity, 100, 360);
-        if (Integer.parseInt(evaluate(web, "Math.round(scrollY)")) <= 0) {
-            throw new AssertionError("Swiping down did not scroll the page after entering from the address bar");
+        if (!"true".equals(evaluate(web, "Math.abs(scrollY - innerHeight / 2) < 1"))) {
+            throw new AssertionError("Expected half a page " + evaluate(web, "[scrollY,innerHeight]"));
         }
         verticalTouchpadSwipe(activity, 360, 100);
         assertEquals("swiping up scrolls back to the start", "0", evaluate(web, "Math.round(scrollY)"));
+        chooseMenuAction(activity, activity.getString(R.string.rokid_page_zoom_value, 100));
+        press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER);
+        SystemClock.sleep(350);
+        assertEquals("zoom out", "75", String.valueOf(web.pageZoom()));
+        verifyFullPage(activity, web);
+        chooseMenuAction(activity, activity.getString(R.string.rokid_page_zoom_value, 75));
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER);
+        SystemClock.sleep(350);
+        assertEquals("normal zoom", "100", String.valueOf(web.pageZoom()));
+        chooseMenuAction(activity, activity.getString(R.string.rokid_pin_toolbar));
+        assertToolbarSelection(activity, View.NO_ID);
+        verifyBrowserSize(activity);
+        chooseMenuAction(activity, activity.getString(R.string.rokid_auto_hide));
+        verifyFullPage(activity, web);
         verifyVisibleSelection(activity, web);
         press(KeyEvent.KEYCODE_BACK);
         assertToolbarSelection(activity, R.id.appBar);
+        verifyBrowserSize(activity);
         loadNavigationPage(web);
     }
 
@@ -460,6 +484,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (Integer.parseInt(scroll) < 250) throw new AssertionError("Unexpected initial scroll " + evaluate(web,
                 "[scrollY, document.scrollingElement.scrollHeight, innerHeight, document.activeElement.tagName]"));
         press(KeyEvent.KEYCODE_DPAD_CENTER);
+        verifyFullPage(activity, web);
         String target = evaluate(web, "document.querySelector('[data-lens-navigator-selected]')?.id");
         if (!"\"top\"".equals(target)) {
             throw new AssertionError("Bad visible target " + target + " at " + evaluate(web, """
@@ -496,6 +521,51 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (Double.parseDouble(panel) > 0.5) throw new AssertionError("Panel stayed at " + panel);
     }
 
+    private void verifyPaintedCorners(Activity activity, NinjaWebView web) throws Exception {
+        evaluate(web, """
+                document.documentElement.style.colorScheme='dark';
+                document.body.insertAdjacentHTML('beforeend',
+                '<div id="frame" style="position:fixed;inset:0;border:8px solid white;pointer-events:none;z-index:2147483647"></div>')
+                """);
+        try {
+            // Wait for the compositor, which may still be drawing the previous frame.
+            for (int attempt = 0; attempt < 10; attempt++) {
+                SystemClock.sleep(150);
+                int[] bounds = hudGeometry(activity);
+                android.graphics.Bitmap screen = getUiAutomation().takeScreenshot();
+                int corners = 0;
+                for (int y : new int[]{bounds[0] + 4, bounds[0] + bounds[2] - 5}) {
+                    for (int x : new int[]{4, screen.getWidth() - 5}) {
+                        if (android.graphics.Color.green(screen.getPixel(x, y)) > 40) corners++;
+                    }
+                }
+                screen.recycle();
+                if (corners == 4) return;
+            }
+            throw new AssertionError("Page frame did not reach every corner " +
+                    evaluate(web, "document.getElementById('frame').getBoundingClientRect().toJSON()"));
+        } finally {
+            evaluate(web, "document.getElementById('frame').remove()");
+        }
+    }
+
+    private void verifyFullPage(Activity activity, NinjaWebView web) throws Exception {
+        runOnMainSync(() -> {
+            View hud = activity.findViewById(R.id.main);
+            View page = activity.findViewById(R.id.main_content);
+            android.graphics.Insets bars = hud.getRootWindowInsets().getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+            fullPageSize = page.getWidth() + "×" + page.getHeight() + " px";
+            if (activity.findViewById(R.id.appBar).isShown()
+                    || page.getLeft() != bars.left || page.getTop() != bars.top
+                    || page.getRight() != hud.getWidth() - bars.right
+                    || page.getBottom() != hud.getHeight() - bars.bottom) {
+                throw new AssertionError("Page must fill the usable display " + page + " in " + hud);
+            }
+        });
+        verifyMobileViewport(web);
+    }
+
     private void verifyMobileViewport(NinjaWebView web) throws Exception {
         int[] viewportSize = new int[2];
         java.util.concurrent.atomic.AtomicBoolean fillsViewport = new java.util.concurrent.atomic.AtomicBoolean();
@@ -508,13 +578,15 @@ public final class BrowserSmokeTest extends Instrumentation {
             fillsViewport.set(web.getGlobalVisibleRect(pageBounds) && viewport.getGlobalVisibleRect(viewportBounds)
                     && pageBounds.equals(viewportBounds));
         });
-        float density = web.getResources().getDisplayMetrics().density;
-        org.json.JSONArray visible = new org.json.JSONArray(evaluate(web, "[visualViewport.width, visualViewport.height]"));
-        double widthGain = visible.getDouble(0) * density / viewportSize[0];
-        double heightGain = visible.getDouble(1) * density / viewportSize[1];
-        if (!fillsViewport.get() || widthGain < 1.2 || widthGain > 1.3 || heightGain < 1.2 || heightGain > 1.3) {
-            throw new AssertionError("Mobile page should fill the box with about 25% more content in each direction. "
-                    + "Measured width " + widthGain + " and height " + heightGain);
+        // The native transform makes visualViewport.height unreliable. Verify
+        // the layout height here and its actual painted corners separately.
+        org.json.JSONArray visible = new org.json.JSONArray(evaluate(web, "[visualViewport.width, innerHeight]"));
+        float zoom = web.pageZoom() / 100f;
+        if (!fillsViewport.get() || Math.abs(visible.getDouble(0) * zoom - viewportSize[0]) > 2
+                || Math.abs(visible.getDouble(1) * zoom - viewportSize[1]) > 2) {
+            throw new AssertionError("Unexpected visible page " + visible + " at " + zoom
+                    + " for " + java.util.Arrays.toString(viewportSize) + " web " + web.getHeight()
+                    + " " + evaluate(web, "[innerHeight,visualViewport.scale,document.body.clientHeight]"));
         }
         assertPageFitsWidth(web);
     }
@@ -528,6 +600,13 @@ public final class BrowserSmokeTest extends Instrumentation {
         });
         SystemClock.sleep(800);
         assertEquals("wide page fixture is present", "900", evaluate(web, "document.getElementById('wide').offsetWidth"));
+        assertPageFitsWidth(web);
+        runOnMainSync(() -> web.loadDataWithBaseURL("https://wide-mobile.test/", """
+                <!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+                <body style="margin:0"><main style="width:960px">Wide mobile page</main>
+                """, "text/html", "UTF-8", null));
+        SystemClock.sleep(800);
+        assertEquals("fixed mobile page width", "960", evaluate(web, "document.querySelector('main').offsetWidth"));
         assertPageFitsWidth(web);
     }
 
@@ -548,7 +627,6 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private int verifyDisplayAdjustment(Activity activity) throws Exception {
-        initialDisplayOffset = displayOffset(activity);
         press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
         openDisplayPosition(activity, true);
@@ -809,8 +887,15 @@ public final class BrowserSmokeTest extends Instrumentation {
             position[1] += microphone.getHeight() / 2;
         });
         clickPointer(null, position[0], position[1], false);
-        if (voiceDialog(activity) == null) throw new AssertionError("Voice search dialog did not open");
+        android.app.Dialog voice = (android.app.Dialog) voiceDialog(activity);
+        if (voice == null) throw new AssertionError("Voice search dialog did not open");
+        // The microphone replaces the keyboard window. Let the new window take
+        // focus before sending Back and wait for its asynchronous dismissal.
+        View dialogRoot = voice.getWindow().getDecorView();
+        for (int attempt = 0; attempt < 40 && !dialogRoot.hasWindowFocus(); attempt++) SystemClock.sleep(50);
+        if (!dialogRoot.hasWindowFocus()) throw new AssertionError("Voice search did not receive focus");
         press(KeyEvent.KEYCODE_BACK);
+        for (int attempt = 0; attempt < 40 && voiceDialog(activity) != null; attempt++) SystemClock.sleep(50);
         if (voiceDialog(activity) != null) throw new AssertionError("Voice search did not cancel");
         assertEquals("canceled microphone did not navigate", beforeRecording, currentUrl(web));
         runOnMainSync(() -> ((BrowserActivity) activity).hideSearch());
@@ -903,15 +988,17 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void touchpadGesture(Activity activity, int fromX, int toX) {
-        long down = SystemClock.uptimeMillis();
-        runOnMainSync(() -> dispatchTouchpad(activity, down, down, MotionEvent.ACTION_DOWN, fromX));
-        if (fromX != toX) {
-            SystemClock.sleep(35);
-            runOnMainSync(() -> dispatchTouchpad(activity, down, SystemClock.uptimeMillis(),
-                    MotionEvent.ACTION_MOVE, (fromX + toX) / 2f));
-        }
-        SystemClock.sleep(25);
-        runOnMainSync(() -> dispatchTouchpad(activity, down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, toX));
+        // Dispatch a single recorded gesture together so a busy renderer cannot
+        // turn the short swipe into a long press between instrumentation calls.
+        runOnMainSync(() -> {
+            long up = SystemClock.uptimeMillis();
+            long down = up - (fromX == toX ? 25 : 60);
+            dispatchTouchpad(activity, down, down, MotionEvent.ACTION_DOWN, fromX);
+            if (fromX != toX) {
+                dispatchTouchpad(activity, down, down + 35, MotionEvent.ACTION_MOVE, (fromX + toX) / 2f);
+            }
+            dispatchTouchpad(activity, down, up, MotionEvent.ACTION_UP, toX);
+        });
     }
 
     private void dispatchTouchpad(Activity activity, long down, long time, int action, float x) {

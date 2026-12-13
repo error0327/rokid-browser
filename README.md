@@ -12,12 +12,14 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | --- | --- |
 | Search or open a site | Tap the address bar, enter a search or URL, then choose **Go**. Swipe backward from the first group to reach **Go** quickly. |
 | Dictate a search | Swipe forward from the address bar to the microphone and tap. Speak, pause, review the text and choose **Go**. |
-| Read the page | Swipe backward from the address bar or choose **Scroll page** in the menu. A submitted search or URL starts here automatically. Swipe forward to scroll down half a screen or backward to scroll up. |
+| Read in full screen | Swipe backward from the address bar or choose **Scroll page** in the menu. Opening a search or URL starts here automatically. Swipe forward to scroll down half a screen or backward to scroll up. |
+| Change the page size | Hold and choose **Page zoom**. Choose 75% or 50% for more content, 100% for the default, or 120% or 150% for a larger view. **Text size** adjusts only the lettering. |
+| Keep the controls on screen | Hold and choose **Keep toolbar visible**. Choose **Hide toolbar while reading** to return to full screen. |
 | Follow a link or use a form | While reading, tap to frame the first visible control. Swipe one item at a time and tap to activate it. Text fields open the keyboard. Moving past either end returns to scrolling. |
 | Leave selection | Double-tap or use Back to resume scrolling. Repeat to return to the toolbar. Back at the toolbar exits. |
 | Return to a previous site | Choose the toolbar’s back arrow or hold and choose **Previous page**. **Forward** appears in the menu when available. |
 | Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
-| Adjust the display | Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
+| Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
 
 The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**. A connected mouse can also click the page directly. Voice search uses the glasses microphone with permission. Transcription runs locally and the search is sent to Google on submission.
 

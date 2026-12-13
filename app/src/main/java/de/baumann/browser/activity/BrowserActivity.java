@@ -203,6 +203,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private int displayOffset;
     private int displayLimit = MAX_DISPLAY_OFFSET_DP;
     private int originalDisplayOffset;
+    private static final String PIN_TOOLBAR = "glasses_pin_toolbar";
+    private boolean fullPage;
     private boolean adjustingDisplay;
     private final GlassesDirectionKeys directionKeys = new GlassesDirectionKeys();
     private RelativeLayout searchOnSiteLayout;
@@ -701,7 +703,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 sendWebKey(web, KeyEvent.KEYCODE_TAB, direction < 0 ? KeyEvent.META_SHIFT_ON : 0);
             } else if ("controls".equals(result) || "empty".equals(result)) {
                 selectBrowserTarget(BrowserTarget.SCROLL);
-                if ("empty".equals(result)) ((TextView) findViewById(R.id.rokid_hint)).setText(R.string.rokid_no_links);
+                if ("empty".equals(result)) {
+                    if (fullPage) CatToast.show(this, R.string.rokid_no_links);
+                    ((TextView) findViewById(R.id.rokid_hint)).setText(R.string.rokid_no_links);
+                }
             }
         });
     }
@@ -1561,10 +1566,18 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         actions.add(new MenuItemOverflow(getString(R.string.menu_save_bookmark), R.drawable.icon_bookmark, true));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_history), R.drawable.icon_history,
                 () -> showSavedPages(false)));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_page_zoom_value, ninjaWebView.pageZoom()),
+                R.drawable.icon_web, this::showPageZoom));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_font, ninjaWebView.getSettings().getTextZoom()),
                 R.drawable.icon_font, this::showTextSizes));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_display_position),
                 R.drawable.icon_display_position, this::beginDisplayAdjustment));
+        boolean pinned = sp.getBoolean(PIN_TOOLBAR, false);
+        actions.add(new MenuItemOverflow(getString(pinned ? R.string.rokid_auto_hide : R.string.rokid_pin_toolbar),
+                R.drawable.icon_display_position, () -> {
+                    sp.edit().putBoolean(PIN_TOOLBAR, !pinned).apply();
+                    selectBrowserTarget(BrowserTarget.SCROLL);
+                }));
         items.addAll(0, actions);
     }
 
@@ -1607,6 +1620,19 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }));
         }
         showChoices(getString(bookmarks ? R.string.rokid_bookmarks : R.string.rokid_history), choices, 0);
+    }
+
+    private void showPageZoom() {
+        List<MenuItemOverflow> choices = new ArrayList<>();
+        int selection = 0;
+        for (int percent : new int[]{50, 75, 100, 120, 150}) {
+            if (percent == ninjaWebView.pageZoom()) selection = choices.size();
+            choices.add(new MenuItemOverflow(percent + "%", R.drawable.icon_web, () -> {
+                ninjaWebView.setPageZoom(percent);
+                selectBrowserTarget(BrowserTarget.SCROLL);
+            }));
+        }
+        showChoices(getString(R.string.rokid_page_zoom), choices, selection);
     }
 
     private void showTextSizes() {
@@ -1661,6 +1687,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void beginDisplayAdjustment() {
+        if (fullPage) selectBrowserTarget(BrowserTarget.ADDRESS);
         originalDisplayOffset = displayOffset;
         adjustingDisplay = true;
         closeGlassesKeyboard();
@@ -1693,8 +1720,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         // Clamp older offsets to the nearest edge of the enlarged viewport.
         displayLimit = Math.min(MAX_DISPLAY_OFFSET_DP, Math.max(0, availableDp / 6));
         displayOffset = Math.max(-displayLimit, Math.min(displayLimit, displayOffset));
-        int margin = glassesPixels(displayLimit);
-        int shift = glassesPixels(displayOffset);
+        int margin = fullPage ? 0 : glassesPixels(displayLimit);
+        int shift = fullPage ? 0 : glassesPixels(displayOffset);
         hud.setPadding(bars.left, bars.top + margin + shift, bars.right, bottom + margin - shift);
         if (adjustingDisplay) syncDisplaySlider();
     }
@@ -1803,9 +1830,28 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         });
     }
 
+    private void updatePageBounds() {
+        boolean reading = browserTarget == BrowserTarget.SCROLL || browserTarget == BrowserTarget.SELECT;
+        boolean expand = reading && !sp.getBoolean(PIN_TOOLBAR, false)
+                && (searchOnSiteLayout == null || searchOnSiteLayout.getVisibility() != VISIBLE)
+                && (ninjaWebView == null || !ninjaWebView.needsReload());
+        if (expand == fullPage) return;
+        fullPage = expand;
+        findViewById(R.id.browser_toolbar).setVisibility(fullPage ? GONE : VISIBLE);
+        RelativeLayout.LayoutParams layout = (RelativeLayout.LayoutParams) contentFrame.getLayoutParams();
+        layout.bottomMargin = fullPage ? 0 : getResources().getDimensionPixelSize(R.dimen.browser_bar_height);
+        contentFrame.setLayoutParams(layout);
+        View hud = findViewById(R.id.main);
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(hud);
+        if (insets != null) applyDisplayInsets(hud, insets);
+        else hud.requestApplyInsets();
+    }
+
     private void updateToolbarSelection() {
+        updatePageBounds();
         int hint = switch (browserTarget) {
-            case ADDRESS -> R.string.rokid_address_hint;
+            case ADDRESS -> sp.getBoolean(PIN_TOOLBAR, false)
+                    ? R.string.rokid_pinned_hint : R.string.rokid_address_hint;
             case MICROPHONE -> R.string.rokid_voice_search;
             case MENU -> R.string.rokid_browser_menu;
             case BACK -> R.string.rokid_previous_page;
@@ -2909,8 +2955,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
     private void searchOnSite() {
         appBar.setVisibility(GONE);
-        selectBrowserTarget(BrowserTarget.SCROLL);
         searchOnSiteLayout.setVisibility(VISIBLE);
+        selectBrowserTarget(BrowserTarget.SCROLL);
         ((TextInputLayout) findViewById(R.id.searchOnSite_textField)).setHint(R.string.menu_other_searchSite);
         searchOnSiteInput.setShowSoftInputOnFocus(false);
         searchOnSiteInput.requestFocus();

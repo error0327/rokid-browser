@@ -92,6 +92,7 @@ public class NinjaWebViewClient extends WebViewClient {
             activity.pageStarted();
         }
 
+        ninjaWebView.resetPageFit();
         hideNativeErrorOverlay(view);
         // Fallback für ältere Android-Geräte (prüft den Boolean direkt mit)
         TrackingUtils.FingerprintProtector.injectFallback(view, ninjaWebView.isFingerPrintProtection());
@@ -111,6 +112,7 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
+        ninjaWebView.fitWideDocument();
 
         if (ninjaWebView.isForeground()) ninjaWebView.invalidate();
         else ninjaWebView.postInvalidate();

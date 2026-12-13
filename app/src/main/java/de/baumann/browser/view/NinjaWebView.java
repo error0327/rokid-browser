@@ -62,7 +62,7 @@ import de.baumann.browser.unit.HelperUtils;
 import de.baumann.browser.unit.TrackingUtils;
 
 public class NinjaWebView extends WebView implements AlbumController {
-    private static final float MOBILE_PAGE_SCALE = 0.8f;
+    private static final String PAGE_ZOOM = "glasses_page_zoom";
 
     private static String profile;
     private static SharedPreferences sp;
@@ -81,6 +81,8 @@ public class NinjaWebView extends WebView implements AlbumController {
     private String currentAlbumUrl = "";
     private boolean foreground;
     private boolean needsReload;
+    private int documentGeneration;
+    private float fitScale = 1f;
 
     public void markForReload() { needsReload = true; }
     public boolean needsReload() { return needsReload; }
@@ -256,19 +258,62 @@ public class NinjaWebView extends WebView implements AlbumController {
         }
 
         boolean desktop = sp.getBoolean(profile + "_desktop", false);
-        if (desktop) {
-            webSettings.setUserAgentString(desktopUserAgent);
-            webSettings.setUseWideViewPort(true);
-            webSettings.setLoadWithOverviewMode(true);
-            this.setInitialScale(100);
-        } else {
-            webSettings.setUserAgentString(mobileUserAgent);
-            webSettings.setUseWideViewPort(true);
-            webSettings.setLoadWithOverviewMode(true);
-            this.setInitialScale(0);
-        }
+        webSettings.setUserAgentString(desktop ? desktopUserAgent : mobileUserAgent);
+        webSettings.setUseWideViewPort(true);
+        webSettings.setLoadWithOverviewMode(true);
+        // A forced initial scale prevents WebView fitting wide desktop documents.
+        setInitialScale(0);
+        applyPageZoom();
+    }
 
-        float viewportScale = desktop ? 1f : MOBILE_PAGE_SCALE;
+    public int pageZoom() {
+        return sp.getInt(PAGE_ZOOM, 100);
+    }
+
+    public void setPageZoom(int percent) {
+        sp.edit().putInt(PAGE_ZOOM, percent).apply();
+        resetPageFit();
+    }
+
+    public void resetPageFit() {
+        documentGeneration++;
+        fitScale = 1f;
+        applyPageZoom();
+    }
+
+    public void fitWideDocument() {
+        // Some mobile sites set initial-scale=1 but still lay out a fixed-width
+        // document. Measure the rendered scroll range once, after Chromium paints.
+        postVisualStateCallback(documentGeneration, new VisualStateCallback() {
+            @Override public void onComplete(long generation) {
+                if (generation != documentGeneration || getWidth() == 0 || fitScale != 1f) return;
+                int width = computeHorizontalScrollRange();
+                if (width <= getWidth() + 2) return;
+                // Bound the backing surface even for broken or unbounded pages.
+                fitScale = Math.max(0.25f, (float) getWidth() / width);
+                applyPageZoom();
+            }
+        });
+    }
+
+    @Override
+    protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        if (width <= oldWidth || oldWidth == 0) return;
+        // Chromium can compensate for a wider WebView by zooming straight
+        // back in. Undo only the part that still leaves horizontal overflow.
+        postVisualStateCallback(documentGeneration, new VisualStateCallback() {
+            @Override public void onComplete(long generation) {
+                if (generation != documentGeneration || width != getWidth()) return;
+                int range = computeHorizontalScrollRange();
+                if (range > width + 2) zoomBy(Math.max(0.25f, (float) width / range));
+            }
+        });
+    }
+
+    private void applyPageZoom() {
+        // At 100% a responsive page gets one CSS pixel per physical HUD pixel.
+        float viewportScale = fitScale * pageZoom() / (100f * getResources().getDisplayMetrics().density);
         if (getScaleX() != viewportScale) {
             setPivotX(0);
             setPivotY(0);

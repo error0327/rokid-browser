@@ -121,7 +121,11 @@ public final class GlassesPageNavigation {
                     node.scrollTop = next < 1 ? 0 : next;
                     if (node.scrollTop !== before) return;
                   }
-                  window.scrollBy(0, sign * Math.round(visualViewport.height / 2));
+                  // WebView can underreport visualViewport.height when Android scales
+                  // a larger layout into the HUD. Use the painted page aspect ratio.
+                  const height = innerHeight * Math.min(1, visualViewport.width / innerWidth);
+                  const next = scrollY + sign * Math.round(height / 2);
+                  window.scrollTo(scrollX, next < 1 ? 0 : next);
                 })()
                 """, direction), null);
     }

@@ -15,7 +15,8 @@
     <string name="rokid_display_done">Done</string>
     <string name="rokid_display_adjust_hint">Swipe up or down · Tap to save · Hold to center</string>
     <dimen name="browser_bar_height">68dp</dimen>
-    <string name="rokid_address_hint">Tap to search · Swipe left for page</string>
+    <string name="rokid_address_hint">Tap to search · Swipe left for full page</string>
+    <string name="rokid_pinned_hint">Tap to search · Swipe left to scroll</string>
     <string name="rokid_scroll_hint">Swipe to scroll · Tap to select · Hold for menu</string>
     <string name="rokid_select_hint">Swipe to choose · Tap to open · Back to scroll</string>
     <string name="rokid_reload_tab">Page stopped · Tap to reload</string>
@@ -25,6 +26,10 @@
     <string name="rokid_address">Address bar</string>
     <string name="rokid_forward">Forward</string>
     <string name="rokid_tabs">Tabs (%1$d)</string>
+    <string name="rokid_page_zoom">Page zoom</string>
+    <string name="rokid_page_zoom_value">Page zoom (%1$d%%)</string>
+    <string name="rokid_pin_toolbar">Keep toolbar visible</string>
+    <string name="rokid_auto_hide">Hide toolbar while reading</string>
     <string name="rokid_font">Text size (%1$d%%)</string>
     <string name="rokid_bookmarks">Bookmarks</string>
     <string name="rokid_history">History</string>
