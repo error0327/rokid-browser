@@ -16,8 +16,6 @@ import static android.view.View.INVISIBLE;
 import static android.view.View.VISIBLE;
 
 import android.Manifest;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
@@ -65,7 +63,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.inputmethod.InputMethodManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebChromeClient;
@@ -193,19 +190,16 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private EditText searchOnSiteInput;
     private GlassesKeyboard glassesKeyboard;
     private static final String GOOGLE_HOME = "https://www.google.com/";
-    private enum BrowserTarget { ADDRESS, MICROPHONE, MENU, BACK, REFRESH, PAGE }
+    private enum BrowserTarget { ADDRESS, MICROPHONE, MENU, BACK, REFRESH, SCROLL, SELECT }
     private BrowserTarget browserTarget = BrowserTarget.ADDRESS;
-    private boolean fieldNavigation = true;
-    private boolean pageItemSelected;
     private int pageNavigationGeneration;
     private boolean pageTouchActive, pageTouchHeld;
     private long lastPageTouch;
     private float pageTouchX, pageTouchY;
     private boolean rokidTouchpad;
     private GestureDetector pageGestures;
-    private static final int MAX_DISPLAY_OFFSET_DP = 80;
+    private static final int MAX_DISPLAY_OFFSET_DP = 32;
     private static final int DISPLAY_STEP_DP = 4;
-    private static final int REMOVED_NAVIGATION_HINT_DP = 30;
     private int displayOffset;
     private int displayLimit = MAX_DISPLAY_OFFSET_DP;
     private int originalDisplayOffset;
@@ -384,8 +378,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 if (event.getActionMasked() == MotionEvent.ACTION_UP && !pageTouchHeld) {
                     int slop = android.view.ViewConfiguration.get(BrowserActivity.this).getScaledTouchSlop();
                     if (Math.hypot(event.getX() - pageTouchX, event.getY() - pageTouchY) <= slop) {
-                        if (adjustingDisplay) finishDisplayAdjustment(false);
-                        else exitBrowser();
+                        handleGlassesBack();
                     }
                 }
                 return true;
@@ -398,7 +391,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         BannerBlock.init(context);
         new AdBlock(context);
-        HelperUtils.initTheme(activity);
+        setTheme(R.style.LensBrowser);
 
         // 2. SharedPreferences Konfiguration & Flags
         if (sp.getBoolean("sp_screenOn", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -527,9 +520,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (adjustingDisplay) finishDisplayAdjustment(false);
-                else if (glassesKeyboard != null) closeGlassesKeyboard();
-                else exitBrowser();
+                handleGlassesBack();
             }
         });
     }
@@ -560,6 +551,15 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         return tabs;
     }
 
+    private void handleGlassesBack() {
+        if (adjustingDisplay) finishDisplayAdjustment(false);
+        else if (glassesKeyboard != null) closeGlassesKeyboard();
+        else if (customView != null || fullscreenHolder != null || searchOnSiteLayout.isShown()) goToPreviousPage();
+        else if (browserTarget == BrowserTarget.SELECT) selectBrowserTarget(BrowserTarget.SCROLL);
+        else if (browserTarget == BrowserTarget.SCROLL) selectBrowserTarget(BrowserTarget.ADDRESS);
+        else exitBrowser();
+    }
+
     private void goToPreviousPage() {
         if (fullscreenHolder != null || customView != null) {
             onHideCustomView();
@@ -568,10 +568,20 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (searchOnSiteLayout.getVisibility() == VISIBLE) {
             searchOnSiteInput.setText("");
             searchOnSiteLayout.setVisibility(GONE);
+            ninjaWebView.clearMatches();
             appBar.setVisibility(VISIBLE);
+            selectBrowserTarget(BrowserTarget.SCROLL);
             return;
         }
-        if (ninjaWebView != null && ninjaWebView.canGoBack()) ninjaWebView.goBack();
+        if (ninjaWebView == null) return;
+        if (ninjaWebView.canGoBack()) ninjaWebView.goBack();
+        else if (hasParentTab()) showAlbum(ninjaWebView.getPredecessor());
+        else selectBrowserTarget(BrowserTarget.ADDRESS);
+    }
+
+    private boolean hasParentTab() {
+        AlbumController parent = ninjaWebView.getPredecessor();
+        return parent != null && BrowserContainer.indexOf(parent) >= 0;
     }
 
     @SuppressLint("GestureBackNavigation")
@@ -581,8 +591,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (glassesKeyboard != null && glassesKeyboard.dispatch(event)) return true;
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                if (adjustingDisplay) finishDisplayAdjustment(false);
-                else exitBrowser();
+                handleGlassesBack();
             }
             return true;
         }
@@ -598,7 +607,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) holdBrowserControls();
             return true;
         }
-        if (searchOnSiteLayout.getVisibility() == VISIBLE) return false;
         int direction = GlassesDirectionKeys.direction(event);
         boolean tap = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
                 || key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_SPACE;
@@ -620,8 +628,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (GlassesPointer.isDirectPointer(event)) return super.dispatchTouchEvent(event);
         boolean touchpad = rokidTouchpad || event.isFromSource(InputDevice.SOURCE_TOUCHPAD);
-        if (!touchpad || ninjaWebView == null || glassesKeyboard != null || customView != null
-                || searchOnSiteLayout.getVisibility() == VISIBLE) {
+        if (!touchpad || ninjaWebView == null || glassesKeyboard != null || customView != null) {
             return super.dispatchTouchEvent(event);
         }
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -653,67 +660,48 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             setDisplayOffset(displayOffset + direction * DISPLAY_STEP_DP);
             return;
         }
+        if (searchOnSiteLayout.isShown()) {
+            ninjaWebView.findNext(direction > 0);
+            return;
+        }
         switch (browserTarget) {
-            case ADDRESS -> {
-                if (direction > 0) selectBrowserTarget(BrowserTarget.MICROPHONE);
-                else {
-                    fieldNavigation = false;
-                    selectBrowserTarget(BrowserTarget.PAGE);
-                    GlassesPageNavigation.clear(ninjaWebView);
-                }
+            case ADDRESS -> selectBrowserTarget(direction > 0 ? BrowserTarget.MICROPHONE : BrowserTarget.SCROLL);
+            case MICROPHONE -> selectBrowserTarget(direction < 0 ? BrowserTarget.ADDRESS : BrowserTarget.MENU);
+            case MENU -> selectBrowserTarget(direction < 0 ? BrowserTarget.MICROPHONE : BrowserTarget.BACK);
+            case BACK -> selectBrowserTarget(direction < 0 ? BrowserTarget.MENU : BrowserTarget.REFRESH);
+            case REFRESH -> selectBrowserTarget(direction < 0 ? BrowserTarget.BACK : BrowserTarget.SCROLL);
+            case SCROLL -> {
+                updateToolbarSelection();
+                GlassesPageNavigation.scroll(ninjaWebView, direction);
             }
-            case MICROPHONE -> {
-                selectBrowserTarget(direction < 0 ? BrowserTarget.ADDRESS : BrowserTarget.MENU);
-            }
-            case MENU -> {
-                selectBrowserTarget(direction < 0 ? BrowserTarget.MICROPHONE : BrowserTarget.BACK);
-            }
-            case BACK -> {
-                selectBrowserTarget(direction < 0 ? BrowserTarget.MENU : BrowserTarget.REFRESH);
-            }
-            case REFRESH -> {
-                if (direction < 0) selectBrowserTarget(BrowserTarget.BACK);
-            }
-            case PAGE -> {
-                if (fieldNavigation && !pageItemSelected && direction < 0) {
-                    selectBrowserTarget(BrowserTarget.REFRESH);
-                } else {
-                    moveOnPage(direction);
-                }
-            }
+            case SELECT -> moveOnPage(direction);
         }
     }
 
     private void selectBrowserTarget(BrowserTarget target) {
         if (browserTarget != target) {
-            if (browserTarget == BrowserTarget.PAGE && pageItemSelected) {
-                GlassesPageNavigation.clear(ninjaWebView);
-            }
+            if (browserTarget == BrowserTarget.SELECT) GlassesPageNavigation.clear(ninjaWebView);
             browserTarget = target;
-            pageItemSelected = false;
             pageNavigationGeneration++;
         }
         updateToolbarSelection();
     }
 
+    private void startSelection() {
+        selectBrowserTarget(BrowserTarget.SELECT);
+        moveOnPage(1);
+    }
+
     private void moveOnPage(int direction) {
-        if (!fieldNavigation) {
-            ninjaWebView.scrollBy(0, direction * Math.max(1, ninjaWebView.getHeight() / 3));
-            return;
-        }
         NinjaWebView web = ninjaWebView;
-        web.requestFocus();
-        pageItemSelected = true;
         int generation = pageNavigationGeneration;
         GlassesPageNavigation.move(web, direction, result -> {
             if (!isCurrentPage(web, generation)) return;
             if ("native".equals(result)) {
                 sendWebKey(web, KeyEvent.KEYCODE_TAB, direction < 0 ? KeyEvent.META_SHIFT_ON : 0);
-            }
-            if ("controls".equals(result)) {
-                selectBrowserTarget(direction < 0 ? BrowserTarget.REFRESH : BrowserTarget.ADDRESS);
-            } else {
-                pageItemSelected = true;
+            } else if ("controls".equals(result) || "empty".equals(result)) {
+                selectBrowserTarget(BrowserTarget.SCROLL);
+                if ("empty".equals(result)) ((TextView) findViewById(R.id.rokid_hint)).setText(R.string.rokid_no_links);
             }
         });
     }
@@ -724,44 +712,46 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             finishDisplayAdjustment(true);
             return;
         }
+        if (searchOnSiteLayout.isShown()) {
+            goToPreviousPage();
+            return;
+        }
         switch (browserTarget) {
             case ADDRESS -> openGlassesAddress();
             case MICROPHONE -> requestVoiceSearch();
             case MENU -> showBrowserMenu();
             case BACK -> goToPreviousPage();
             case REFRESH -> reloadWebview();
-            case PAGE -> tapWebPage();
+            case SCROLL -> {
+                if (ninjaWebView.needsReload()) {
+                    ninjaWebView.reload();
+                    updateToolbarSelection();
+                } else startSelection();
+            }
+            case SELECT -> tapWebPage();
         }
     }
 
     private void tapWebPage() {
-        if (!fieldNavigation) {
-            fieldNavigation = true;
-            selectBrowserTarget(BrowserTarget.ADDRESS);
-            return;
-        }
-        if (!pageItemSelected) {
-            moveOnPage(1);
-            return;
-        }
         NinjaWebView web = ninjaWebView;
         int generation = pageNavigationGeneration;
         GlassesPageNavigation.activate(web, result -> {
             if (!isCurrentPage(web, generation)) return;
             if ("edit".equals(result)) {
+                if (!web.hasFocus()) web.requestFocus();
                 if (!web.openGlassesEditor()) web.postDelayed(() -> {
                     if (isCurrentPage(web, generation)) web.openGlassesEditor();
                 }, 100);
             } else if ("native".equals(result)) {
                 if (!web.openGlassesEditor()) sendWebKey(web, KeyEvent.KEYCODE_ENTER, 0);
             } else if ("controls".equals(result)) {
-                selectBrowserTarget(BrowserTarget.ADDRESS);
+                selectBrowserTarget(BrowserTarget.SCROLL);
             }
         });
     }
 
     private boolean isCurrentPage(NinjaWebView web, int generation) {
-        return !isFinishing() && browserTarget == BrowserTarget.PAGE && fieldNavigation
+        return !isFinishing() && browserTarget == BrowserTarget.SELECT
                 && web == ninjaWebView && generation == pageNavigationGeneration;
     }
 
@@ -820,11 +810,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         NotificationManager nm = (NotificationManager) appContext.getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(1);
 
-        for (int i = 0; i < BrowserContainer.size(); i++) {
-            if (BrowserContainer.get(i) instanceof NinjaWebView webView) {
-                webView.destroy();
-            }
-        }
         BrowserContainer.clear();
 
         if (!shouldKeepTabs() || sp.getInt("restart_changed", 1) == 1) {
@@ -845,7 +830,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     public synchronized void showAlbum(final AlbumController controller) {
         if (controller == null) return;
         closeGlassesKeyboard();
-        pageItemSelected = false;
+        if (browserTarget == BrowserTarget.SELECT) selectBrowserTarget(BrowserTarget.SCROLL);
         pageNavigationGeneration++;
 
         // 1. Tab-Status umschalten
@@ -899,6 +884,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         }
 
         // 4. Adresszeile aktualisieren
+        if (controller instanceof NinjaWebView web && web.needsReload()) {
+            ninjaWebView = web;
+            selectBrowserTarget(BrowserTarget.SCROLL);
+        }
         try {
             updateOmniBox();
         } catch (final Exception ignored) {}
@@ -934,6 +923,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }
 
             int index = BrowserContainer.indexOf(controller);
+            if (controller == currentAlbumController) {
+                selectBrowserTarget(BrowserTarget.SCROLL);
+                detachFromParent((View) controller);
+                currentAlbumController = null;
+            }
             BrowserContainer.remove(controller);
 
             if (index != -1 && adapterTabRecycling != null) {
@@ -1150,7 +1144,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 final RecordAction action = new RecordAction(context);
                 try {
                     action.open(true);
-                    final boolean isBookmarked = action.checkUrl(ninjaWebView.getUrl(), RecordUnit.TABLE_BOOKMARK);
+                    final boolean isBookmarked = ninjaWebView != null && action.checkUrl(ninjaWebView.getUrl(), RecordUnit.TABLE_BOOKMARK);
                     fab_overview.setImageResource(isBookmarked ? R.drawable.icon_bookmark_added : R.drawable.icon_bookmark);
                 } catch (final Exception e) {
                     Log.e(TAG, "Bookmark action error: " + e);
@@ -1282,18 +1276,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     // ==========================================
-    // OMNIBOX ANIMATIONS-HILFSMETHODE
-    // ==========================================
-    private void animateAppBar(final View appBar, final View buttons, final float translationY) {
-        final ObjectAnimator animAppBar = ObjectAnimator.ofFloat(appBar, View.TRANSLATION_Y, translationY);
-        final ObjectAnimator animButtons = ObjectAnimator.ofFloat(buttons, View.TRANSLATION_Y, translationY);
-        final AnimatorSet animatorSet = new AnimatorSet();
-        animatorSet.playTogether(animAppBar, animButtons);
-        animatorSet.setDuration(250);
-        animatorSet.start();
-    }
-
-    // ==========================================
     // OMNIBOX INITIALISIERUNG (TEIL 1 & 2)
     // ==========================================
     @SuppressLint({"ClickableViewAccessibility", "UnsafeOptInUsageError"})
@@ -1308,47 +1290,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         bindToolbarButton(R.id.rokid_omnibox_back, BrowserTarget.BACK);
         bindToolbarButton(R.id.rokid_omnibox_refresh, BrowserTarget.REFRESH);
         updateToolbarSelection();
-        final FloatingActionButton fab_showAppBar = findViewById(R.id.fab_showAppBar);
-
-        fab_showAppBar.setOnClickListener(v1 -> {
-            sp.edit().putBoolean("hideToolbar", false).apply();
-            appBar.setVisibility(VISIBLE);
-            animateAppBar(appBar, appBar_buttons, 0f);
-            animateAppBar(searchOnSiteLayout, appBar_buttons, 0f);
-        });
-
-        fab_showAppBar.setOnLongClickListener(v -> {
-            fab_showAppBar.setEnabled(false);
-            fab_showAppBar.animate()
-                    .alpha(0f).scaleX(0f).scaleY(0f)
-                    .setDuration(250)
-                    .withEndAction(() -> {
-                        fab_showAppBar.setVisibility(INVISIBLE);
-
-                        final Runnable fadeInAction = () -> {
-                            fab_showAppBar.setVisibility(VISIBLE);
-                            fab_showAppBar.animate()
-                                    .alpha(1f).scaleX(1f).scaleY(1f)
-                                    .setDuration(250)
-                                    .withEndAction(() -> fab_showAppBar.setEnabled(true))
-                                    .start();
-                        };
-
-                        fab_showAppBar.postDelayed(fadeInAction, 5000);
-                        fab_showAppBar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                            @Override
-                            public void onViewAttachedToWindow(@NonNull final View v) {}
-                            @Override
-                            public void onViewDetachedFromWindow(@NonNull final View v) {
-                                fab_showAppBar.removeCallbacks(fadeInAction);
-                                fab_showAppBar.removeOnAttachStateChangeListener(this);
-                            }
-                        });
-                    })
-                    .start();
-            return true;
-        });
-
         appBar.setOnLongClickListener(v -> {
             showBrowserMenu();
             return true;
@@ -1454,8 +1395,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         search_input.setText(term);
         ((TextView) findViewById(R.id.appbar_URL)).setText(term);
         hideSearch();
-        fieldNavigation = true;
-        selectBrowserTarget(BrowserTarget.PAGE);
+        selectBrowserTarget(BrowserTarget.SCROLL);
         String url = BrowserUnit.isURL(term) ? BrowserUnit.queryWrapper(this, term) : BrowserUnit.googleSearchUrl(term);
         ninjaWebView.loadUrl(url);
     }
@@ -1463,7 +1403,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void openGlassesAddress() {
         selectBrowserTarget(BrowserTarget.ADDRESS);
         initSearch();
-        search_input.setText(googleQueryFromUrl(ninjaWebView.getUrl()));
+        String url = ninjaWebView.getUrl();
+        String query = googleQueryFromUrl(url);
+        search_input.setText(!query.isEmpty() || isGoogleHome(url) || "about:blank".equals(url) ? query : url);
         search_input.setShowSoftInputOnFocus(false);
         dialogSearch.show();
         final Window searchWindow = Objects.requireNonNull(dialogSearch.getWindow());
@@ -1560,8 +1502,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 () -> editor.isShown() && editor.hasFocus()
                         && (!pageEditor || (ninjaWebView == editor && editor.onCheckIsTextEditor())),
                 submit, editor == search_input ? this::requestVoiceSearch : null, () -> glassesKeyboard = null);
-        int offsetDp = editor == search_input ? 66 : 8;
-        glassesKeyboard.show(hudBottomPadding() + glassesPixels(offsetDp));
+        // The address dialog is already inset to the HUD. The WebView uses the activity window.
+        int padding = editor == search_input ? 0 : hudBottomPadding();
+        glassesKeyboard.show(padding + glassesPixels(pageEditor ? 0 : 84));
         return true;
     }
 
@@ -1575,19 +1518,133 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     public void pageStarted() {
         closeGlassesKeyboard();
-        pageItemSelected = false;
+        if (browserTarget == BrowserTarget.SELECT) selectBrowserTarget(BrowserTarget.SCROLL);
         pageNavigationGeneration++;
     }
 
     private void holdBrowserControls() {
-        if (adjustingDisplay) setDisplayOffset(0);
+        if (searchOnSiteLayout.isShown()) goToPreviousPage();
+        else if (adjustingDisplay) setDisplayOffset(0);
         else showBrowserMenu();
     }
 
     private void showBrowserMenu() {
         if (ninjaWebView == null || (dialog_overflow != null && dialog_overflow.isShowing())) return;
-        String url = Objects.requireNonNullElse(ninjaWebView.getUrl(), "about:blank");
+        if (browserTarget == BrowserTarget.SELECT) selectBrowserTarget(BrowserTarget.SCROLL);
+        String url = ninjaWebView.getAlbumUrl();
         showOverflow(null, 0, ninjaWebView.getTitle(), url, null, null, 0);
+    }
+
+    private void addPageActions(List<MenuItemOverflow> items) {
+        List<MenuItemOverflow> actions = new ArrayList<>();
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_scroll), R.drawable.icon_down,
+                () -> selectBrowserTarget(BrowserTarget.SCROLL)));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_select), R.drawable.icon_web, this::startSelection));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_address), R.drawable.icon_search, this::openGlassesAddress));
+        if (ninjaWebView.canGoBack() || hasParentTab()) {
+            actions.add(new MenuItemOverflow(getString(R.string.rokid_previous_page), R.drawable.icon_browser_back, () -> {
+                selectBrowserTarget(BrowserTarget.SCROLL);
+                goToPreviousPage();
+            }));
+        }
+        if (ninjaWebView.canGoForward()) {
+            actions.add(new MenuItemOverflow(getString(R.string.rokid_forward), R.drawable.icon_browser_forward, () -> {
+                selectBrowserTarget(BrowserTarget.SCROLL);
+                ninjaWebView.goForward();
+            }));
+        }
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_tabs, BrowserContainer.size()),
+                R.drawable.icon_tab, this::showTabChoices));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_bookmarks), R.drawable.icon_bookmark_added,
+                () -> showSavedPages(true)));
+        items.removeIf(item -> item.getIconResId() == R.drawable.icon_bookmark);
+        actions.add(new MenuItemOverflow(getString(R.string.menu_save_bookmark), R.drawable.icon_bookmark, true));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_history), R.drawable.icon_history,
+                () -> showSavedPages(false)));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_font, ninjaWebView.getSettings().getTextZoom()),
+                R.drawable.icon_font, this::showTextSizes));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_display_position),
+                R.drawable.icon_display_position, this::beginDisplayAdjustment));
+        items.addAll(0, actions);
+    }
+
+    private void showTabChoices() {
+        List<MenuItemOverflow> tabs = new ArrayList<>();
+        tabs.add(new MenuItemOverflow(getString(R.string.main_menu_new_tabOpen), R.drawable.icon_tab_plus, () -> {
+            selectBrowserTarget(BrowserTarget.ADDRESS);
+            addAlbum(getString(R.string.rokid_google_host), GOOGLE_HOME, true);
+        }));
+        for (AlbumController tab : BrowserContainer.list()) {
+            String label = (tab == currentAlbumController ? "✓ " : "") + pageLabel(tab.getAlbumTitle(), tab.getAlbumUrl());
+            tabs.add(new MenuItemOverflow(label, R.drawable.icon_tab, () -> {
+                selectBrowserTarget(BrowserTarget.SCROLL);
+                if (tab != currentAlbumController) showAlbum(tab);
+            }));
+        }
+        showChoices(getString(R.string.rokid_tabs, BrowserContainer.size()), tabs, BrowserContainer.indexOf(currentAlbumController) + 1);
+    }
+
+    private String pageLabel(String title, String url) {
+        return (TextUtils.isEmpty(title) ? url : title.replace('\n', ' ')) + "\n" + HelperUtils.domain(url);
+    }
+
+    private void showSavedPages(boolean bookmarks) {
+        RecordAction records = new RecordAction(this);
+        records.open(false);
+        List<Record> pages;
+        try {
+            pages = bookmarks ? records.listBookmark(this, false, 0) : records.listHistory(this);
+        } finally {
+            records.close();
+        }
+        Collections.reverse(pages);
+        List<MenuItemOverflow> choices = new ArrayList<>();
+        for (Record page : pages) {
+            choices.add(new MenuItemOverflow(pageLabel(page.getTitle(), page.getUrl()),
+                    bookmarks ? R.drawable.icon_bookmark : R.drawable.icon_history, () -> {
+                selectBrowserTarget(BrowserTarget.SCROLL);
+                ninjaWebView.loadUrl(page.getUrl());
+            }));
+        }
+        showChoices(getString(bookmarks ? R.string.rokid_bookmarks : R.string.rokid_history), choices, 0);
+    }
+
+    private void showTextSizes() {
+        List<MenuItemOverflow> choices = new ArrayList<>();
+        int current = ninjaWebView.getSettings().getTextZoom();
+        int selection = 0;
+        for (String value : getResources().getStringArray(R.array.setting_values_font)) {
+            int size = Integer.parseInt(value);
+            if (size == current) selection = choices.size();
+            choices.add(new MenuItemOverflow(value + "%", R.drawable.icon_font, () -> {
+                sp.edit().putString("sp_fontSize", value).apply();
+                ninjaWebView.getSettings().setTextZoom(size);
+                selectBrowserTarget(BrowserTarget.SCROLL);
+            }));
+        }
+        showChoices(getString(R.string.setting_title_font), choices, selection);
+    }
+
+    private void showChoices(String title, List<MenuItemOverflow> choices, int selected) {
+        if (choices.isEmpty()) {
+            CatToast.show(this, R.string.rokid_empty, 1);
+            return;
+        }
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this, R.style.RokidDialog);
+        RecyclerView rows = new RecyclerView(builder.getContext());
+        rows.setId(R.id.recyclerView);
+        rows.setLayoutManager(new LinearLayoutManager(this));
+        AlertDialog menu = builder.setTitle(title).setView(rows).create();
+        dialog_overflow = menu;
+        AdapterMenuOverflow adapter = new AdapterMenuOverflow(choices, item -> {
+            menu.dismiss();
+            item.getAction().run();
+        });
+        rows.setAdapter(adapter);
+        menu.show();
+        configureOverflowNavigation(menu, rows, adapter);
+        adapter.select(selected);
+        rows.scrollToPosition(selected);
     }
 
     private void configureDisplaySlider() {
@@ -1633,14 +1690,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         int bottom = Math.max(bars.bottom, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
         int height = hud.getHeight() > 0 ? hud.getHeight() : getResources().getDisplayMetrics().heightPixels;
         int availableDp = Math.round((height - bars.top - bottom) / getResources().getDisplayMetrics().density);
-        int previousLimit = Math.min(MAX_DISPLAY_OFFSET_DP, Math.max(0, availableDp / 6));
-        int toolbarDp = Math.round(getResources().getDimension(R.dimen.appBar_size)
-                / getResources().getDisplayMetrics().density);
-        int previousPageDp = availableDp - 2 * previousLimit - toolbarDp - REMOVED_NAVIGATION_HINT_DP;
-        // Reclaim enough of the symmetric padding to expand the old viewport by about 30%.
-        int paddingReduction = Math.max(0, Math.round((previousPageDp * 0.30f - REMOVED_NAVIGATION_HINT_DP) / 2));
-        int minimumLimit = Math.min(previousLimit, 2 * DISPLAY_STEP_DP);
-        displayLimit = Math.max(minimumLimit, previousLimit - paddingReduction);
+        // Clamp older offsets to the nearest edge of the enlarged viewport.
+        displayLimit = Math.min(MAX_DISPLAY_OFFSET_DP, Math.max(0, availableDp / 6));
         displayOffset = Math.max(-displayLimit, Math.min(displayLimit, displayOffset));
         int margin = glassesPixels(displayLimit);
         int shift = glassesPixels(displayOffset);
@@ -1668,6 +1719,16 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         Window window = Objects.requireNonNull(menu.getWindow());
         window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
+        window.setBackgroundDrawableResource(android.R.color.black);
+        final View hud = findViewById(R.id.main);
+        window.setGravity(Gravity.BOTTOM);
+        WindowManager.LayoutParams layout = window.getAttributes();
+        layout.y = hud.getPaddingBottom();
+        layout.height = hud.getHeight() - hud.getPaddingTop() - hud.getPaddingBottom();
+        window.setAttributes(layout);
+        rows.setBackgroundColor(Color.BLACK);
+        rows.setDefaultFocusHighlightEnabled(false);
+        rows.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         rows.setItemAnimator(null);
         adapter.select(0);
         GlassesDirectionKeys keys = new GlassesDirectionKeys();
@@ -1743,6 +1804,17 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void updateToolbarSelection() {
+        int hint = switch (browserTarget) {
+            case ADDRESS -> R.string.rokid_address_hint;
+            case MICROPHONE -> R.string.rokid_voice_search;
+            case MENU -> R.string.rokid_browser_menu;
+            case BACK -> R.string.rokid_previous_page;
+            case REFRESH -> R.string.rokid_refresh_page;
+            case SCROLL -> ninjaWebView != null && ninjaWebView.needsReload()
+                    ? R.string.rokid_reload_tab : R.string.rokid_scroll_hint;
+            case SELECT -> R.string.rokid_select_hint;
+        };
+        ((TextView) findViewById(R.id.rokid_hint)).setText(hint);
         findViewById(R.id.appBar).setSelected(browserTarget == BrowserTarget.ADDRESS);
         findViewById(R.id.rokid_omnibox_mic).setSelected(browserTarget == BrowserTarget.MICROPHONE);
         findViewById(R.id.rokid_omnibox_menu).setSelected(browserTarget == BrowserTarget.MENU);
@@ -1791,7 +1863,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         final TextView overflowURL = findViewById(R.id.appbar_URL);
         final String googleQuery = googleQueryFromUrl(url);
         final String addressLabel = !googleQuery.isEmpty() ? googleQuery
-                : isGoogleHome(url) ? getString(R.string.rokid_google_host) : url;
+                : isGoogleHome(url) ? getString(R.string.rokid_google_host)
+                : "https".equals(Uri.parse(url).getScheme()) ? HelperUtils.domain(url) : url;
         if (overflowURL != null && !addressLabel.contentEquals(overflowURL.getText())) {
             overflowURL.setText(addressLabel);
         }
@@ -1839,23 +1912,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         searchOnSiteLayout = findViewById(R.id.searchOnSiteLayout);
         searchOnSiteInput = findViewById(R.id.searchOnSite_input);
 
-        final Button searchOnSite_buttonHide = findViewById(R.id.searchOnSite_buttonHide);
-        searchOnSite_buttonHide.setOnClickListener(v -> {
-            sp.edit().putBoolean("hideToolbar", true).apply();
-            animateAppBar(appBar, appBar_buttons, 275f);
-            animateAppBar(searchOnSiteLayout, appBar_buttons, 275f);
-        });
         final Button searchOnSite_buttonClose = findViewById(R.id.searchOnSite_buttonClose);
         final TextInputLayout searchOnSite_textField  = findViewById(R.id.searchOnSite_textField);
         assert null != searchOnSite_textField;
         searchOnSite_buttonClose.setOnClickListener(v -> {
             if (!TextUtils.isEmpty(searchOnSiteInput.getText())) searchOnSiteInput.setText("");
-            else {
-                final InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-                imm.hideSoftInputFromWindow(searchOnSiteInput.getWindowToken(), 0);
-                searchOnSiteLayout.setVisibility(GONE);
-                appBar.setVisibility(VISIBLE);
-            }
+            else goToPreviousPage();
         });
         searchOnSite_textField.setStartIconOnClickListener(v -> ((NinjaWebView) currentAlbumController).findNext(false));
         searchOnSite_textField.setEndIconOnClickListener(v -> ((NinjaWebView) currentAlbumController).findNext(true));
@@ -1890,6 +1952,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         adapterSearch = new AdapterSearch(this, R.layout.item_list, list, new AdapterSearch.OnSearchItemClickListener() {
             @Override
             public void onItemClick(AdapterSearch.CompleteItem item) {
+                selectBrowserTarget(BrowserTarget.SCROLL);
                 ninjaWebView.loadUrl(item.getUrl());
                 hideSearch();
             }
@@ -2168,19 +2231,19 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         }
 
         if (mainMenu) {
-            int displayPosition = selectedItemsList.size();
-            for (int index = 0; index < selectedItemsList.size(); index++) {
-                if (selectedItemsList.get(index).getIconResId() == R.drawable.icon_settings) {
-                    displayPosition = index + 1;
-                    break;
-                }
-            }
-            selectedItemsList.add(displayPosition, new MenuItemOverflow(getString(R.string.rokid_display_position),
-                    R.drawable.icon_display_position, true));
+            dialogView.setBackgroundColor(Color.BLACK);
+            dialogView.findViewById(R.id.item_CardViewItem).setBackgroundColor(Color.BLACK);
+            dialogView.findViewById(R.id.textGroup).setBackgroundColor(Color.BLACK);
+            addPageActions(selectedItemsList);
         }
 
         @SuppressLint("NonConstantResourceId") final AdapterMenuOverflow adapter = new AdapterMenuOverflow(selectedItemsList, item -> {
-            final String favURL = Objects.requireNonNullElse(sp.getString("favoriteURL", "https://codeberg.org"), "https://codeberg.org");
+            if (item.getAction() != null) {
+                dialog_overflow.dismiss();
+                item.getAction().run();
+                return;
+            }
+            final String favURL = Objects.requireNonNullElse(sp.getString("favoriteURL", GOOGLE_HOME), GOOGLE_HOME);
             final int resId = item.getIconResId();
             // Dialog nur schließen, wenn er nicht erst in postLink benötigt wird
             //if (resId != R.drawable.icon_post) dialog_overflow.dismiss();
@@ -2192,7 +2255,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             } else if (resId == R.drawable.icon_tab_plus || resId == R.drawable.icon_tab_background) {
                 boolean foreground = (resId == R.drawable.icon_tab_plus);
                 if (foreground && hideMenu == 2 && dialog != null) dialog.dismiss();
-                String targetUrl = Objects.equals(url, ninjaWebView.getUrl()) ? favURL : url;
+                String targetUrl = mainMenu ? GOOGLE_HOME : url;
+                if (foreground) selectBrowserTarget(BrowserTarget.ADDRESS);
                 addAlbum(HelperUtils.domain(url), targetUrl, foreground);
                 dialog_overflow.cancel();
                 hideOverview();
@@ -2255,9 +2319,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             } else if (resId == R.drawable.icon_settings) {
                 startActivity(new Intent(this, Settings_Activity.class));
                 dialog_overflow.cancel();
-            } else if (resId == R.drawable.icon_display_position) {
-                dialog_overflow.dismiss();
-                beginDisplayAdjustment();
             } else if (resId == R.drawable.icon_restart) {
                 triggerRebirth(context);
                 dialog_overflow.cancel();
@@ -2755,7 +2816,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         JSONArray jsonArray = new JSONArray();
         for (int i = 0; i < BrowserContainer.size(); i++) {
             if (BrowserContainer.get(i) instanceof NinjaWebView webView) {
-                String url = webView.getUrl();
+                String url = webView.getAlbumUrl();
                 if (url == null || url.isEmpty()) continue;
 
                 if (currentAlbumController == webView) {
@@ -2848,17 +2909,21 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
     private void searchOnSite() {
         appBar.setVisibility(GONE);
+        selectBrowserTarget(BrowserTarget.SCROLL);
         searchOnSiteLayout.setVisibility(VISIBLE);
+        ((TextInputLayout) findViewById(R.id.searchOnSite_textField)).setHint(R.string.menu_other_searchSite);
         searchOnSiteInput.setShowSoftInputOnFocus(false);
         searchOnSiteInput.requestFocus();
-        searchOnSiteInput.post(() -> openNativeGlassesEditor(searchOnSiteInput, () -> searchOnSiteInput.clearFocus()));
+        searchOnSiteInput.post(() -> openNativeGlassesEditor(searchOnSiteInput, () -> {
+            searchOnSiteInput.clearFocus();
+            ((TextInputLayout) findViewById(R.id.searchOnSite_textField)).setHint(R.string.rokid_find_hint);
+        }));
     }
     private void saveBookmark(final String title, final String url) {
         final RecordAction action = new RecordAction(context);
         action.open(true);
-        final String message = context.getString(R.string.app_error) + ": " + context.getString(R.string.app_error_save);
         if (action.checkUrl(url, RecordUnit.TABLE_BOOKMARK))
-            CatToast.show(context, message, 2);
+            CatToast.show(context, R.string.rokid_already_saved, 1);
         else {
             action.addBookmark(new Record(title, url, 0, 0));
             CatToast.show(context, getString(R.string.app_done), 1);
@@ -3015,6 +3080,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             filePathCallback = null;
         } else if (Intent.ACTION_VIEW.equals(action) && null != dataUri
                 && ("https".equalsIgnoreCase(dataUri.getScheme()) || "http".equalsIgnoreCase(dataUri.getScheme()))) {
+            selectBrowserTarget(BrowserTarget.SCROLL);
             addAlbum(null, dataUri.toString(), true);
         } else if (Intent.ACTION_VIEW.equals(action) && null != dataUri) {
             String fileName = null;
@@ -3162,14 +3228,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         hideSearch();
         hideOverview();
         closeGlassesKeyboard();
-        fieldNavigation = true;
         selectBrowserTarget(BrowserTarget.ADDRESS);
         searchOnSiteLayout.setVisibility(GONE);
         appBar.setVisibility(VISIBLE);
         appBar.setTranslationY(0f);
         appBar_buttons.setTranslationY(0f);
         for (AlbumController album : BrowserContainer.list()) {
-            if (album instanceof NinjaWebView web && isGoogleHome(web.getUrl())) {
+            if (album instanceof NinjaWebView web && (isGoogleHome(web.getUrl()) || isGoogleHome(web.getAlbumUrl()))) {
                 if (album != currentAlbumController) showAlbum(album);
                 return;
             }
@@ -3212,7 +3277,30 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         return stringBuilder.toString();
     }
 
-    private void setWebView(final String title, String url, boolean foreground) {
+    public void replaceLostTab(NinjaWebView lost) {
+        int index = BrowserContainer.indexOf(lost);
+        if (index < 0 || isFinishing() || isDestroyed()) return;
+        boolean visible = currentAlbumController == lost;
+        String url = lost.getAlbumUrl();
+        String title = lost.getAlbumTitle();
+        if (visible) {
+            closeGlassesKeyboard();
+            pageNavigationGeneration++;
+            currentAlbumController = null;
+            ninjaWebView = null;
+        }
+        detachFromParent(lost);
+        NinjaWebView replacement = createTab(title, TextUtils.isEmpty(url) ? GOOGLE_HOME : url);
+        replacement.setPredecessor(lost.getPredecessor());
+        replacement.markForReload();
+        BrowserContainer.replace(index, replacement);
+        lost.disposeLostRenderer();
+        if (adapterTabRecycling != null) adapterTabRecycling.notifyItemChanged(index);
+        // Wait for a deliberate tap instead of repeatedly starting a failing renderer.
+        if (visible) showAlbum(replacement);
+    }
+
+    private NinjaWebView createTab(final String title, String url) {
 
         final NinjaWebView newWebView = new NinjaWebView(context);
 
@@ -3288,15 +3376,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     .apply();
             newWebView.setProfileDefaultValues();
 
-            final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(context);
-            final String m = getString(R.string.app_intro_a) + " " + getString(R.string.app_intro_b);
-            builder.setTitle(R.string.app_name);
-            builder.setMessage(m);
-            builder.setIcon(R.drawable.icon_web);
-            builder.setPositiveButton(R.string.app_ok, (dialog, whichButton) -> dialog.cancel());
-            final AlertDialog dialog = builder.create();
-            dialog.show();
-            Objects.requireNonNull(dialog.getWindow()).setGravity(Gravity.BOTTOM);
         }
 
         // 4. Controller & Adapter verknüpfen, bevor geladen wird
@@ -3305,7 +3384,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             newWebView.setAdapterTabRecycling(adapterTabRecycling);
         }
         newWebView.setAlbumTitle(title, url);
+        return newWebView;
+    }
 
+    private void setWebView(final String title, String url, boolean foreground) {
+        NinjaWebView newWebView = createTab(title, url);
         if (url.isEmpty()) newWebView.loadUrl("about:blank");
         else newWebView.loadUrl(url);
 

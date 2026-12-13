@@ -141,8 +141,8 @@
     </string-array>
 
     <string-array name="adblock_list_values" translatable="false">
-        <item>https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt</item>
-        <item>https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/pro.txt</item>
+        <item>https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt</item>
+        <item>https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt</item>
         <item>https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts</item>
         <item>custom</item>
     </string-array>

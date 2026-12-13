@@ -120,8 +120,10 @@ public final class GlassesKeyboard {
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
                 && !touchActive && event.getEventTime() - lastTouch > 65) {
             lastKey = event.getEventTime();
-            if (tap) select();
-            else if (tab || directionKeys.take(event)) move(direction);
+            if (!tap && (tab || directionKeys.take(event))) move(direction);
+        } else if (tap && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()
+                && !touchActive && event.getEventTime() - lastTouch > 65) {
+            select();
         }
         return true;
     }
@@ -179,14 +181,15 @@ public final class GlassesKeyboard {
             String chars = shifted && !symbols ? groups[group].toUpperCase(Locale.ROOT) : groups[group];
             return chars.chars().mapToObj(c -> Character.toString((char) c)).toArray(String[]::new);
         }
-        String[] labels = new String[groups.length + (submit == null ? 1 : 2)];
+        boolean go = submit != null || (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0;
+        String[] labels = new String[groups.length + (go ? 2 : 1)];
         for (int i = 0; i < groups.length; i++) {
             String chars = groups[i];
             labels[i] = !symbols ? (chars.charAt(0) + "–" + chars.charAt(chars.length() - 1))
                     .toUpperCase(Locale.ROOT) : chars;
         }
         labels[groups.length] = "Tools";
-        if (submit != null) labels[groups.length + 1] = "Go";
+        if (go) labels[groups.length + 1] = "Go";
         return labels;
     }
 
@@ -285,10 +288,16 @@ public final class GlassesKeyboard {
         title.setText(group < 0 ? "Keyboard" : group == groups().length ? "Editing" : groups()[group].toUpperCase(Locale.ROOT));
         hint.setText("Swipe to move  •  Tap to choose  •  Back to return");
         row.removeAllViews();
-        for (int i = 0; i < keys.length; i++) {
+        int visible = keys.length > 7 ? 5 : keys.length;
+        int first = Math.max(0, Math.min(selection - visible / 2, keys.length - visible));
+        if (visible < keys.length) title.append("   " + (selection + 1) + " / " + keys.length);
+        for (int i = first; i < first + visible; i++) {
             int index = i;
-            TextView key = label(editor.getContext(), keys.length > 7 ? 12 : 17);
+            TextView key = label(editor.getContext(), keys.length > 7 ? 14 : 16);
+            key.setSingleLine();
+            key.setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
             String caption = keys[i];
+            if ("123 / ABC".equals(caption)) caption = symbols ? "ABC" : "123";
             if ("Done".equals(caption) && submit != null) caption = "Go";
             else if ("Done".equals(caption) && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0) caption = "Enter";
             key.setText(caption);

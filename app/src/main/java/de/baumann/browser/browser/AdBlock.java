@@ -3,7 +3,6 @@ package de.baumann.browser.browser;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.AssetManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -19,7 +18,6 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.StringReader;
 import java.net.URL;
 import java.net.URLConnection;
@@ -37,10 +35,11 @@ import java.util.concurrent.Executors;
 public class AdBlock {
     private static final String TAG = "AdBlock";
     private static final String FILE_NAME = "hosts.txt";
-    private static final String DEFAULT_HOSTS_URL = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt";
+    private static final String DEFAULT_HOSTS_URL = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt";
 
     private static volatile Set<String> hosts = new HashSet<>();
     private static volatile boolean isLoading;
+    private static final java.util.concurrent.atomic.AtomicBoolean updating = new java.util.concurrent.atomic.AtomicBoolean();
 
     @SuppressLint("ConstantLocale")
     private static final Locale locale = Locale.getDefault();
@@ -71,17 +70,10 @@ public class AdBlock {
 
         File file = new File(appContext.getFilesDir(), FILE_NAME);
 
-        if (!file.exists()) {
-            try {
-                AssetManager manager = appContext.getAssets();
-                try (InputStream in = manager.open(FILE_NAME);
-                     OutputStream out = new FileOutputStream(file)) {
-                    copyFile(in, out);
-                }
-                triggerHostsDownload(appContext, null);
-            } catch (IOException e) {
-                Log.e(TAG, "Failed to copy asset file", e);
-            }
+        String oldList = sp.getString("ab_hosts", "");
+        String oldBase = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/";
+        if ((oldBase + "light.txt").equals(oldList) || (oldBase + "pro.txt").equals(oldList)) {
+            sp.edit().putString("ab_hosts", oldList.replace("/domains/", "/adblock/")).apply();
         }
 
         Calendar time = Calendar.getInstance();
@@ -89,11 +81,17 @@ public class AdBlock {
         time.add(Calendar.DAY_OF_YEAR, days);
 
         Date lastModified = new Date(file.lastModified());
-        if (lastModified.before(time.getTime()) || getHostsDate(appContext).isEmpty()) {
-            triggerHostsDownload(appContext, null);
+        if ((lastModified.before(time.getTime()) || file.length() == 0) && updating.compareAndSet(false, true)) {
+            executor.execute(() -> {
+                try {
+                    downloadHosts(appContext, null);
+                } finally {
+                    updating.set(false);
+                }
+            });
         }
 
-        if (hosts.isEmpty() && !isLoading) {
+        if (file.exists() && hosts.isEmpty() && !isLoading) {
             loadHosts(appContext);
         }
     }
@@ -191,7 +189,7 @@ public class AdBlock {
                         out.write(line + "\n");
                         continue;
                     }
-                    if (line.startsWith("#") || line.startsWith("!") || line.isEmpty()) {
+                    if (line.startsWith("#") || line.startsWith("!") || line.startsWith("[") || line.isEmpty()) {
                         continue;
                     }
                     int commentIdx = line.indexOf('#');
@@ -254,14 +252,6 @@ public class AdBlock {
     public void triggerHostsDownload(Context context, OnHostsUpdatedListener listener) {
         Context appContext = context.getApplicationContext();
         executor.execute(() -> downloadHosts(appContext, listener));
-    }
-
-    private void copyFile(InputStream in, OutputStream out) throws IOException {
-        byte[] buffer = new byte[1024 * 8];
-        int read;
-        while ((read = in.read(buffer)) != -1) {
-            out.write(buffer, 0, read);
-        }
     }
 
     public boolean isAd(String url) {

@@ -175,7 +175,12 @@ public class NinjaWebChromeClient extends WebChromeClient {
             public boolean shouldOverrideUrlLoading(WebView pv, WebResourceRequest request) {
                 popupView.removeCallbacks(cleanup);
                 try {
-                    BrowserUnit.intentURL(context, request.getUrl());
+                    String scheme = request.getUrl().getScheme();
+                    if ("https".equals(scheme) || "http".equals(scheme)) {
+                        view.loadUrl(request.getUrl().toString());
+                    } else {
+                        BrowserUnit.intentURL(context, request.getUrl());
+                    }
                 } catch (Exception e) {
                     Log.i(TAG, "shouldOverrideUrlLoading Exception: " + e);
                     Intent intent = new Intent(Intent.ACTION_VIEW, request.getUrl());

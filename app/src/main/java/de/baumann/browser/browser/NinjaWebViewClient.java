@@ -78,8 +78,10 @@ public class NinjaWebViewClient extends WebViewClient {
 
     @Override
     public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-        CatToast.show(context, context.getString(R.string.app_error) + ": " + detail, 2);
-        view.reload();
+        // Never reload a WebView whose renderer has exited.
+        if (HelperUtils.getActivity(context) instanceof de.baumann.browser.activity.BrowserActivity activity) {
+            activity.replaceLostTab(ninjaWebView);
+        }
         return true;
     }
 

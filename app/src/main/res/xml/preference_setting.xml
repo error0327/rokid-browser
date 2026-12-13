@@ -99,7 +99,7 @@
             android:title="@string/setting_title_adblock"
             android:entries="@array/adblock_list_entries"
             android:entryValues="@array/adblock_list_values"
-            android:defaultValue="https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt" />
+            android:defaultValue="https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt" />
 
         <ListPreference
             android:icon="@drawable/icon_search"

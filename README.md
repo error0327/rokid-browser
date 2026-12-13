@@ -6,16 +6,22 @@ This project is based on [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_B
 
 ## Controls on the glasses
 
-- The app opens directly to Google with the address bar highlighted. Tap it to open the keyboard. **Go** follows **Tools** and opens the typed address or searches Google.
-- Swipe right from the address bar to highlight the microphone. Tap it, speak and pause to fill the address field, then select **Go** to submit it.
-- The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, and **Refresh**. Back opens the previous page in history. Refresh reloads the current page.
-- Swipe backward from the address bar to enter the page. Swipe up or down to scroll, then tap to return to the address bar.
-- Mobile pages open zoomed out so more of the page fits in the browser area. Scroll to see the rest of a long page.
-- Tap the three-line **Menu** icon or hold to open the original browser menu.
-- Choose **Display position** in the menu. Each up or down swipe moves the browser one step. Tap to save, hold to center, or use the slider with a mouse.
-- Double-tap while viewing a page to exit.
-- Allow microphone access the first time you use voice search. Transcription runs on the glasses, and Google receives the resulting search text.
-- With a mouse connected to the Android device, click links, buttons, and fields at the pointer.
+Lens Navigator opens Google with the address bar highlighted. The line above the toolbar shows what the touchpad does next.
+
+| What you want to do | Touchpad controls |
+| --- | --- |
+| Search or open a site | Tap the address bar, enter a search or URL, then choose **Go**. Swipe backward from the first group to reach **Go** quickly. |
+| Dictate a search | Swipe forward from the address bar to the microphone and tap. Speak, pause, review the text and choose **Go**. |
+| Read the page | Swipe backward from the address bar or choose **Scroll page** in the menu. A submitted search or URL starts here automatically. Swipe forward to scroll down half a screen or backward to scroll up. |
+| Follow a link or use a form | While reading, tap to frame the first visible control. Swipe one item at a time and tap to activate it. Text fields open the keyboard. Moving past either end returns to scrolling. |
+| Leave selection | Double-tap or use Back to resume scrolling. Repeat to return to the toolbar. Back at the toolbar exits. |
+| Return to a previous site | Choose the toolbar’s back arrow or hold and choose **Previous page**. **Forward** appears in the menu when available. |
+| Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
+| Adjust the display | Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
+
+The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**. A connected mouse can also click the page directly. Voice search uses the glasses microphone with permission. Transcription runs locally and the search is sent to Google on submission.
+
+Page selection uses the visible controls in the main document. Some custom widgets, embedded frames and canvas content may need a mouse. Pages with JavaScript disabled use WebView keyboard navigation.
 
 ## Build
 

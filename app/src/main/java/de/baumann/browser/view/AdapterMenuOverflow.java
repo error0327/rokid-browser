@@ -45,8 +45,9 @@ public class AdapterMenuOverflow extends RecyclerView.Adapter<AdapterMenuOverflo
         Context context = holder.itemView.getContext();
 
         String technicalKey = item.getTitle();
-        int stringResId = context.getResources().getIdentifier(technicalKey, "string", context.getPackageName());
+        int stringResId = item.getAction() != null ? 0 : context.getResources().getIdentifier(technicalKey, "string", context.getPackageName());
         holder.titleTextView.setText(stringResId != 0 ? context.getString(stringResId) : technicalKey);
+        holder.titleTextView.setMaxLines(technicalKey.contains("\n") ? 2 : 1);
         holder.iconImageView.setImageResource(item.getIconResId());
         boolean selected = position == selection;
         if (selected) holder.itemView.setBackgroundResource(R.drawable.rokid_toolbar_selection);

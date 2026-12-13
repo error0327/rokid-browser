@@ -1,5 +1,5 @@
 <resources>
-    <string name="rokid_search_google">Search Google</string>
+    <string name="rokid_search_google">Search or enter URL</string>
     <string name="rokid_google_host" translatable="false">google.com</string>
     <string name="rokid_browser_menu">Menu</string>
     <string name="rokid_previous_page">Previous page</string>
@@ -14,16 +14,39 @@
     <string name="rokid_display_center">Center</string>
     <string name="rokid_display_done">Done</string>
     <string name="rokid_display_adjust_hint">Swipe up or down · Tap to save · Hold to center</string>
+    <dimen name="browser_bar_height">68dp</dimen>
+    <string name="rokid_address_hint">Tap to search · Swipe left for page</string>
+    <string name="rokid_scroll_hint">Swipe to scroll · Tap to select · Hold for menu</string>
+    <string name="rokid_select_hint">Swipe to choose · Tap to open · Back to scroll</string>
+    <string name="rokid_reload_tab">Page stopped · Tap to reload</string>
+    <string name="rokid_no_links">No controls here · Swipe to scroll</string>
+    <string name="rokid_scroll">Scroll page</string>
+    <string name="rokid_select">Select links and fields</string>
+    <string name="rokid_address">Address bar</string>
+    <string name="rokid_forward">Forward</string>
+    <string name="rokid_tabs">Tabs (%1$d)</string>
+    <string name="rokid_font">Text size (%1$d%%)</string>
+    <string name="rokid_bookmarks">Bookmarks</string>
+    <string name="rokid_history">History</string>
+    <string name="rokid_empty">No entries yet</string>
+    <string name="rokid_find_hint">Swipe to find · Tap to close</string>
+    <string name="rokid_already_saved">Already bookmarked</string>
     <style name="RokidToolbarButton">
-        <item name="android:layout_width">44dp</item>
-        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_width">39dp</item>
+        <item name="android:layout_height">44dp</item>
         <item name="android:layout_marginStart">@dimen/spacing_xsmall</item>
         <item name="android:background">@drawable/rokid_toolbar_selection</item>
         <item name="android:defaultFocusHighlightEnabled">false</item>
         <item name="android:focusable">true</item>
-        <item name="android:padding">9dp</item>
+        <item name="android:padding">7dp</item>
         <item name="android:tint">#70FF8A</item>
     </style>
+    <style name="LensBrowser" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="colorPrimary">@color/lens_green</item>
+        <item name="colorSurface">@android:color/black</item>
+    </style>
+    <color name="lens_green">#70FF8A</color>
     <style name="RokidDialog" parent="ThemeOverlay.Material3.Dark">
         <item name="colorSurface">#000000</item>
         <item name="colorSurfaceContainerHigh">#000000</item>

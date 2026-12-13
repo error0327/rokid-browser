@@ -5,6 +5,7 @@
     android:minHeight="?android:attr/listPreferredItemHeightSmall"
     android:orientation="horizontal"
     android:background="?attr/selectableItemBackground"
+    android:defaultFocusHighlightEnabled="false"
     android:clickable="true"
     android:focusable="true">
 

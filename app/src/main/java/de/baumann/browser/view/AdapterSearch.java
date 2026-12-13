@@ -11,7 +11,6 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.card.MaterialCardView;
@@ -30,7 +29,6 @@ import de.baumann.browser.unit.HelperUtils;
 
 public class AdapterSearch extends RecyclerView.Adapter<AdapterSearch.SearchViewHolder> implements Filterable {
 
-    private static final String PAYLOAD_HIGHLIGHT = "PAYLOAD_HIGHLIGHT";
 
     public interface OnSearchItemClickListener {
         void onItemClick(CompleteItem item);
@@ -39,7 +37,7 @@ public class AdapterSearch extends RecyclerView.Adapter<AdapterSearch.SearchView
 
     private final Context context;
     private final int layoutResId;
-    private final List<CompleteItem> originalList = new ArrayList<>();
+    private final List<CompleteItem> originalList = java.util.Collections.synchronizedList(new ArrayList<>());
     private final List<CompleteItem> resultList = new ArrayList<>();
     private final CompleteFilter filter = new CompleteFilter();
     private final FaviconLoader faviconLoader;
@@ -75,15 +73,6 @@ public class AdapterSearch extends RecyclerView.Adapter<AdapterSearch.SearchView
     public SearchViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context).inflate(layoutResId, parent, false);
         return new SearchViewHolder(view, cardBackgroundColor);
-    }
-
-    @Override
-    public void onBindViewHolder(@NonNull SearchViewHolder holder, int position, @NonNull List<Object> payloads) {
-        if (!payloads.isEmpty() && payloads.contains(PAYLOAD_HIGHLIGHT)) {
-            bindTextsAndHighlight(holder, resultList.get(position));
-        } else {
-            onBindViewHolder(holder, position);
-        }
     }
 
     @Override
@@ -144,7 +133,7 @@ public class AdapterSearch extends RecyclerView.Adapter<AdapterSearch.SearchView
         }
     }
 
-    private record FilterOutput(List<CompleteItem> items, DiffUtil.DiffResult diffResult) {}
+    private record FilterOutput(List<CompleteItem> items) {}
 
     private class CompleteFilter extends Filter {
         @Override
@@ -180,38 +169,8 @@ public class AdapterSearch extends RecyclerView.Adapter<AdapterSearch.SearchView
                 workList.addAll(tier1StartsWith);
             }
 
-            final List<CompleteItem> oldSnapshot = new ArrayList<>(resultList);
-            final List<CompleteItem> newSnapshot = workList;
-
-            DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
-                @Override
-                public int getOldListSize() {
-                    return oldSnapshot.size();
-                }
-
-                @Override
-                public int getNewListSize() {
-                    return newSnapshot.size();
-                }
-
-                @Override
-                public boolean areItemsTheSame(int oldPos, int newPos) {
-                    return oldSnapshot.get(oldPos).equals(newSnapshot.get(newPos));
-                }
-
-                @Override
-                public boolean areContentsTheSame(int oldPos, int newPos) {
-                    return false;
-                }
-
-                @Override
-                public Object getChangePayload(int oldPos, int newPos) {
-                    return PAYLOAD_HIGHLIGHT;
-                }
-            });
-
-            results.values = new FilterOutput(newSnapshot, diffResult);
-            results.count = newSnapshot.size();
+            results.values = new FilterOutput(workList);
+            results.count = workList.size();
             return results;
         }
 
@@ -219,15 +178,13 @@ public class AdapterSearch extends RecyclerView.Adapter<AdapterSearch.SearchView
         protected void publishResults(CharSequence constraint, FilterResults results) {
             currentSearchQuery = (constraint != null) ? constraint.toString() : "";
 
+            // Consecutive filters can finish before the UI has applied the previous
+            // results. A diff computed on the worker would then refer to stale positions.
+            resultList.clear();
             if (results != null && results.values instanceof FilterOutput output) {
-                resultList.clear();
                 resultList.addAll(output.items);
-                output.diffResult.dispatchUpdatesTo(AdapterSearch.this);
-            } else {
-                int oldSize = resultList.size();
-                resultList.clear();
-                notifyItemRangeRemoved(0, oldSize);
             }
+            notifyDataSetChanged();
         }
     }
 

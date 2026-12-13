@@ -2,13 +2,24 @@ package de.baumann.browser.view;
 
 public class MenuItemOverflow {
     private final String title;
+    private final Runnable action;
     private int iconResId;
     private boolean isSelected;
+
+    public MenuItemOverflow(String title, int iconResId, Runnable action) {
+        this.title = title;
+        this.iconResId = iconResId;
+        this.isSelected = true;
+        this.action = action;
+    }
+
+    public Runnable getAction() { return action; }
 
     public MenuItemOverflow(String title, int iconResId, boolean isSelected) {
         this.title = title;
         this.iconResId = iconResId;
         this.isSelected = isSelected;
+        this.action = null;
     }
 
     public void setIconResId(int iconResId) {

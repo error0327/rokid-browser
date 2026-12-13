@@ -80,6 +80,15 @@ public class NinjaWebView extends WebView implements AlbumController {
     private String currentAlbumTitle = "";
     private String currentAlbumUrl = "";
     private boolean foreground;
+    private boolean needsReload;
+
+    public void markForReload() { needsReload = true; }
+    public boolean needsReload() { return needsReload; }
+
+    public void disposeLostRenderer() {
+        foreground = false;
+        super.destroy();
+    }
     private boolean isDocumentStartScriptAdded;
 
     public boolean fingerPrintProtection;
@@ -137,7 +146,8 @@ public class NinjaWebView extends WebView implements AlbumController {
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     public synchronized void initPreferences(String url) {
 
-        this.setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, true);
+        // Rokid immediately reclaims a waived renderer when the last visible tab detaches.
+        setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, false);
         // Aktualisiert den Fingerprinting-Schutz bei jedem Laden der Einstellungen/Profile
         TrackingUtils.FingerprintProtector.updateWebViewProtection(this, isFingerPrintProtection());
         // Der DRM-Workaround wird einmalig eingerichtet und bleibt immer aktiv
@@ -166,8 +176,12 @@ public class NinjaWebView extends WebView implements AlbumController {
             profile = HelperUtils.domain(url);
         }
 
+        boolean dark = sp.getBoolean(profile + "_night", true);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(webSettings, sp.getBoolean(profile + "_night", true));
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(webSettings, dark);
+        } else if (android.os.Build.VERSION.SDK_INT < 33) {
+            // The glasses ship with Android 12 and an older WebView.
+            webSettings.setForceDark(dark ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
         }
 
         configureUserAgentAndViewport(webSettings);
@@ -346,6 +360,10 @@ public class NinjaWebView extends WebView implements AlbumController {
 
     @Override
     public synchronized void reload() {
+        if (needsReload) {
+            loadUrl(currentAlbumUrl);
+            return;
+        }
         String currentUrl = this.getUrl();
 
         if (currentUrl != null) {
@@ -404,6 +422,7 @@ public class NinjaWebView extends WebView implements AlbumController {
 
     @Override
     public synchronized void loadUrl(@NonNull String url) {
+        needsReload = false;
         InputMethodManager imm = (InputMethodManager) this.context.getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null) {
             imm.hideSoftInputFromWindow(this.getWindowToken(), 0);
@@ -504,8 +523,8 @@ public class NinjaWebView extends WebView implements AlbumController {
 
         String css = "::selection { background-color: " + selectionRgba + " !important; color: inherit !important; } " +
                 "* { -webkit-tap-highlight-color: " + tapRgba + " !important; } " +
-                ":focus-visible, [data-lens-navigator-selected] " +
-                "{ outline: 3px solid #70ff8a !important; outline-offset: 2px !important; }";
+                "[data-lens-navigator-selected]:focus " +
+                "{ outline: 3px solid #70ff8a !important; outline-offset: -1px !important; box-shadow: 0 0 0 4px #000 !important; }";
 
         String js = "(function() {" +
                 "  var inject = function() {" +

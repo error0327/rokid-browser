@@ -3,9 +3,9 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/searchOnSiteLayout"
     android:layout_width="match_parent"
-    android:layout_height="@dimen/appBar_size"
+    android:layout_height="@dimen/browser_bar_height"
     android:layout_alignParentBottom="true"
-    android:background="?attr/colorSurfaceContainer"
+    android:background="#000000"
     android:visibility="gone"
     android:gravity="center_vertical">
 
@@ -15,18 +15,6 @@
         android:layout_gravity="top"
         android:background="?attr/colorOutlineVariant"
         android:layout_alignParentTop="true"/>
-
-    <!-- OPTIMIERT: layout_centerInParent entfernt und durch top-align + margin ausgeglichen,
-         damit es perfekt auf der visuellen Mitte des Inputs liegt -->
-    <Button
-        android:id="@+id/searchOnSite_buttonHide"
-        style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_alignParentStart="true"
-        android:layout_centerInParent="true"
-        android:layout_marginStart="@dimen/spacing_large"
-        app:icon="@drawable/icon_hide" />
 
     <Button
         android:id="@+id/searchOnSite_buttonClose"
@@ -44,10 +32,10 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_centerVertical="true"
-        android:layout_toEndOf="@+id/searchOnSite_buttonHide"
+        android:layout_alignParentStart="true"
         android:layout_toStartOf="@+id/searchOnSite_buttonClose"
         android:paddingHorizontal="@dimen/spacing_small"
-        android:paddingVertical="@dimen/spacing_small"
+        android:paddingVertical="2dp"
         android:hint="@string/menu_other_searchSite"
         app:boxCornerRadiusTopStart="@dimen/spacing_large"
         app:boxCornerRadiusTopEnd="@dimen/spacing_large"

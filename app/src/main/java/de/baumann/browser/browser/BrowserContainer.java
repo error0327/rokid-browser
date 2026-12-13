@@ -29,6 +29,15 @@ public class BrowserContainer {
         }
     }
 
+    public static void replace(int index, NinjaWebView replacement) {
+        AlbumController old = list.set(index, replacement);
+        for (AlbumController tab : list) {
+            if (tab instanceof NinjaWebView web && web.getPredecessor() == old) {
+                web.setPredecessor(replacement);
+            }
+        }
+    }
+
     public static void remove(AlbumController controller) {
         if (controller == null) return;
 
