@@ -206,10 +206,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private static final String PIN_TOOLBAR = "glasses_pin_toolbar";
     private static final String SCREEN_AWAKE_SECONDS = "glasses_screen_awake_seconds";
     private static final String VOICE_TIMEOUT_SECONDS = "glasses_voice_timeout_seconds";
-    private static final int[] SCREEN_AWAKE_OPTIONS = {0, 30, 60, 120, 300, -1};
+    private static final int[] SCREEN_TIMEOUT_OPTIONS = {0, 5, 10, 15, 20, 30, 45, 60, -1};
     private static final int[] VOICE_TIMEOUT_OPTIONS = {5, 10, 15, 20};
     private final Handler screenHandler = new Handler(Looper.getMainLooper());
-    private final Runnable releaseScreen = () -> setScreenAwake(false);
+    private final Runnable enterDisplayIdle = this::showIdleScreen;
+    private Dialog idleScreen;
     private boolean fullPage;
     private boolean adjustingDisplay;
     private final GlassesDirectionKeys directionKeys = new GlassesDirectionKeys();
@@ -792,6 +793,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @Override
     public void onResume() {
         super.onResume();
+        dismissIdleScreen();
         refreshScreenTimeout();
         if (1 == sp.getInt("restart_changed", 1)) {
             triggerRebirth(context);
@@ -815,23 +817,25 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     protected void onStop() {
         if (voiceSearch != null) voiceSearch.cancel();
         if (voiceSearchDialog != null) voiceSearchDialog.dismiss();
-        screenHandler.removeCallbacks(releaseScreen);
-        releaseScreen.run();
+        screenHandler.removeCallbacks(enterDisplayIdle);
+        dismissIdleScreen();
+        setScreenAwake(false);
         super.onStop();
     }
 
-    private int screenAwakeSeconds() {
+    private int screenTimeoutSeconds() {
         if (sp.getBoolean("sp_screenOn", false)) return -1;
-        return sp.getInt(SCREEN_AWAKE_SECONDS, 0);
+        // The previous version offered two- and five-minute holds.
+        return Math.min(60, sp.getInt(SCREEN_AWAKE_SECONDS, 0));
     }
 
     private void refreshScreenTimeout() {
-        screenHandler.removeCallbacks(releaseScreen);
-        int seconds = screenAwakeSeconds();
+        screenHandler.removeCallbacks(enterDisplayIdle);
+        int seconds = screenTimeoutSeconds();
         boolean usingVoiceSearch = voiceSearchDialog != null || reviewingVoiceSearch;
         setScreenAwake(usingVoiceSearch || seconds != 0);
         if (!usingVoiceSearch && seconds > 0) {
-            screenHandler.postDelayed(releaseScreen, seconds * 1_000L);
+            screenHandler.postDelayed(enterDisplayIdle, seconds * 1_000L);
         }
     }
 
@@ -839,6 +843,54 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         Window window = getWindow();
         int flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
         if (((window.getAttributes().flags & flag) != 0) != awake) window.setFlags(awake ? flag : 0, flag);
+    }
+
+    private void showIdleScreen() {
+        if (isFinishing() || idleScreen != null
+                || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return;
+        // Black leaves the Rokid HUD unlit even when Android's own timeout is longer.
+        idleScreen = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
+            @Override public boolean dispatchKeyEvent(KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_UP) wakeDisplay();
+                return true;
+            }
+
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_UP) wakeDisplay();
+                return true;
+            }
+
+            @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) wakeDisplay();
+                return true;
+            }
+        };
+        idleScreen.setCancelable(false);
+        View black = new View(this);
+        black.setBackgroundColor(Color.BLACK);
+        black.setDefaultFocusHighlightEnabled(false);
+        idleScreen.setContentView(black);
+        Window window = Objects.requireNonNull(idleScreen.getWindow());
+        window.setWindowAnimations(0);
+        window.setBackgroundDrawableResource(android.R.color.black);
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.getDecorView().setDefaultFocusHighlightEnabled(false);
+        idleScreen.show();
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
+        setScreenAwake(false);
+    }
+
+    private void wakeDisplay() {
+        dismissIdleScreen();
+        refreshScreenTimeout();
+    }
+
+    private void dismissIdleScreen() {
+        if (idleScreen != null) {
+            idleScreen.dismiss();
+            idleScreen = null;
+        }
     }
 
     @Override
@@ -1700,7 +1752,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void showTimingSettings() {
         int voiceSeconds = sp.getInt(VOICE_TIMEOUT_SECONDS, 10);
-        int screenSeconds = screenAwakeSeconds();
+        int screenSeconds = screenTimeoutSeconds();
         showChoices(getString(R.string.rokid_timing_settings), List.of(
                 new MenuItemOverflow(getString(R.string.rokid_timing_value,
                         getString(R.string.rokid_voice_timeout), timeoutLabel(voiceSeconds)),
@@ -1708,9 +1760,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                         R.drawable.icon_microphone, VOICE_TIMEOUT_OPTIONS, voiceSeconds, seconds ->
                                 sp.edit().putInt(VOICE_TIMEOUT_SECONDS, seconds).apply())),
                 new MenuItemOverflow(getString(R.string.rokid_timing_value,
-                        getString(R.string.rokid_screen_awake), timeoutLabel(screenSeconds)),
-                        R.drawable.icon_display_position, () -> showTimeoutChoices(R.string.rokid_screen_awake,
-                        R.drawable.icon_display_position, SCREEN_AWAKE_OPTIONS, screenSeconds, seconds -> {
+                        getString(R.string.rokid_screen_timeout), timeoutLabel(screenSeconds)),
+                        R.drawable.icon_display_position, () -> showTimeoutChoices(R.string.rokid_screen_timeout,
+                        R.drawable.icon_display_position, SCREEN_TIMEOUT_OPTIONS, screenSeconds, seconds -> {
                             sp.edit().putBoolean("sp_screenOn", seconds == -1)
                                     .putInt(SCREEN_AWAKE_SECONDS, Math.max(0, seconds)).apply();
                             refreshScreenTimeout();
@@ -1730,7 +1782,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private String timeoutLabel(int seconds) {
         if (seconds == 0) return getString(R.string.rokid_timeout_device);
-        if (seconds < 0) return getString(R.string.rokid_timeout_while_browsing);
+        if (seconds < 0) return getString(R.string.rokid_timeout_keep_awake);
         if (seconds >= 60) {
             int minutes = seconds / 60;
             return getResources().getQuantityString(R.plurals.rokid_timeout_minutes, minutes, minutes);

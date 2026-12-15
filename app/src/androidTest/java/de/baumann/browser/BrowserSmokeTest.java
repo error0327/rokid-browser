@@ -166,7 +166,8 @@ public final class BrowserSmokeTest extends Instrumentation {
             result.putString("stream", "\nPASS: toolbar " + browserSize + ", full page " + fullPageSize + ", page zoom and wide page fit, "
                     + "Back, Forward and Refresh, icon and HUD focus, "
                     + "nested scrolling, visible controls, browser menu and display position, "
-                    + "top-level Go, screen timeout, late quiet speech to Google with the display awake, page navigation, mouse click, "
+                    + "top-level Go, five-second display idle and wake, one-minute and Keep awake choices, "
+                    + "late quiet speech to Google with the display awake, page navigation, mouse click, "
                     + "one step per swipe, direct exit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
@@ -888,19 +889,49 @@ public final class BrowserSmokeTest extends Instrumentation {
         assertEquals("saved voice timeout", "15", String.valueOf(prefs.getInt("glasses_voice_timeout_seconds", 0)));
 
         chooseMenuAction(activity, "Timing settings");
-        chooseOpenMenuAction(activity, "Keep display awake\nDevice default");
-        chooseOpenMenuAction(activity, "30 seconds");
-        assertEquals("saved display duration", "30", String.valueOf(prefs.getInt("glasses_screen_awake_seconds", 0)));
+        chooseOpenMenuAction(activity, "Screen timeout\nDevice default");
+        chooseOpenMenuAction(activity, "5 seconds");
+        assertEquals("saved display duration", "5", String.valueOf(prefs.getInt("glasses_screen_awake_seconds", 0)));
         assertScreenAwake(activity, true, "after choosing the screen duration");
-        SystemClock.sleep(30_500);
+        SystemClock.sleep(5_500);
         assertScreenAwake(activity, false, "after the chosen idle time elapsed");
+        android.graphics.Bitmap screen = getUiAutomation().takeScreenshot();
+        if (screen == null) throw new AssertionError("Could not capture the idle display");
+        try {
+            // Skip system indicators and sample the display across the idle window.
+            for (int y = 50; y < screen.getHeight() - 50; y += 17) {
+                for (int x = 8; x < screen.getWidth(); x += 17) {
+                    if (screen.getPixel(x, y) != android.graphics.Color.BLACK) {
+                        throw new AssertionError("The display was still lit after five seconds at " + x + ", " + y);
+                    }
+                }
+            }
+        } finally {
+            screen.recycle();
+        }
+        press(KeyEvent.KEYCODE_BACK);
+        assertScreenAwake(activity, true, "after waking with a key");
+        if (activity.isFinishing()) throw new AssertionError("The wake key reached the underlying browser");
+        SystemClock.sleep(5_500);
+        assertScreenAwake(activity, false, "after timing out again");
+        clickPointer(null, 240, 320, false);
+        assertScreenAwake(activity, true, "after waking with a tap");
+
         chooseMenuAction(activity, "Timing settings");
-        assertScreenAwake(activity, true, "after using the browser again");
-        chooseOpenMenuAction(activity, "Keep display awake\n30 seconds");
+        chooseOpenMenuAction(activity, "Screen timeout\n5 seconds");
         RecyclerView options = originalMenu(activity);
-        assertEquals("restored screen selection", "30 seconds",
+        assertEquals("restored screen selection", "5 seconds",
                 selectedMenuText(options, (AdapterMenuOverflow) options.getAdapter()));
-        press(KeyEvent.KEYCODE_DPAD_UP);
+        chooseOpenMenuAction(activity, "1 minute");
+        assertEquals("saved one-minute timeout", "60", String.valueOf(prefs.getInt("glasses_screen_awake_seconds", 0)));
+        chooseMenuAction(activity, "Timing settings");
+        chooseOpenMenuAction(activity, "Screen timeout\n1 minute");
+        chooseOpenMenuAction(activity, "Keep awake");
+        SystemClock.sleep(5_500);
+        assertScreenAwake(activity, true, "with Keep awake selected");
+        chooseMenuAction(activity, "Timing settings");
+        chooseOpenMenuAction(activity, "Screen timeout\nKeep awake");
+        for (int i = 0; i < 8; i++) press(KeyEvent.KEYCODE_DPAD_UP);
         chooseOpenMenuAction(activity, "Device default");
         assertScreenAwake(activity, false, "with the device default");
     }

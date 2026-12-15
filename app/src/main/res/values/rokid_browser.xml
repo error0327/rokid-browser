@@ -12,10 +12,10 @@
     <string name="rokid_voice_error">Voice search couldn’t use the microphone or transcribe audio.</string>
     <string name="rokid_timing_settings">Timing settings</string>
     <string name="rokid_voice_timeout">Voice search timeout</string>
-    <string name="rokid_screen_awake">Keep display awake</string>
+    <string name="rokid_screen_timeout">Screen timeout</string>
     <string name="rokid_timing_value">%1$s\n%2$s</string>
     <string name="rokid_timeout_device">Device default</string>
-    <string name="rokid_timeout_while_browsing">While browsing</string>
+    <string name="rokid_timeout_keep_awake">Keep awake</string>
     <plurals name="rokid_timeout_seconds">
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
