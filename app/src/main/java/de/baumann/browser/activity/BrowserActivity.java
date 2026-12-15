@@ -3,6 +3,7 @@ package de.baumann.browser.activity;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import de.baumann.browser.view.GlassesKeyboard;
+import de.baumann.browser.view.GlassesMouse;
 import de.baumann.browser.view.GlassesDirectionKeys;
 import de.baumann.browser.view.GlassesPageNavigation;
 import de.baumann.browser.view.GlassesPointer;
@@ -60,6 +61,7 @@ import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
@@ -190,8 +192,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private EditText searchOnSiteInput;
     private GlassesKeyboard glassesKeyboard;
     private static final String GOOGLE_HOME = "https://www.google.com/";
-    private enum BrowserTarget { ADDRESS, MICROPHONE, MENU, BACK, REFRESH, SCROLL, SELECT }
+    private enum BrowserTarget { ADDRESS, MICROPHONE, MENU, BACK, REFRESH, MOUSE, SCROLL, SELECT }
     private BrowserTarget browserTarget = BrowserTarget.ADDRESS;
+    private GlassesMouse glassesMouse;
+    private int mouseSwipeDirection;
+    private boolean mouseTouchMoved;
     private int pageNavigationGeneration;
     private boolean pageTouchActive, pageTouchHeld;
     private long lastPageTouch;
@@ -424,6 +429,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
         contentFrame = findViewById(R.id.main_content);
+        glassesMouse = new GlassesMouse(contentFrame);
         getWindow().setBackgroundDrawableResource(android.R.color.black);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -570,6 +576,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (adjustingDisplay) finishDisplayAdjustment(false);
         else if (glassesKeyboard != null) closeGlassesKeyboard();
         else if (customView != null || fullscreenHolder != null || searchOnSiteLayout.isShown()) goToPreviousPage();
+        else if (glassesMouse.isActive()) toggleGlassesMouse();
         else if (browserTarget == BrowserTarget.SELECT) selectBrowserTarget(BrowserTarget.SCROLL);
         else if (browserTarget == BrowserTarget.SCROLL) selectBrowserTarget(BrowserTarget.ADDRESS);
         else exitBrowser();
@@ -620,7 +627,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private boolean dispatchPageKey(KeyEvent event) {
         int key = event.getKeyCode();
         if (key == KeyEvent.KEYCODE_MENU) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) holdBrowserControls();
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                if (glassesMouse.isActive()) toggleGlassesMouse();
+                holdBrowserControls();
+            }
             return true;
         }
         int direction = GlassesDirectionKeys.direction(event);
@@ -628,7 +638,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 || key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_SPACE;
         if (direction == 0 && !tap) return false;
         if (pageTouchActive || event.getEventTime() - lastPageTouch < 65) return true;
-        if (direction != 0) {
+        if (glassesMouse.isActive()) {
+            if (direction != 0 && directionKeys.take(event)) GlassesPageNavigation.scroll(ninjaWebView, direction);
+            if (tap && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()
+                    && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()) {
+                glassesMouse.click(ninjaWebView);
+            }
+        } else if (direction != 0) {
             if (directionKeys.take(event)) moveSelection(direction);
         } else if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
             if (event.getEventTime() - event.getDownTime() >= android.view.ViewConfiguration.getLongPressTimeout()) {
@@ -648,6 +664,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (!touchpad || ninjaWebView == null || glassesKeyboard != null || customView != null) {
             return super.dispatchTouchEvent(event);
         }
+        if (glassesMouse.isActive()) return dispatchMouseTouch(event);
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             pageTouchActive = true;
             pageTouchHeld = false;
@@ -672,6 +689,52 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         return true;
     }
 
+    private boolean dispatchMouseTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            pageTouchActive = true;
+            pageTouchX = event.getX();
+            pageTouchY = event.getY();
+            mouseSwipeDirection = 0;
+            mouseTouchMoved = false;
+        } else if (pageTouchActive && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP)) {
+            float x = event.getX() - pageTouchX;
+            float y = event.getY() - pageTouchY;
+            float distance = Math.abs(x) > Math.abs(y) ? x : y;
+            if (Math.abs(distance) > ViewConfiguration.get(this).getScaledTouchSlop()) {
+                mouseTouchMoved = true;
+            }
+            if (mouseSwipeDirection == 0 && Math.abs(distance) >= glassesPixels(24)) {
+                mouseSwipeDirection = distance > 0 ? 1 : -1;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                pageTouchActive = false;
+                lastPageTouch = event.getEventTime();
+                if (mouseSwipeDirection != 0) {
+                    if (directionKeys.takeTouch(mouseSwipeDirection, event.getDownTime(), event.getEventTime())) {
+                        GlassesPageNavigation.scroll(ninjaWebView, mouseSwipeDirection);
+                    }
+                } else if (!mouseTouchMoved && event.getEventTime() - event.getDownTime()
+                        < ViewConfiguration.getLongPressTimeout()) {
+                    glassesMouse.click(ninjaWebView);
+                }
+            }
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            pageTouchActive = false;
+        }
+        return true;
+    }
+
+    private void toggleGlassesMouse() {
+        if (glassesMouse.isActive()) {
+            glassesMouse.stop();
+        } else if (!glassesMouse.start()) {
+            CatToast.show(this, R.string.rokid_mouse_unavailable);
+        }
+        pageTouchActive = false;
+        selectBrowserTarget(BrowserTarget.MOUSE);
+    }
+
     private void moveSelection(int direction) {
         if (adjustingDisplay) {
             setDisplayOffset(displayOffset + direction * DISPLAY_STEP_DP);
@@ -686,7 +749,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case MICROPHONE -> selectBrowserTarget(direction < 0 ? BrowserTarget.ADDRESS : BrowserTarget.MENU);
             case MENU -> selectBrowserTarget(direction < 0 ? BrowserTarget.MICROPHONE : BrowserTarget.BACK);
             case BACK -> selectBrowserTarget(direction < 0 ? BrowserTarget.MENU : BrowserTarget.REFRESH);
-            case REFRESH -> selectBrowserTarget(direction < 0 ? BrowserTarget.BACK : BrowserTarget.SCROLL);
+            case REFRESH -> selectBrowserTarget(direction < 0 ? BrowserTarget.BACK : BrowserTarget.MOUSE);
+            case MOUSE -> selectBrowserTarget(direction < 0 ? BrowserTarget.REFRESH : BrowserTarget.SCROLL);
             case SCROLL -> {
                 updateToolbarSelection();
                 GlassesPageNavigation.scroll(ninjaWebView, direction);
@@ -742,6 +806,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case MENU -> showBrowserMenu();
             case BACK -> goToPreviousPage();
             case REFRESH -> reloadWebview();
+            case MOUSE -> toggleGlassesMouse();
             case SCROLL -> {
                 if (ninjaWebView.needsReload()) {
                     ninjaWebView.reload();
@@ -811,6 +876,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         } else if (currentAlbumController == null) {
             openGoogleHome();
         }
+    }
+
+    @Override
+    protected void onPause() {
+        if (glassesMouse.isActive()) toggleGlassesMouse();
+        super.onPause();
     }
 
     @Override
@@ -1384,6 +1455,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         bindToolbarButton(R.id.rokid_omnibox_menu, BrowserTarget.MENU);
         bindToolbarButton(R.id.rokid_omnibox_back, BrowserTarget.BACK);
         bindToolbarButton(R.id.rokid_omnibox_refresh, BrowserTarget.REFRESH);
+        bindToolbarButton(R.id.rokid_omnibox_mouse, BrowserTarget.MOUSE);
         updateToolbarSelection();
         appBar.setOnLongClickListener(v -> {
             showBrowserMenu();
@@ -1968,6 +2040,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void bindToolbarButton(int id, BrowserTarget target) {
         findViewById(id).setOnClickListener(view -> {
+            if (target != BrowserTarget.MOUSE && glassesMouse.isActive()) toggleGlassesMouse();
             selectBrowserTarget(target);
             tapPage();
         });
@@ -1975,7 +2048,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void updatePageBounds() {
         boolean reading = browserTarget == BrowserTarget.SCROLL || browserTarget == BrowserTarget.SELECT;
-        boolean expand = reading && !sp.getBoolean(PIN_TOOLBAR, false)
+        boolean expand = reading && !glassesMouse.isActive() && !sp.getBoolean(PIN_TOOLBAR, false)
                 && (searchOnSiteLayout == null || searchOnSiteLayout.getVisibility() != VISIBLE)
                 && (ninjaWebView == null || !ninjaWebView.needsReload());
         if (expand == fullPage) return;
@@ -1999,16 +2072,20 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case MENU -> R.string.rokid_browser_menu;
             case BACK -> R.string.rokid_previous_page;
             case REFRESH -> R.string.rokid_refresh_page;
+            case MOUSE -> R.string.rokid_mouse_on;
             case SCROLL -> ninjaWebView != null && ninjaWebView.needsReload()
                     ? R.string.rokid_reload_tab : R.string.rokid_scroll_hint;
             case SELECT -> R.string.rokid_select_hint;
         };
-        ((TextView) findViewById(R.id.rokid_hint)).setText(hint);
+        ((TextView) findViewById(R.id.rokid_hint)).setText(glassesMouse.isActive() ? R.string.rokid_mouse_hint : hint);
         findViewById(R.id.appBar).setSelected(browserTarget == BrowserTarget.ADDRESS);
         findViewById(R.id.rokid_omnibox_mic).setSelected(browserTarget == BrowserTarget.MICROPHONE);
         findViewById(R.id.rokid_omnibox_menu).setSelected(browserTarget == BrowserTarget.MENU);
         findViewById(R.id.rokid_omnibox_back).setSelected(browserTarget == BrowserTarget.BACK);
         findViewById(R.id.rokid_omnibox_refresh).setSelected(browserTarget == BrowserTarget.REFRESH);
+        View mouseButton = findViewById(R.id.rokid_omnibox_mouse);
+        mouseButton.setSelected(browserTarget == BrowserTarget.MOUSE || glassesMouse.isActive());
+        mouseButton.setContentDescription(getString(glassesMouse.isActive() ? R.string.rokid_mouse_off : R.string.rokid_mouse_on));
     }
 
     @SuppressLint("UnsafeOptInUsageError")

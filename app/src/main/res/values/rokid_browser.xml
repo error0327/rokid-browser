@@ -4,6 +4,10 @@
     <string name="rokid_browser_menu">Menu</string>
     <string name="rokid_previous_page">Previous page</string>
     <string name="rokid_refresh_page">Refresh page</string>
+    <string name="rokid_mouse_on">Turn mouse on</string>
+    <string name="rokid_mouse_off">Turn mouse off</string>
+    <string name="rokid_mouse_hint">Tap to click · Swipe to scroll · Back to exit</string>
+    <string name="rokid_mouse_unavailable">Gyroscope unavailable</string>
     <string name="rokid_voice_search">Voice search</string>
     <string name="rokid_voice_listening">Start speaking within %1$d seconds. Pause when you’re done.</string>
     <string name="rokid_voice_processing">Transcribing on the glasses…</string>

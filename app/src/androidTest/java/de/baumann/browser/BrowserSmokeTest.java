@@ -92,6 +92,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             NinjaWebView web = launchWebView(activity);
             assertGoogleHome(activity, web);
             verifyWidePageFit(web);
+            verifyGlassesMouse(activity, web);
 
             loadNavigationPage(web);
             verifyMobileViewport(web);
@@ -167,7 +168,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                     + "Back, Forward and Refresh, icon and HUD focus, "
                     + "nested scrolling, visible controls, browser menu and display position, "
                     + "top-level Go, five-second display idle and wake, one-minute and Keep awake choices, "
-                    + "late quiet speech to Google with the display awake, page navigation, mouse click, "
+                    + "late quiet speech to Google with the display awake, page navigation, mouse click, gyroscope mouse mode, "
                     + "one step per swipe, direct exit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
@@ -265,7 +266,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         AtomicReference<String> failure = new AtomicReference<>();
         runOnMainSync(() -> {
             int[] controls = {R.id.appBar, R.id.rokid_omnibox_mic, R.id.rokid_omnibox_menu,
-                    R.id.rokid_omnibox_back, R.id.rokid_omnibox_refresh};
+                    R.id.rokid_omnibox_back, R.id.rokid_omnibox_refresh, R.id.rokid_omnibox_mouse};
             android.graphics.Rect bounds = new android.graphics.Rect();
             int previousRight = 0;
             for (int id : controls) {
@@ -1028,6 +1029,43 @@ public final class BrowserSmokeTest extends Instrumentation {
         AtomicReference<String> value = new AtomicReference<>("");
         runOnMainSync(() -> value.set(web.getUrl() == null ? "" : web.getUrl()));
         return value.get();
+    }
+
+    private void verifyGlassesMouse(Activity activity, NinjaWebView web) throws Exception {
+        runOnMainSync(() -> web.loadDataWithBaseURL("https://mouse.test/", """
+                <!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
+                <body style="margin:0;background:black;height:2000px">
+                <button id=target style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:100px;height:72px"
+                    onclick="this.dataset.taps=Number(this.dataset.taps||0)+1">Click target</button>
+                """, "text/html", "UTF-8", null));
+        SystemClock.sleep(750);
+        View mouse = activity.findViewById(R.id.rokid_omnibox_mouse);
+        runOnMainSync(mouse::performClick);
+        assertToolbarSelection(activity, R.id.rokid_omnibox_mouse);
+        assertEquals("mouse mode button", activity.getString(R.string.rokid_mouse_off),
+                mouse.getContentDescription().toString());
+        touchpadGesture(activity, 120, 120);
+        SystemClock.sleep(150);
+        assertEquals("one touchpad tap clicks the centered page target", "\"1\"", evaluate(web, "target.dataset.taps"));
+
+        runOnMainSync(() -> {
+            long up = SystemClock.uptimeMillis();
+            long down = up - android.view.ViewConfiguration.getLongPressTimeout() - 20;
+            dispatchTouchpad(activity, down, down, MotionEvent.ACTION_DOWN, 120);
+            dispatchTouchpad(activity, down, up, MotionEvent.ACTION_UP, 120);
+        });
+        assertEquals("holding the touchpad does not click", "\"1\"", evaluate(web, "target.dataset.taps"));
+        verticalTouchpadSwipe(activity, 100, 360);
+        assertEquals("one swipe scrolls down once", "true", evaluate(web, "Math.abs(scrollY - innerHeight / 2) < 1"));
+        verticalTouchpadSwipe(activity, 360, 100);
+        assertEquals("one swipe scrolls up", "0", evaluate(web, "scrollY"));
+        assertEquals("swipes do not click", "\"1\"", evaluate(web, "target.dataset.taps"));
+
+        press(KeyEvent.KEYCODE_BACK);
+        assertEquals("Back exits mouse mode", activity.getString(R.string.rokid_mouse_on),
+                mouse.getContentDescription().toString());
+        for (int i = 0; i < 5; i++) press(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertToolbarSelection(activity, R.id.appBar);
     }
 
     private void verifyMouseClick(Activity activity, NinjaWebView web) throws Exception {

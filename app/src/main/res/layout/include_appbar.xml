@@ -150,6 +150,12 @@
             android:contentDescription="@string/rokid_refresh_page"
             android:src="@drawable/icon_refresh" />
 
+        <ImageButton
+            android:id="@+id/rokid_omnibox_mouse"
+            style="@style/RokidToolbarButton"
+            android:contentDescription="@string/rokid_mouse_on"
+            android:src="@drawable/icon_glasses_cursor" />
+
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/fab_overview"
             android:visibility="gone"
