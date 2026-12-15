@@ -204,6 +204,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private int displayLimit = MAX_DISPLAY_OFFSET_DP;
     private int originalDisplayOffset;
     private static final String PIN_TOOLBAR = "glasses_pin_toolbar";
+    private static final String SCREEN_AWAKE_SECONDS = "glasses_screen_awake_seconds";
+    private static final String VOICE_TIMEOUT_SECONDS = "glasses_voice_timeout_seconds";
+    private static final int[] SCREEN_AWAKE_OPTIONS = {0, 30, 60, 120, 300, -1};
+    private static final int[] VOICE_TIMEOUT_OPTIONS = {5, 10, 15, 20};
+    private final Handler screenHandler = new Handler(Looper.getMainLooper());
+    private final Runnable releaseScreen = () -> setScreenAwake(false);
     private boolean fullPage;
     private boolean adjustingDisplay;
     private final GlassesDirectionKeys directionKeys = new GlassesDirectionKeys();
@@ -313,6 +319,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private ActivityResultLauncher<String> requestVoicePermissionLauncher;
     private OfflineVoiceSearch voiceSearch;
     private androidx.appcompat.app.AlertDialog voiceSearchDialog;
+    private boolean reviewingVoiceSearch;
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -395,9 +402,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         new AdBlock(context);
         setTheme(R.style.LensBrowser);
 
-        // 2. SharedPreferences Konfiguration & Flags
-        if (sp.getBoolean("sp_screenOn", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-
         // Standard-Werte für diesen App-Start gebündelt setzen
         SharedPreferences.Editor editor = sp.edit()
                 .putInt("restart_changed", 0)
@@ -466,10 +470,18 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         dialogSearch.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         dialogSearch.getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         dialogSearch.getWindow().setBackgroundDrawableResource(android.R.color.black);
-        dialogSearch.setOnKeyListener((dialog, key, event) ->
-                glassesKeyboard != null && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0
-                        && glassesKeyboard.dispatch(event));
-        dialogSearch.setOnDismissListener(dialog -> closeGlassesKeyboard());
+        dialogSearch.setOnKeyListener((dialog, key, event) -> {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) refreshScreenTimeout();
+            return glassesKeyboard != null && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0
+                    && glassesKeyboard.dispatch(event);
+        });
+        dialogSearch.setOnDismissListener(dialog -> {
+            closeGlassesKeyboard();
+            reviewingVoiceSearch = false;
+            if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                refreshScreenTimeout();
+            }
+        });
         dialogSearch.create();
 
         // 5. Download Receiver (Hier ist dein stabiler Snackbar-Code!)
@@ -589,6 +601,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @SuppressLint("GestureBackNavigation")
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN) refreshScreenTimeout();
         if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) return super.dispatchKeyEvent(event);
         if (glassesKeyboard != null && glassesKeyboard.dispatch(event)) return true;
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
@@ -628,6 +641,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) refreshScreenTimeout();
         if (GlassesPointer.isDirectPointer(event)) return super.dispatchTouchEvent(event);
         boolean touchpad = rokidTouchpad || event.isFromSource(InputDevice.SOURCE_TOUCHPAD);
         if (!touchpad || ninjaWebView == null || glassesKeyboard != null || customView != null) {
@@ -778,6 +792,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @Override
     public void onResume() {
         super.onResume();
+        refreshScreenTimeout();
         if (1 == sp.getInt("restart_changed", 1)) {
             triggerRebirth(context);
         }
@@ -800,7 +815,30 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     protected void onStop() {
         if (voiceSearch != null) voiceSearch.cancel();
         if (voiceSearchDialog != null) voiceSearchDialog.dismiss();
+        screenHandler.removeCallbacks(releaseScreen);
+        releaseScreen.run();
         super.onStop();
+    }
+
+    private int screenAwakeSeconds() {
+        if (sp.getBoolean("sp_screenOn", false)) return -1;
+        return sp.getInt(SCREEN_AWAKE_SECONDS, 0);
+    }
+
+    private void refreshScreenTimeout() {
+        screenHandler.removeCallbacks(releaseScreen);
+        int seconds = screenAwakeSeconds();
+        boolean usingVoiceSearch = voiceSearchDialog != null || reviewingVoiceSearch;
+        setScreenAwake(usingVoiceSearch || seconds != 0);
+        if (!usingVoiceSearch && seconds > 0) {
+            screenHandler.postDelayed(releaseScreen, seconds * 1_000L);
+        }
+    }
+
+    private void setScreenAwake(boolean awake) {
+        Window window = getWindow();
+        int flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        if (((window.getAttributes().flags & flag) != 0) != awake) window.setFlags(awake ? flag : 0, flag);
     }
 
     @Override
@@ -1406,6 +1444,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void openGlassesAddress() {
+        refreshScreenTimeout();
         selectBrowserTarget(BrowserTarget.ADDRESS);
         initSearch();
         String url = ninjaWebView.getUrl();
@@ -1448,33 +1487,38 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void listenForSearch() {
         if (isFinishing() || ninjaWebView == null || voiceSearchDialog != null
                 || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return;
+        int seconds = sp.getInt(VOICE_TIMEOUT_SECONDS, 10);
         final androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
                 .setTitle(R.string.rokid_voice_search)
-                .setMessage(R.string.rokid_voice_listening)
+                .setMessage(getString(R.string.rokid_voice_listening, seconds))
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
         voiceSearchDialog = dialog;
+        refreshScreenTimeout();
         dialog.setOnDismissListener(ignored -> {
             if (voiceSearchDialog != dialog) return;
             voiceSearchDialog = null;
             voiceSearch.cancel();
             if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                refreshScreenTimeout();
                 restoreAddressKeyboard();
             }
         });
         dialog.show();
         final Window window = Objects.requireNonNull(dialog.getWindow());
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         window.setBackgroundDrawableResource(android.R.color.black);
         shiftCenteredWindow(window);
         WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).requestFocus();
 
-        voiceSearch.start(new OfflineVoiceSearch.Listener() {
+        voiceSearch.start(seconds, new OfflineVoiceSearch.Listener() {
             @Override public void onTranscribing() {
                 dialog.setMessage(getString(R.string.rokid_voice_processing));
             }
 
             @Override public void onResult(String transcript) {
+                if (!transcript.isEmpty()) reviewingVoiceSearch = true;
                 dialog.dismiss();
                 if (transcript.isEmpty()) {
                     CatToast.show(BrowserActivity.this, R.string.rokid_voice_no_speech, 3);
@@ -1506,7 +1550,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         glassesKeyboard = new GlassesKeyboard(editor, connection, info,
                 () -> editor.isShown() && editor.hasFocus()
                         && (!pageEditor || (ninjaWebView == editor && editor.onCheckIsTextEditor())),
-                submit, editor == search_input ? this::requestVoiceSearch : null, () -> glassesKeyboard = null);
+                submit, editor == search_input ? this::requestVoiceSearch : null, () -> glassesKeyboard = null,
+                this::refreshScreenTimeout);
         // The address dialog is already inset to the HUD. The WebView uses the activity window.
         int padding = editor == search_input ? 0 : hudBottomPadding();
         glassesKeyboard.show(padding + glassesPixels(pageEditor ? 0 : 84));
@@ -1572,6 +1617,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 R.drawable.icon_font, this::showTextSizes));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_display_position),
                 R.drawable.icon_display_position, this::beginDisplayAdjustment));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_timing_settings),
+                R.drawable.icon_settings, this::showTimingSettings));
         boolean pinned = sp.getBoolean(PIN_TOOLBAR, false);
         actions.add(new MenuItemOverflow(getString(pinned ? R.string.rokid_auto_hide : R.string.rokid_pin_toolbar),
                 R.drawable.icon_display_position, () -> {
@@ -1649,6 +1696,46 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }));
         }
         showChoices(getString(R.string.setting_title_font), choices, selection);
+    }
+
+    private void showTimingSettings() {
+        int voiceSeconds = sp.getInt(VOICE_TIMEOUT_SECONDS, 10);
+        int screenSeconds = screenAwakeSeconds();
+        showChoices(getString(R.string.rokid_timing_settings), List.of(
+                new MenuItemOverflow(getString(R.string.rokid_timing_value,
+                        getString(R.string.rokid_voice_timeout), timeoutLabel(voiceSeconds)),
+                        R.drawable.icon_microphone, () -> showTimeoutChoices(R.string.rokid_voice_timeout,
+                        R.drawable.icon_microphone, VOICE_TIMEOUT_OPTIONS, voiceSeconds, seconds ->
+                                sp.edit().putInt(VOICE_TIMEOUT_SECONDS, seconds).apply())),
+                new MenuItemOverflow(getString(R.string.rokid_timing_value,
+                        getString(R.string.rokid_screen_awake), timeoutLabel(screenSeconds)),
+                        R.drawable.icon_display_position, () -> showTimeoutChoices(R.string.rokid_screen_awake,
+                        R.drawable.icon_display_position, SCREEN_AWAKE_OPTIONS, screenSeconds, seconds -> {
+                            sp.edit().putBoolean("sp_screenOn", seconds == -1)
+                                    .putInt(SCREEN_AWAKE_SECONDS, Math.max(0, seconds)).apply();
+                            refreshScreenTimeout();
+                        }))), 0);
+    }
+
+    private void showTimeoutChoices(int title, int icon, int[] options, int current,
+                                    java.util.function.IntConsumer save) {
+        List<MenuItemOverflow> choices = new ArrayList<>();
+        int selected = 0;
+        for (int seconds : options) {
+            if (seconds == current) selected = choices.size();
+            choices.add(new MenuItemOverflow(timeoutLabel(seconds), icon, () -> save.accept(seconds)));
+        }
+        showChoices(getString(title), choices, selected);
+    }
+
+    private String timeoutLabel(int seconds) {
+        if (seconds == 0) return getString(R.string.rokid_timeout_device);
+        if (seconds < 0) return getString(R.string.rokid_timeout_while_browsing);
+        if (seconds >= 60) {
+            int minutes = seconds / 60;
+            return getResources().getQuantityString(R.plurals.rokid_timeout_minutes, minutes, minutes);
+        }
+        return getResources().getQuantityString(R.plurals.rokid_timeout_seconds, seconds, seconds);
     }
 
     private void showChoices(String title, List<MenuItemOverflow> choices, int selected) {
@@ -1765,6 +1852,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             private long lastTouch = -100;
 
             @Override public boolean onInterceptTouchEvent(@NonNull RecyclerView view, @NonNull MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) refreshScreenTimeout();
                 if (GlassesPointer.isDirectPointer(event)
                         || (!rokidTouchpad && !event.isFromSource(InputDevice.SOURCE_TOUCHPAD))
                         || event.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
@@ -1816,7 +1904,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         }
         MenuNavigation navigation = new MenuNavigation();
         rows.addOnItemTouchListener(navigation);
-        menu.setOnKeyListener((dialog, code, event) -> navigation.onKey(event));
+        menu.setOnKeyListener((dialog, code, event) -> {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) refreshScreenTimeout();
+            return navigation.onKey(event);
+        });
     }
 
     private int glassesPixels(int dp) {
@@ -2551,7 +2642,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         final CheckBox checkbox_screenOn = dialogView.findViewById(R.id.checkbox_screenOn);
         checkbox_screenOn.setChecked(sp.getBoolean("sp_screenOn", false));
         checkbox_screenOn.setOnClickListener(v -> {
-            sp.edit().putBoolean("sp_screenOn", checkbox_screenOn.isChecked()).apply();
+            sp.edit().putBoolean("sp_screenOn", checkbox_screenOn.isChecked()).remove(SCREEN_AWAKE_SECONDS).apply();
             dialogFastToggle.cancel();
             triggerRebirth(context);
         });
@@ -3044,7 +3135,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 showDialogFastToggle(ninjaWebView.getTitle(), ninjaWebView.getUrl(), fab_menu);
                 break;
             case "22":
-                sp.edit().putBoolean("sp_screenOn", !sp.getBoolean("sp_screenOn", false)).apply();
+                sp.edit().putBoolean("sp_screenOn", !sp.getBoolean("sp_screenOn", false))
+                        .remove(SCREEN_AWAKE_SECONDS).apply();
                 triggerRebirth(context);
                 break;
             case "24":

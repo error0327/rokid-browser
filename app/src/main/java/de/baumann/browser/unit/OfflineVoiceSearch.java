@@ -20,9 +20,7 @@ import java.util.concurrent.Future;
 public final class OfflineVoiceSearch implements AutoCloseable {
     private static final int SAMPLE_RATE = 16_000;
     private static final int FRAME = SAMPLE_RATE / 50;
-    private static final int MAX_SAMPLES = 10 * SAMPLE_RATE;
-    private static final long WAIT_FOR_SPEECH_MS = 5_000;
-    private static final long END_OF_SPEECH_MS = 850;
+    private static final long END_OF_SPEECH_MS = 1_500;
     private static final int CONFIRM_SPEECH_FRAMES = 4;
     private static final double MIN_SPEECH_RMS = 24;
     private static final int TARGET_PEAK = 16_384;
@@ -54,13 +52,13 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         this.input = input;
     }
 
-    public void start(Listener listener) {
+    public void start(int timeoutSeconds, Listener listener) {
         cancel();
         int request = generation;
         work = executor.submit(() -> {
             short[] pcm = null;
             try {
-                pcm = input == null ? record() : readUtterance(input);
+                pcm = input == null ? record(timeoutSeconds) : readUtterance(input, timeoutSeconds);
                 if (Thread.currentThread().isInterrupted()) return;
                 String transcript = "";
                 if (pcm.length > 0) {
@@ -104,18 +102,18 @@ public final class OfflineVoiceSearch implements AutoCloseable {
 
     private static native byte[] decode(AssetManager assets, short[] samples);
 
-    private static short[] record() {
+    private static short[] record(int timeoutSeconds) {
         try {
-            return record(MediaRecorder.AudioSource.MIC);
+            return record(MediaRecorder.AudioSource.MIC, timeoutSeconds);
         } catch (IllegalStateException | IllegalArgumentException unavailable) {
             if (Thread.currentThread().isInterrupted()) return new short[0];
-            return record(MediaRecorder.AudioSource.VOICE_RECOGNITION);
+            return record(MediaRecorder.AudioSource.VOICE_RECOGNITION, timeoutSeconds);
         }
     }
 
     // The activity requests microphone permission before calling start().
     @SuppressLint("MissingPermission")
-    private static short[] record(int source) {
+    private static short[] record(int source, int timeoutSeconds) {
         final int channel = AudioFormat.CHANNEL_IN_MONO;
         final int encoding = AudioFormat.ENCODING_PCM_16BIT;
         int minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, channel, encoding);
@@ -131,7 +129,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
                 throw new IllegalStateException("Microphone did not start");
             }
             return readUtterance((audio, offset, count) ->
-                    recorder.read(audio, offset, count, AudioRecord.READ_NON_BLOCKING));
+                    recorder.read(audio, offset, count, AudioRecord.READ_NON_BLOCKING), timeoutSeconds);
         } finally {
             try {
                 if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
@@ -141,17 +139,18 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         }
     }
 
-    private static short[] readUtterance(PcmInput input) {
-        short[] audio = new short[MAX_SAMPLES];
+    private static short[] readUtterance(PcmInput input, int timeoutSeconds) {
+        // Allow the full speaking window even when speech starts near the end of the wait.
+        short[] audio = new short[2 * timeoutSeconds * SAMPLE_RATE];
         try {
-            return detectUtterance(input, audio);
+            return detectUtterance(input, audio, timeoutSeconds * 1_000L);
         } finally {
             Arrays.fill(audio, (short) 0);
         }
     }
 
-    private static short[] detectUtterance(PcmInput input, short[] audio) {
-        long started = SystemClock.elapsedRealtime();
+    private static short[] detectUtterance(PcmInput input, short[] audio, long timeoutMs) {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
         long lastSpeech = 0;
         int total = 0;
         int inspected = 0;
@@ -160,8 +159,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         double ambient = 0;
         while (!Thread.currentThread().isInterrupted() && total < audio.length) {
             long now = SystemClock.elapsedRealtime();
-            if (now - started >= 10_000
-                    || (firstSpeech < 0 && now - started >= WAIT_FOR_SPEECH_MS)
+            if (now >= deadline
                     || (firstSpeech >= 0 && now - lastSpeech >= END_OF_SPEECH_MS)) break;
 
             int read = input.read(audio, total, Math.min(FRAME, audio.length - total));
@@ -182,6 +180,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
                     loudFrames++;
                     if (firstSpeech < 0 && loudFrames >= CONFIRM_SPEECH_FRAMES) {
                         firstSpeech = Math.max(0, inspected - 10 * FRAME);
+                        deadline = now + timeoutMs;
                     }
                     if (firstSpeech >= 0) lastSpeech = now;
                 } else {

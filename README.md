@@ -12,6 +12,7 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | --- | --- |
 | Search or open a site | Tap the address bar, enter a search or URL, then choose **Go**. Swipe backward from the first group to reach **Go** quickly. |
 | Dictate a search | Swipe forward from the address bar to the microphone and tap. Speak, pause, review the text and choose **Go**. |
+| Change the timeouts | Hold and choose **Timing settings**. **Voice search timeout** sets how long you have to start speaking and caps the length of your query. **Keep display awake** sets how long the browser holds the screen on after your last input before leaving sleep to the device. |
 | Read in full screen | Swipe backward from the address bar or choose **Scroll page** in the menu. Opening a search or URL starts here automatically. Swipe forward to scroll down half a screen or backward to scroll up. |
 | Change the page size | Hold and choose **Page zoom**. Choose 75% or 50% for more content, 100% for the default, or 120% or 150% for a larger view. **Text size** adjusts only the lettering. |
 | Keep the controls on screen | Hold and choose **Keep toolbar visible**. Choose **Hide toolbar while reading** to return to full screen. |
@@ -21,7 +22,9 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
 | Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
 
-The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**. A connected mouse can also click the page directly. Voice search uses the glasses microphone with permission. Transcription runs locally and the search is sent to Google on submission.
+The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**. A connected mouse can also click the page directly. Voice search uses the glasses microphone with permission. The display stays awake while listening, transcribing, and reviewing the transcript. Transcription runs locally and the search is sent to Google on submission.
+
+[View Timing settings on the Rokid display](wiki/rokid_timing_settings.png).
 
 Page selection uses the visible controls in the main document. Some custom widgets, embedded frames and canvas content may need a mouse. Pages with JavaScript disabled use WebView keyboard navigation.
 

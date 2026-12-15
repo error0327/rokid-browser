@@ -24,7 +24,7 @@ Java_de_baumann_browser_unit_OfflineVoiceSearch_decode(JNIEnv *env, jclass, jobj
     if (!weights) return fail();
 
     const int length = env->GetArrayLength(pcm);
-    if (length <= 0 || length > 10 * WHISPER_SAMPLE_RATE) return fail();
+    if (length <= 0 || length > WHISPER_CHUNK_SIZE * WHISPER_SAMPLE_RATE) return fail();
     std::vector<jshort> samples(length);
     env->GetShortArrayRegion(pcm, 0, length, samples.data());
     if (env->ExceptionCheck()) return nullptr;

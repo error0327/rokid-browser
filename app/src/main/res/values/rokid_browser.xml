@@ -5,11 +5,25 @@
     <string name="rokid_previous_page">Previous page</string>
     <string name="rokid_refresh_page">Refresh page</string>
     <string name="rokid_voice_search">Voice search</string>
-    <string name="rokid_voice_listening">Speak now, then pause.</string>
+    <string name="rokid_voice_listening">Start speaking within %1$d seconds. Pause when you’re done.</string>
     <string name="rokid_voice_processing">Transcribing on the glasses…</string>
     <string name="rokid_voice_permission">Allow microphone access to search by voice.</string>
     <string name="rokid_voice_no_speech">No speech detected. Try voice search again.</string>
     <string name="rokid_voice_error">Voice search couldn’t use the microphone or transcribe audio.</string>
+    <string name="rokid_timing_settings">Timing settings</string>
+    <string name="rokid_voice_timeout">Voice search timeout</string>
+    <string name="rokid_screen_awake">Keep display awake</string>
+    <string name="rokid_timing_value">%1$s\n%2$s</string>
+    <string name="rokid_timeout_device">Device default</string>
+    <string name="rokid_timeout_while_browsing">While browsing</string>
+    <plurals name="rokid_timeout_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <plurals name="rokid_timeout_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
     <string name="rokid_display_position">Display position</string>
     <string name="rokid_display_center">Center</string>
     <string name="rokid_display_done">Done</string>

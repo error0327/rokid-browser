@@ -13,6 +13,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
@@ -46,7 +47,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         int resultCode = Activity.RESULT_CANCELED;
         SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext());
         SharedPreferences.Editor restore = prefs.edit();
-        for (String key : new String[]{"glasses_display_offset", "glasses_page_zoom", "glasses_pin_toolbar"}) {
+        for (String key : new String[]{"glasses_display_offset", "glasses_page_zoom", "glasses_pin_toolbar",
+                "glasses_screen_awake_seconds", "glasses_voice_timeout_seconds", "sp_screenOn"}) {
             Object value = prefs.getAll().get(key);
             if (value instanceof Integer number) restore.putInt(key, number);
             else if (value instanceof Boolean flag) restore.putBoolean(key, flag);
@@ -156,6 +158,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             holdSelect();
             originalMenu(activity);
             press(KeyEvent.KEYCODE_BACK);
+            verifyTimingSettings(activity, prefs);
             verifyVoiceSearch(activity, web);
             assertExitedAfterBack(activity);
             waitForIdleSync();
@@ -163,7 +166,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             result.putString("stream", "\nPASS: toolbar " + browserSize + ", full page " + fullPageSize + ", page zoom and wide page fit, "
                     + "Back, Forward and Refresh, icon and HUD focus, "
                     + "nested scrolling, visible controls, browser menu and display position, "
-                    + "top-level Go, quiet speech to Google, page navigation, mouse click, "
+                    + "top-level Go, screen timeout, late quiet speech to Google with the display awake, page navigation, mouse click, "
                     + "one step per swipe, direct exit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
@@ -683,6 +686,10 @@ public final class BrowserSmokeTest extends Instrumentation {
 
     private void chooseMenuAction(Activity activity, String title) throws Exception {
         press(KeyEvent.KEYCODE_MENU);
+        chooseOpenMenuAction(activity, title);
+    }
+
+    private void chooseOpenMenuAction(Activity activity, String title) throws Exception {
         RecyclerView rows = originalMenu(activity);
         AdapterMenuOverflow adapter = (AdapterMenuOverflow) rows.getAdapter();
         for (int i = 0; i < adapter.getItemCount(); i++) {
@@ -872,6 +879,39 @@ public final class BrowserSmokeTest extends Instrumentation {
         }
     }
 
+    private void verifyTimingSettings(Activity activity, SharedPreferences prefs) throws Exception {
+        runOnMainSync(() -> prefs.edit().remove("glasses_voice_timeout_seconds")
+                .remove("glasses_screen_awake_seconds").remove("sp_screenOn").apply());
+        chooseMenuAction(activity, "Timing settings");
+        chooseOpenMenuAction(activity, "Voice search timeout\n10 seconds");
+        chooseOpenMenuAction(activity, "15 seconds");
+        assertEquals("saved voice timeout", "15", String.valueOf(prefs.getInt("glasses_voice_timeout_seconds", 0)));
+
+        chooseMenuAction(activity, "Timing settings");
+        chooseOpenMenuAction(activity, "Keep display awake\nDevice default");
+        chooseOpenMenuAction(activity, "30 seconds");
+        assertEquals("saved display duration", "30", String.valueOf(prefs.getInt("glasses_screen_awake_seconds", 0)));
+        assertScreenAwake(activity, true, "after choosing the screen duration");
+        SystemClock.sleep(30_500);
+        assertScreenAwake(activity, false, "after the chosen idle time elapsed");
+        chooseMenuAction(activity, "Timing settings");
+        assertScreenAwake(activity, true, "after using the browser again");
+        chooseOpenMenuAction(activity, "Keep display awake\n30 seconds");
+        RecyclerView options = originalMenu(activity);
+        assertEquals("restored screen selection", "30 seconds",
+                selectedMenuText(options, (AdapterMenuOverflow) options.getAdapter()));
+        press(KeyEvent.KEYCODE_DPAD_UP);
+        chooseOpenMenuAction(activity, "Device default");
+        assertScreenAwake(activity, false, "with the device default");
+    }
+
+    private void assertScreenAwake(Activity activity, boolean expected, String stage) {
+        AtomicReference<Boolean> held = new AtomicReference<>();
+        runOnMainSync(() -> held.set(
+                (activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0));
+        if (held.get() != expected) throw new AssertionError("Unexpected screen hold " + stage);
+    }
+
     private void verifyVoiceSearch(Activity activity, NinjaWebView web) throws Exception {
         String beforeRecording = currentUrl(web);
         getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
@@ -889,6 +929,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         clickPointer(null, position[0], position[1], false);
         android.app.Dialog voice = (android.app.Dialog) voiceDialog(activity);
         if (voice == null) throw new AssertionError("Voice search dialog did not open");
+        assertScreenAwake(activity, true, "while listening");
         // The microphone replaces the keyboard window. Let the new window take
         // focus before sending Back and wait for its asynchronous dismissal.
         View dialogRoot = voice.getWindow().getDecorView();
@@ -897,6 +938,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         press(KeyEvent.KEYCODE_BACK);
         for (int attempt = 0; attempt < 40 && voiceDialog(activity) != null; attempt++) SystemClock.sleep(50);
         if (voiceDialog(activity) != null) throw new AssertionError("Voice search did not cancel");
+        assertScreenAwake(activity, false, "after canceling voice search");
         assertEquals("canceled microphone did not navigate", beforeRecording, currentUrl(web));
         runOnMainSync(() -> ((BrowserActivity) activity).hideSearch());
         waitForIdleSync();
@@ -906,7 +948,11 @@ public final class BrowserSmokeTest extends Instrumentation {
         recorderField.setAccessible(true);
         short[] quietSpeech = speechSamples();
         for (int i = 0; i < quietSpeech.length; i++) quietSpeech[i] /= 96;
-        OfflineVoiceSearch fixture = SpeechFixture.createRecorder(activity, quietSpeech);
+        // Start after the default 10 seconds but before the selected 15 seconds.
+        int silenceSamples = 168_000;
+        short[] delayedSpeech = new short[silenceSamples + quietSpeech.length];
+        System.arraycopy(quietSpeech, 0, delayedSpeech, silenceSamples, quietSpeech.length);
+        OfflineVoiceSearch fixture = SpeechFixture.createRecorder(activity, delayedSpeech);
         AtomicReference<ReflectiveOperationException> error = new AtomicReference<>();
         runOnMainSync(() -> {
             try {
@@ -921,15 +967,17 @@ public final class BrowserSmokeTest extends Instrumentation {
         });
         if (error.get() != null) throw error.get();
         if (voiceDialog(activity) == null) throw new AssertionError("Toolbar microphone did not start");
-        for (int attempt = 0; attempt < 140 && voiceDialog(activity) != null; attempt++) SystemClock.sleep(250);
+        for (int attempt = 0; attempt < 180 && voiceDialog(activity) != null; attempt++) SystemClock.sleep(250);
         waitForIdleSync();
         assertKeyboard(activity);
+        assertScreenAwake(activity, true, "while reviewing the transcript");
         assertEquals("dictation waits for Go", beforeRecording, currentUrl(web));
         String query = addressText(activity);
         if (!query.toLowerCase(java.util.Locale.ROOT).contains("fellow america")) {
             throw new AssertionError("Quiet voice input recognized unexpected words: " + query);
         }
         pressAddressGo();
+        assertScreenAwake(activity, false, "after submitting voice search");
         assertGoogleResults(web, query);
     }
 

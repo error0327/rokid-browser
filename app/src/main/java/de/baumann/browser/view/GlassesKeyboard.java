@@ -37,6 +37,7 @@ public final class GlassesKeyboard {
     private final Runnable submit;
     private final Runnable voice;
     private final PopupWindow window;
+    private final Runnable onTouchActivity;
     private final LinearLayout row;
     private final TextView title;
     private final TextView hint;
@@ -54,13 +55,15 @@ public final class GlassesKeyboard {
     private long lastKey;
 
     public GlassesKeyboard(View editor, InputConnection connection, EditorInfo info,
-                           BooleanSupplier editorActive, Runnable submit, Runnable voice, Runnable closed) {
+                           BooleanSupplier editorActive, Runnable submit, Runnable voice, Runnable closed,
+                           Runnable onTouchActivity) {
         this.editor = editor;
         this.connection = connection;
         this.info = info;
         this.editorActive = editorActive;
         this.submit = submit;
         this.voice = voice;
+        this.onTouchActivity = onTouchActivity;
         int inputClass = info.inputType & InputType.TYPE_MASK_CLASS;
         numeric = inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE;
         symbols = numeric;
@@ -131,6 +134,7 @@ public final class GlassesKeyboard {
     private boolean touch(MotionEvent event, int key) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
+                onTouchActivity.run();
                 touchActive = true;
                 touchX = event.getRawX();
                 touchY = event.getRawY();
