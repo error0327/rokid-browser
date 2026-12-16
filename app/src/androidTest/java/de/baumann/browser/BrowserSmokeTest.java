@@ -40,6 +40,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     private boolean offlineVoiceOnly;
     private boolean voiceOnly;
     private boolean speakerVoiceOnly;
+    private String speakerClip;
     private long websiteDecodeMs;
     private long searchDecodeMs;
 
@@ -51,6 +52,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         offlineVoiceOnly = arguments != null && "true".equals(arguments.getString("offlineVoiceOnly"));
         voiceOnly = arguments != null && "true".equals(arguments.getString("voiceOnly"));
         speakerVoiceOnly = arguments != null && "true".equals(arguments.getString("speakerVoiceOnly"));
+        speakerClip = arguments == null ? null : arguments.getString("speakerClip");
         start();
     }
 
@@ -249,10 +251,15 @@ public final class BrowserSmokeTest extends Instrumentation {
         try {
             Activity activity = startActivitySync(browserLaunchIntent());
             assertGoogleHome(activity, launchWebView(activity));
-            String[] expected = {"the blue bicycle is parked beside the library",
-                    "please put the green notebook on the kitchen table"};
+            List<String> expected = List.of("the blue bicycle is parked beside the library",
+                    "please put the green notebook on the kitchen table",
+                    "could you send me the meeting notes tomorrow morning",
+                    "search for the opening hours of the science museum");
+            int first = speakerClip == null ? 1 : Integer.parseInt(speakerClip);
+            int last = speakerClip == null ? 2 : first;
+            if (first < 1 || last > expected.size()) throw new IllegalArgumentException("Invalid speaker clip");
             List<String> mismatches = new ArrayList<>();
-            for (int clip = 1; clip <= expected.length; clip++) {
+            for (int clip = first; clip <= last; clip++) {
                 runOnMainSync(() -> activity.findViewById(R.id.rokid_omnibox_mic).performClick());
                 awaitVoiceDialogFocus(activity);
                 awaitModelDownload(activity);
@@ -265,12 +272,12 @@ public final class BrowserSmokeTest extends Instrumentation {
                 decoded.putString("stream", "\nSPEAKER_RESULT " + clip + " " + decodeMs + " ms | " + transcript + "\n");
                 sendStatus(2, decoded);
                 String normalized = transcript.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z ]", "").trim();
-                if (!expected[clip - 1].equals(normalized)) mismatches.add("Clip " + clip + ": " + transcript);
+                if (!expected.get(clip - 1).equals(normalized)) mismatches.add("Clip " + clip + ": " + transcript);
                 runOnMainSync(() -> ((BrowserActivity) activity).hideSearch());
                 waitForIdleSync();
             }
             if (!mismatches.isEmpty()) throw new AssertionError("Speaker transcript mismatch: " + mismatches);
-            result.putString("stream", "\nPASS: Completed both live microphone speaker trials\n");
+            result.putString("stream", "\nPASS: Completed " + (last - first + 1) + " live microphone speaker trials\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");

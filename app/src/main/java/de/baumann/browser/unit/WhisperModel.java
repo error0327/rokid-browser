@@ -23,7 +23,10 @@ import de.baumann.browser.R;
 /** Downloads the pinned English dictation model and publishes it after verification. */
 public final class WhisperModel {
     public enum Variant {
-        FAST(R.string.rokid_voice_model_fast, R.string.rokid_voice_model_small, "ggml-small.en-q5_1.bin",
+        FAST(R.string.rokid_voice_model_fast, R.string.rokid_voice_model_base, "ggml-base.en-q8_0.bin",
+                "0b364b566045a405be7225ee1e415a073e04da77", 81_781_811,
+                "a4d4a0768075e13cfd7e19df3ae2dbc4a68d37d36a7dad45e8410c9a34f8c87e"),
+        SMALL(R.string.rokid_voice_model_small_choice, R.string.rokid_voice_model_small, "ggml-small.en-q5_1.bin",
                 "5359861c739e955e79d9a303bcbc70fb988958b1", 190_098_681,
                 "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30"),
         TURBO(R.string.rokid_voice_model_turbo, R.string.rokid_voice_model_turbo_name, "ggml-large-v3-turbo-q5_0.bin",
@@ -63,7 +66,11 @@ public final class WhisperModel {
     }
 
     public static Variant selected(SharedPreferences preferences) {
-        return Variant.TURBO.name().equals(preferences.getString(PREFERENCE, "")) ? Variant.TURBO : Variant.FAST;
+        return switch (preferences.getString(PREFERENCE, "")) {
+            case "SMALL" -> Variant.SMALL;
+            case "TURBO" -> Variant.TURBO;
+            default -> Variant.FAST;
+        };
     }
 
     public static void select(SharedPreferences preferences, Variant variant) {

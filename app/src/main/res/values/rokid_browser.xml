@@ -13,8 +13,10 @@
     <string name="rokid_voice_key">Mic</string>
     <string name="rokid_voice_preparing">Preparing microphone…</string>
     <string name="rokid_voice_model">Voice model</string>
-    <string name="rokid_voice_model_fast">Fast English · 190 MB</string>
+    <string name="rokid_voice_model_fast">Fast English · 82 MB</string>
+    <string name="rokid_voice_model_small_choice">Whisper Small · 190 MB</string>
     <string name="rokid_voice_model_turbo">Whisper Turbo · 574 MB</string>
+    <string name="rokid_voice_model_base">Whisper Base English</string>
     <string name="rokid_voice_model_small">Whisper Small English</string>
     <string name="rokid_voice_model_turbo_name">Whisper Turbo</string>
     <string name="rokid_model_downloading">Downloading %1$s\n%2$d%% · %3$d of %4$d MB</string>
@@ -22,7 +24,7 @@
     <string name="rokid_model_download_error">Couldn’t download the speech model. Check your internet connection and available storage, then retry.</string>
     <string name="rokid_model_retry">Retry</string>
     <string name="rokid_voice_listening">Start speaking in English within %1$d seconds. Pause when you’re done.</string>
-    <string name="rokid_voice_listening_saved_turbo">Using saved Whisper Turbo. Start speaking within %1$d seconds.</string>
+    <string name="rokid_voice_listening_saved_model">Using your saved voice model. Start speaking within %1$d seconds.</string>
     <string name="rokid_voice_processing">Transcribing on the glasses…</string>
     <string name="rokid_voice_permission">Allow microphone access to dictate text.</string>
     <string name="rokid_voice_no_speech">No speech detected. Try speaking again.</string>

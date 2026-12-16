@@ -1,5 +1,10 @@
 #include <jni.h>
 #include <whisper.h>
+#ifdef __aarch64__
+#include <android/log.h>
+#include <ggml-backend.h>
+#include <mutex>
+#endif
 
 #include <algorithm>
 #include <string>
@@ -7,7 +12,19 @@
 #include <vector>
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_de_baumann_browser_unit_OfflineVoiceSearch_openModel(JNIEnv *env, jclass, jstring model_path) {
+Java_de_baumann_browser_unit_OfflineVoiceSearch_openModel(JNIEnv *env, jclass, jstring model_path,
+                                                         jstring library_dir) {
+#ifdef __aarch64__
+    static std::once_flag load_backends;
+    const char *directory = env->GetStringUTFChars(library_dir, nullptr);
+    if (!directory) return 0;
+    std::call_once(load_backends, [directory] {
+        ggml_backend_load_all_from_path(directory);
+        __android_log_print(ANDROID_LOG_INFO, "LensSpeech", "%s", whisper_print_system_info());
+    });
+    env->ReleaseStringUTFChars(library_dir, directory);
+    if (!ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU)) return 0;
+#endif
     auto config = whisper_context_default_params();
     config.use_gpu = false;
     const char *path = env->GetStringUTFChars(model_path, nullptr);

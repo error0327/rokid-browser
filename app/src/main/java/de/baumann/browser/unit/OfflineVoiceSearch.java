@@ -24,7 +24,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     private static final int SAMPLE_RATE = 16_000;
     private static final int FRAME = SAMPLE_RATE / 50;
     private static final int MAX_SAMPLES = 30 * SAMPLE_RATE;
-    private static final long END_OF_SPEECH_MS = 750;
+    private static final long END_OF_SPEECH_MS = 650;
     private static final int CONFIRM_SPEECH_FRAMES = 4;
     private static final int PREROLL_FRAMES = 24;
     private static final double MIN_SPEECH_RMS = 24;
@@ -34,7 +34,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     public interface Listener {
         void onModelProgress(long downloadedBytes, long totalBytes);
         void onModelError();
-        void onListening(boolean usingSavedTurbo);
+        void onListening(boolean usingSavedModel);
         void onTranscribing();
         void onResult(String transcript);
         void onError();
@@ -49,6 +49,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private Future<?> work;
+    private Future<?> warming;
     private int generation;
     // The model and its inference state belong to the worker thread.
     private long modelHandle;
@@ -61,6 +62,19 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     OfflineVoiceSearch(Context context, PcmInput input) {
         this.context = context.getApplicationContext();
         this.input = input;
+    }
+
+    public void warm(WhisperModel.Variant variant) {
+        warming = executor.submit(() -> {
+            File weights = new WhisperModel(context, variant).installed();
+            if (weights == null) return;
+            try {
+                loadModel(weights);
+                Log.i("LensSpeech", "Model ready before microphone use");
+            } catch (RuntimeException | LinkageError failure) {
+                Log.w("LensSpeech", "Could not warm the saved voice model", failure);
+            }
+        });
     }
 
     public void start(WhisperModel.Variant variant, int timeoutSeconds, Listener listener) {
@@ -114,8 +128,10 @@ public final class OfflineVoiceSearch implements AutoCloseable {
             return new WhisperModel(context, variant).prepare(bytes -> publish(request,
                     () -> listener.onModelProgress(bytes, variant.sizeBytes)));
         } catch (IOException failure) {
-            // An existing Turbo install can still dictate offline before the first Fast English download.
+            // Upgrades can still dictate offline using previously verified weights.
             if (variant == WhisperModel.Variant.FAST && !Thread.currentThread().isInterrupted()) {
+                File small = new WhisperModel(context, WhisperModel.Variant.SMALL).installed();
+                if (small != null) return small;
                 File turbo = new WhisperModel(context, WhisperModel.Variant.TURBO).installed();
                 if (turbo != null) return turbo;
             }
@@ -137,6 +153,8 @@ public final class OfflineVoiceSearch implements AutoCloseable {
 
     public void stop() {
         cancel();
+        if (warming != null) warming.cancel(true);
+        warming = null;
         executor.execute(this::releaseModel);
     }
 
@@ -154,7 +172,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         releaseModel();
         System.loadLibrary("lens_speech");
         long started = SystemClock.elapsedRealtime();
-        modelHandle = openModel(weights.getAbsolutePath());
+        modelHandle = openModel(weights.getAbsolutePath(), context.getApplicationInfo().nativeLibraryDir);
         if (modelHandle == 0) throw new IllegalStateException("Could not load dictation model");
         loadedModel = weights;
         Log.i("LensSpeech", "Loaded " + weights.getName() + " in " + (SystemClock.elapsedRealtime() - started) + " ms");
@@ -186,7 +204,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         return text;
     }
 
-    private static native long openModel(String modelPath);
+    private static native long openModel(String modelPath, String libraryDir);
     private static native void closeModel(long handle);
     private static native byte[] decode(long handle, short[] samples);
 

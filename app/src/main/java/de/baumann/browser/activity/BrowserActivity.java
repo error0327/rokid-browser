@@ -834,6 +834,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        voiceSearch.warm(WhisperModel.selected(sp));
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         dismissIdleScreen();
@@ -1653,9 +1659,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 retry.requestFocus();
             }
 
-            @Override public void onListening(boolean usingSavedTurbo) {
+            @Override public void onListening(boolean usingSavedModel) {
                 download.setVisibility(GONE);
-                dialog.setMessage(getString(usingSavedTurbo ? R.string.rokid_voice_listening_saved_turbo
+                dialog.setMessage(getString(usingSavedModel ? R.string.rokid_voice_listening_saved_model
                         : R.string.rokid_voice_listening, seconds));
             }
 
@@ -1884,8 +1890,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         List<MenuItemOverflow> choices = new ArrayList<>();
         for (WhisperModel.Variant model : WhisperModel.Variant.values()) {
             choices.add(new MenuItemOverflow(getString(model.label), R.drawable.icon_microphone, () -> {
-                if (model != current) voiceSearch.stop();
                 WhisperModel.select(sp, model);
+                if (model != current) {
+                    voiceSearch.stop();
+                    voiceSearch.warm(model);
+                }
             }));
         }
         showChoices(getString(R.string.rokid_voice_model), choices, current.ordinal());
