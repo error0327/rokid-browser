@@ -6,7 +6,7 @@
     <string name="rokid_refresh_page">Refresh page</string>
     <string name="rokid_mouse_on">Turn mouse on</string>
     <string name="rokid_mouse_off">Turn mouse off</string>
-    <string name="rokid_mouse_hint">Tap to click · Swipe to scroll · Back to exit</string>
+    <string name="rokid_mouse_hint">Tap to click · Double-tap for toolbar</string>
     <string name="rokid_mouse_unavailable">Gyroscope unavailable</string>
     <string name="rokid_voice_search">Voice search</string>
     <string name="rokid_voice_dictation">Dictate text</string>
@@ -38,14 +38,10 @@
     <string name="rokid_display_done">Done</string>
     <string name="rokid_display_adjust_hint">Swipe up or down · Tap to save · Hold to center</string>
     <dimen name="browser_bar_height">68dp</dimen>
-    <string name="rokid_address_hint">Tap to search · Swipe left for full page</string>
-    <string name="rokid_pinned_hint">Tap to search · Swipe left to scroll</string>
-    <string name="rokid_scroll_hint">Swipe to scroll · Tap to select · Hold for menu</string>
-    <string name="rokid_select_hint">Swipe to choose · Tap to open · Back to scroll</string>
+    <string name="rokid_address_hint">Tap to search · Double-tap for full page</string>
+    <string name="rokid_scroll_hint">Swipe to scroll · Hold for menu</string>
     <string name="rokid_reload_tab">Page stopped · Tap to reload</string>
-    <string name="rokid_no_links">No controls here · Swipe to scroll</string>
     <string name="rokid_scroll">Scroll page</string>
-    <string name="rokid_select">Select links and fields</string>
     <string name="rokid_address">Address bar</string>
     <string name="rokid_forward">Forward</string>
     <string name="rokid_tabs">Tabs (%1$d)</string>

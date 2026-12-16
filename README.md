@@ -15,12 +15,11 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Dictate into a website | Open a text field. From the first keyboard group, swipe backward once to **Mic** and tap. Speak in English and pause to insert the transcript at the cursor. |
 | Change the timeouts | Hold and choose **Timing settings**. **Screen timeout** can blank the browser after 5, 10, 15, 20, 30, 45, or 60 seconds. Tap or swipe to return to your page. Choose **Keep awake** for continuous display or **Device default** to use the glasses’ screen timeout. **Voice search timeout** gives you time to start speaking and caps the length of your query. |
 | Set the default website view | In **Settings → Default website view**, choose **Mobile** or **Desktop**. The same selector is available directly from the glasses menu. |
-| Read in full screen | Swipe backward from the address bar or choose **Scroll page** in the menu. Opening a search or URL starts here automatically. Swipe forward to scroll down half a screen or backward to scroll up. |
+| Read in full screen | Double-tap from the toolbar. With the toolbar set to auto-hide, opening a search or URL also starts here. Swipe forward to scroll down half a screen or backward to scroll up. |
 | Change the page size | Hold and choose **Page zoom**. Choose 75% or 50% for more content, 100% for the default, or 120% or 150% for a larger view. **Text size** adjusts only the lettering. |
 | Keep the controls on screen | Hold and choose **Keep toolbar visible**. Choose **Hide toolbar while reading** to return to full screen. |
-| Follow a link or use a form | While reading, tap to frame the first visible control. Swipe one item at a time and tap to activate it. Text fields open the keyboard. Moving past either end returns to scrolling. |
-| Point and click with your head | Select **Mouse** to the right of **Refresh**. Move your head to point, tap the touchpad once to click, and swipe up or down to scroll. Press **Back** to leave mouse mode. |
-| Leave selection | Double-tap or use Back to resume scrolling. Repeat to return to the toolbar. Back at the toolbar exits. |
+| Follow a link or use a form | Select **Mouse** to the right of **Refresh**. Move your head to point, then tap once to click. Clicking a text field opens the glasses keyboard. Swipe up or down to scroll. |
+| Leave Mouse mode and exit | Double-tap to release the mouse and return to the toolbar. Double-tap again to open the full-screen page. From the full-screen page, double-tap to exit. |
 | Return to a previous site | Choose the toolbar’s back arrow or hold and choose **Previous page**. **Forward** appears in the menu when available. |
 | Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
 | Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
@@ -31,8 +30,6 @@ The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh*
 [View mouse mode on the Rokid display](wiki/rokid_mouse_mode.png).
 [View the website keyboard with its microphone](wiki/rokid_website_dictation.png).
 [View the default website view selector](wiki/rokid_default_website_view.png).
-
-Page selection uses the visible controls in the main document. Some custom widgets, embedded frames and canvas content may need a mouse. Pages with JavaScript disabled use WebView keyboard navigation.
 
 ## Build
 

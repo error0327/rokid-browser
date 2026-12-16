@@ -1,7 +1,8 @@
 param(
     [int]$Port = 5580,
     [string]$WhisperModel,
-    [switch]$UpdateScreenshots
+    [switch]$UpdateScreenshots,
+    [switch]$NavigationOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,7 +13,8 @@ $emulator = Join-Path $sdk 'emulator\emulator.exe'
 $avd = 'Rokid_Starter_Preview'
 $serial = "emulator-$Port"
 $repo = Split-Path -Parent $PSScriptRoot
-$screenshots = @('rokid_default_website_view.png', 'rokid_website_dictation.png')
+$screenshots = @('rokid_default_website_view.png', 'rokid_website_dictation.png', 'rokid_mouse_mode.png')
+if ($NavigationOnly) { $screenshots = @('rokid_mouse_mode.png') }
 $screenshotDir = '/sdcard/Android/data/dev.rokid.browser/files'
 
 function Get-PreviewProcesses {
@@ -53,16 +55,20 @@ try {
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
-    $instrumentArgs = @()
-    if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
-    $result = & $adb -s $serial shell am instrument -w @instrumentArgs dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
-    $result | Write-Output
-    if ($LASTEXITCODE -or -not ($result -match '^PASS:')) {
-        if (Confirm-Preview) {
-            & $adb -s $serial shell dumpsys window | Select-String 'mCurrentFocus|mFocusedApp'
-            & $adb -s $serial logcat -d -b crash -t 65
+    $modes = if ($NavigationOnly) { @('Navigation') } else { @('Navigation', 'Smoke') }
+    foreach ($mode in $modes) {
+        $instrumentArgs = @()
+        if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
+        if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
+        $result = & $adb -s $serial shell am instrument -w @instrumentArgs dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
+        $result | Write-Output
+        if ($LASTEXITCODE -or -not ($result -match '^PASS:')) {
+            if (Confirm-Preview) {
+                & $adb -s $serial shell dumpsys window | Select-String 'mCurrentFocus|mFocusedApp'
+                & $adb -s $serial logcat -d -b crash -t 65
+            }
+            throw "Browser $mode test failed"
         }
-        throw 'Browser smoke test failed'
     }
     if ($UpdateScreenshots) {
         foreach ($name in $screenshots) {

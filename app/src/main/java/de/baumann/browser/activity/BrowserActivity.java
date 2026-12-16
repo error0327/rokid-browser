@@ -56,7 +56,6 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.GestureDetector;
 import android.view.InputDevice;
-import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -192,17 +191,17 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private EditText searchOnSiteInput;
     private GlassesKeyboard glassesKeyboard;
     private static final String GOOGLE_HOME = "https://www.google.com/";
-    private enum BrowserTarget { ADDRESS, MICROPHONE, MENU, BACK, REFRESH, MOUSE, SCROLL, SELECT }
+    private enum BrowserTarget { ADDRESS, MICROPHONE, MENU, BACK, REFRESH, MOUSE, SCROLL, FULL_PAGE }
     private BrowserTarget browserTarget = BrowserTarget.ADDRESS;
     private GlassesMouse glassesMouse;
     private int mouseSwipeDirection;
-    private boolean mouseTouchMoved;
-    private int pageNavigationGeneration;
     private boolean pageTouchActive, pageTouchHeld;
     private long lastPageTouch;
     private float pageTouchX, pageTouchY;
     private boolean rokidTouchpad;
     private GestureDetector pageGestures;
+    private long pendingPageKeyUp = -1;
+    private int pendingPageKeyCode;
     private static final int MAX_DISPLAY_OFFSET_DP = 32;
     private static final int DISPLAY_STEP_DP = 4;
     private int displayOffset;
@@ -214,6 +213,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private static final int[] SCREEN_TIMEOUT_OPTIONS = {0, 5, 10, 15, 20, 30, 45, 60, -1};
     private static final int[] VOICE_TIMEOUT_OPTIONS = {5, 10, 15, 20};
     private final Handler screenHandler = new Handler(Looper.getMainLooper());
+    private final Runnable confirmPageKeyClick = () -> {
+        pendingPageKeyUp = -1;
+        clickPage();
+    };
     private final Runnable enterDisplayIdle = this::showIdleScreen;
     private Dialog idleScreen;
     private boolean fullPage;
@@ -387,20 +390,22 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         pageGestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent event) { return true; }
             @Override public boolean onSingleTapConfirmed(MotionEvent event) {
-                if (!isFinishing() && hasWindowFocus() && glassesKeyboard == null) tapPage();
+                clickPage();
                 return true;
             }
             @Override public boolean onDoubleTapEvent(MotionEvent event) {
                 // The second touch can start close to a tap and turn into a swipe.
-                if (event.getActionMasked() == MotionEvent.ACTION_UP && !pageTouchHeld) {
+                if (event.getActionMasked() == MotionEvent.ACTION_UP && !pageTouchHeld
+                        && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()) {
                     int slop = android.view.ViewConfiguration.get(BrowserActivity.this).getScaledTouchSlop();
                     if (Math.hypot(event.getX() - pageTouchX, event.getY() - pageTouchY) <= slop) {
-                        handleGlassesBack();
+                        handlePageDoubleTap();
                     }
                 }
                 return true;
             }
             @Override public void onLongPress(MotionEvent event) {
+                if (glassesMouse.isActive()) return;
                 pageTouchHeld = true;
                 if (!isFinishing() && hasWindowFocus()) holdBrowserControls();
             }
@@ -577,9 +582,31 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         else if (glassesKeyboard != null) closeGlassesKeyboard();
         else if (customView != null || fullscreenHolder != null || searchOnSiteLayout.isShown()) goToPreviousPage();
         else if (glassesMouse.isActive()) toggleGlassesMouse();
-        else if (browserTarget == BrowserTarget.SELECT) selectBrowserTarget(BrowserTarget.SCROLL);
-        else if (browserTarget == BrowserTarget.SCROLL) selectBrowserTarget(BrowserTarget.ADDRESS);
+        else if (browserTarget == BrowserTarget.SCROLL || browserTarget == BrowserTarget.FULL_PAGE) {
+            selectBrowserTarget(BrowserTarget.ADDRESS);
+        }
         else exitBrowser();
+    }
+
+    private void handlePageDoubleTap() {
+        if (!hasWindowFocus() || isFinishing() || ninjaWebView == null) return;
+        if (adjustingDisplay || searchOnSiteLayout.isShown() || glassesKeyboard != null) {
+            handleGlassesBack();
+        } else if (glassesMouse.isActive()) {
+            glassesMouse.stop();
+            selectBrowserTarget(BrowserTarget.ADDRESS);
+        } else if (fullPage) {
+            exitBrowser();
+        } else {
+            selectBrowserTarget(BrowserTarget.FULL_PAGE);
+            if (ninjaWebView.needsReload()) tapPage();
+        }
+    }
+
+    private void clickPage() {
+        if (isFinishing() || !hasWindowFocus() || glassesKeyboard != null || ninjaWebView == null) return;
+        if (glassesMouse.isActive()) glassesMouse.click(ninjaWebView);
+        else tapPage();
     }
 
     private void goToPreviousPage() {
@@ -614,7 +641,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (glassesKeyboard != null && glassesKeyboard.dispatch(event)) return true;
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                handleGlassesBack();
+                cancelPageGesture(event.getEventTime());
+                InputDevice source = event.getDevice();
+                // The Rokid touchpad reports its own double-tap as a single Back key.
+                if (source != null && source.getName().startsWith("ROKID,PSOC-TP")) handlePageDoubleTap();
+                else handleGlassesBack();
             }
             return true;
         }
@@ -628,6 +659,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         int key = event.getKeyCode();
         if (key == KeyEvent.KEYCODE_MENU) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                cancelPageGesture(event.getEventTime());
                 if (glassesMouse.isActive()) toggleGlassesMouse();
                 holdBrowserControls();
             }
@@ -638,22 +670,52 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 || key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_SPACE;
         if (direction == 0 && !tap) return false;
         if (pageTouchActive || event.getEventTime() - lastPageTouch < 65) return true;
-        if (glassesMouse.isActive()) {
-            if (direction != 0 && directionKeys.take(event)) GlassesPageNavigation.scroll(ninjaWebView, direction);
-            if (tap && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()
-                    && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()) {
-                glassesMouse.click(ninjaWebView);
+        if (direction != 0) {
+            if (directionKeys.take(event)) {
+                cancelPageGesture(event.getEventTime());
+                if (glassesMouse.isActive()) GlassesPageNavigation.scroll(ninjaWebView, direction);
+                else moveSelection(direction);
             }
-        } else if (direction != 0) {
-            if (directionKeys.take(event)) moveSelection(direction);
         } else if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-            if (event.getEventTime() - event.getDownTime() >= android.view.ViewConfiguration.getLongPressTimeout()) {
-                holdBrowserControls();
+            long time = event.getEventTime();
+            if (time - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
+                cancelPageGesture(time);
+                if (!glassesMouse.isActive()) holdBrowserControls();
             } else {
-                tapPage();
+                handlePageKeyClick(event);
             }
         }
         return true;
+    }
+
+    private void handlePageKeyClick(KeyEvent event) {
+        int timeout = ViewConfiguration.getDoubleTapTimeout();
+        long gap = event.getDownTime() - pendingPageKeyUp;
+        boolean doubleClick = pendingPageKeyUp >= 0 && event.getKeyCode() == pendingPageKeyCode
+                && gap >= 0 && gap <= timeout;
+        cancelPendingPageKeyClick();
+        if (doubleClick) {
+            handlePageDoubleTap();
+        } else {
+            pendingPageKeyUp = event.getEventTime();
+            pendingPageKeyCode = event.getKeyCode();
+            screenHandler.postDelayed(confirmPageKeyClick, timeout);
+        }
+    }
+
+    private void cancelPendingPageKeyClick() {
+        pendingPageKeyUp = -1;
+        screenHandler.removeCallbacks(confirmPageKeyClick);
+    }
+
+    private void cancelPageGesture(long time) {
+        cancelPendingPageKeyClick();
+        MotionEvent event = MotionEvent.obtain(time, time, MotionEvent.ACTION_CANCEL, pageTouchX, pageTouchY, 0);
+        try {
+            pageGestures.onTouchEvent(event);
+        } finally {
+            event.recycle();
+        }
     }
 
     @Override
@@ -664,60 +726,35 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (!touchpad || ninjaWebView == null || glassesKeyboard != null || customView != null) {
             return super.dispatchTouchEvent(event);
         }
-        if (glassesMouse.isActive()) return dispatchMouseTouch(event);
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+        int action = event.getActionMasked();
+        boolean mouse = glassesMouse.isActive();
+        if (action == MotionEvent.ACTION_DOWN) {
+            cancelPendingPageKeyClick();
             pageTouchActive = true;
             pageTouchHeld = false;
             pageTouchX = event.getX();
             pageTouchY = event.getY();
+            mouseSwipeDirection = 0;
         }
         if (!pageTouchActive) return super.dispatchTouchEvent(event);
-        pageGestures.onTouchEvent(event);
-        if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+        float x = event.getX() - pageTouchX;
+        float y = event.getY() - pageTouchY;
+        float distance = Math.abs(x) > Math.abs(y) ? x : y;
+        int direction = Math.abs(distance) >= glassesPixels(24) ? (distance > 0 ? 1 : -1) : 0;
+        if (mouse && mouseSwipeDirection == 0) mouseSwipeDirection = direction;
+        if (action == MotionEvent.ACTION_UP && (Math.hypot(x, y) > ViewConfiguration.get(this).getScaledTouchSlop()
+                || (mouse && event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()))) {
+            cancelPageGesture(event.getEventTime());
+        } else {
+            pageGestures.onTouchEvent(event);
+        }
+        if (action == MotionEvent.ACTION_UP) {
             pageTouchActive = false;
             lastPageTouch = event.getEventTime();
-            float x = event.getX() - pageTouchX;
-            float y = event.getY() - pageTouchY;
-            float distance = Math.abs(x) > Math.abs(y) ? x : y;
-            if (!pageTouchHeld && Math.abs(distance) >= glassesPixels(24)) {
-                int direction = distance > 0 ? 1 : -1;
-                if (directionKeys.takeTouch(direction, event.getDownTime(), event.getEventTime())) moveSelection(direction);
-            }
-        } else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-            pageTouchActive = false;
-        }
-        return true;
-    }
-
-    private boolean dispatchMouseTouch(MotionEvent event) {
-        int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) {
-            pageTouchActive = true;
-            pageTouchX = event.getX();
-            pageTouchY = event.getY();
-            mouseSwipeDirection = 0;
-            mouseTouchMoved = false;
-        } else if (pageTouchActive && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP)) {
-            float x = event.getX() - pageTouchX;
-            float y = event.getY() - pageTouchY;
-            float distance = Math.abs(x) > Math.abs(y) ? x : y;
-            if (Math.abs(distance) > ViewConfiguration.get(this).getScaledTouchSlop()) {
-                mouseTouchMoved = true;
-            }
-            if (mouseSwipeDirection == 0 && Math.abs(distance) >= glassesPixels(24)) {
-                mouseSwipeDirection = distance > 0 ? 1 : -1;
-            }
-            if (action == MotionEvent.ACTION_UP) {
-                pageTouchActive = false;
-                lastPageTouch = event.getEventTime();
-                if (mouseSwipeDirection != 0) {
-                    if (directionKeys.takeTouch(mouseSwipeDirection, event.getDownTime(), event.getEventTime())) {
-                        GlassesPageNavigation.scroll(ninjaWebView, mouseSwipeDirection);
-                    }
-                } else if (!mouseTouchMoved && event.getEventTime() - event.getDownTime()
-                        < ViewConfiguration.getLongPressTimeout()) {
-                    glassesMouse.click(ninjaWebView);
-                }
+            int swipe = mouse ? mouseSwipeDirection : direction;
+            if (!pageTouchHeld && swipe != 0 && directionKeys.takeTouch(swipe, event.getDownTime(), event.getEventTime())) {
+                if (mouse) GlassesPageNavigation.scroll(ninjaWebView, swipe);
+                else moveSelection(swipe);
             }
         } else if (action == MotionEvent.ACTION_CANCEL) {
             pageTouchActive = false;
@@ -751,43 +788,16 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case BACK -> selectBrowserTarget(direction < 0 ? BrowserTarget.MENU : BrowserTarget.REFRESH);
             case REFRESH -> selectBrowserTarget(direction < 0 ? BrowserTarget.BACK : BrowserTarget.MOUSE);
             case MOUSE -> selectBrowserTarget(direction < 0 ? BrowserTarget.REFRESH : BrowserTarget.SCROLL);
-            case SCROLL -> {
+            case SCROLL, FULL_PAGE -> {
                 updateToolbarSelection();
                 GlassesPageNavigation.scroll(ninjaWebView, direction);
             }
-            case SELECT -> moveOnPage(direction);
         }
     }
 
     private void selectBrowserTarget(BrowserTarget target) {
-        if (browserTarget != target) {
-            if (browserTarget == BrowserTarget.SELECT) GlassesPageNavigation.clear(ninjaWebView);
-            browserTarget = target;
-            pageNavigationGeneration++;
-        }
+        browserTarget = target;
         updateToolbarSelection();
-    }
-
-    private void startSelection() {
-        selectBrowserTarget(BrowserTarget.SELECT);
-        moveOnPage(1);
-    }
-
-    private void moveOnPage(int direction) {
-        NinjaWebView web = ninjaWebView;
-        int generation = pageNavigationGeneration;
-        GlassesPageNavigation.move(web, direction, result -> {
-            if (!isCurrentPage(web, generation)) return;
-            if ("native".equals(result)) {
-                sendWebKey(web, KeyEvent.KEYCODE_TAB, direction < 0 ? KeyEvent.META_SHIFT_ON : 0);
-            } else if ("controls".equals(result) || "empty".equals(result)) {
-                selectBrowserTarget(BrowserTarget.SCROLL);
-                if ("empty".equals(result)) {
-                    if (fullPage) CatToast.show(this, R.string.rokid_no_links);
-                    ((TextView) findViewById(R.id.rokid_hint)).setText(R.string.rokid_no_links);
-                }
-            }
-        });
     }
 
     private void tapPage() {
@@ -807,46 +817,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case BACK -> goToPreviousPage();
             case REFRESH -> reloadWebview();
             case MOUSE -> toggleGlassesMouse();
-            case SCROLL -> {
+            case SCROLL, FULL_PAGE -> {
                 if (ninjaWebView.needsReload()) {
                     ninjaWebView.reload();
                     updateToolbarSelection();
-                } else startSelection();
+                }
             }
-            case SELECT -> tapWebPage();
         }
-    }
-
-    private void tapWebPage() {
-        NinjaWebView web = ninjaWebView;
-        int generation = pageNavigationGeneration;
-        GlassesPageNavigation.activate(web, result -> {
-            if (!isCurrentPage(web, generation)) return;
-            if ("edit".equals(result)) {
-                if (!web.hasFocus()) web.requestFocus();
-                if (!web.openGlassesEditor()) web.postDelayed(() -> {
-                    if (isCurrentPage(web, generation)) web.openGlassesEditor();
-                }, 100);
-            } else if ("native".equals(result)) {
-                if (!web.openGlassesEditor()) sendWebKey(web, KeyEvent.KEYCODE_ENTER, 0);
-            } else if ("controls".equals(result)) {
-                selectBrowserTarget(BrowserTarget.SCROLL);
-            }
-        });
-    }
-
-    private boolean isCurrentPage(NinjaWebView web, int generation) {
-        return !isFinishing() && browserTarget == BrowserTarget.SELECT
-                && web == ninjaWebView && generation == pageNavigationGeneration;
-    }
-
-    private void sendWebKey(NinjaWebView web, int code, int modifiers) {
-        web.requestFocus();
-        long now = SystemClock.uptimeMillis();
-        web.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, modifiers,
-                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD));
-        web.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, modifiers,
-                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD));
     }
 
     @Override
@@ -881,6 +858,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     @Override
     protected void onPause() {
+        cancelPageGesture(SystemClock.uptimeMillis());
         if (glassesMouse.isActive()) toggleGlassesMouse();
         super.onPause();
     }
@@ -997,8 +975,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     public synchronized void showAlbum(final AlbumController controller) {
         if (controller == null) return;
         closeGlassesKeyboard();
-        if (browserTarget == BrowserTarget.SELECT) selectBrowserTarget(BrowserTarget.SCROLL);
-        pageNavigationGeneration++;
 
         // 1. Tab-Status umschalten
         if (currentAlbumController != null) currentAlbumController.deactivate();
@@ -1718,8 +1694,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     public void pageStarted() {
         closeGlassesKeyboard();
-        if (browserTarget == BrowserTarget.SELECT) selectBrowserTarget(BrowserTarget.SCROLL);
-        pageNavigationGeneration++;
     }
 
     private void holdBrowserControls() {
@@ -1730,7 +1704,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void showBrowserMenu() {
         if (ninjaWebView == null || (dialog_overflow != null && dialog_overflow.isShowing())) return;
-        if (browserTarget == BrowserTarget.SELECT) selectBrowserTarget(BrowserTarget.SCROLL);
         String url = ninjaWebView.getAlbumUrl();
         showOverflow(null, 0, ninjaWebView.getTitle(), url, null, null, 0);
     }
@@ -1739,7 +1712,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         List<MenuItemOverflow> actions = new ArrayList<>();
         actions.add(new MenuItemOverflow(getString(R.string.rokid_scroll), R.drawable.icon_down,
                 () -> selectBrowserTarget(BrowserTarget.SCROLL)));
-        actions.add(new MenuItemOverflow(getString(R.string.rokid_select), R.drawable.icon_web, this::startSelection));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_address), R.drawable.icon_search, this::openGlassesAddress));
         if (ninjaWebView.canGoBack() || hasParentTab()) {
             actions.add(new MenuItemOverflow(getString(R.string.rokid_previous_page), R.drawable.icon_browser_back, () -> {
@@ -2089,8 +2061,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void updatePageBounds() {
-        boolean reading = browserTarget == BrowserTarget.SCROLL || browserTarget == BrowserTarget.SELECT;
-        boolean expand = reading && !glassesMouse.isActive() && !sp.getBoolean(PIN_TOOLBAR, false)
+        boolean reading = browserTarget == BrowserTarget.FULL_PAGE
+                || (browserTarget == BrowserTarget.SCROLL && !sp.getBoolean(PIN_TOOLBAR, false));
+        boolean expand = reading && !glassesMouse.isActive()
                 && (searchOnSiteLayout == null || searchOnSiteLayout.getVisibility() != VISIBLE)
                 && (ninjaWebView == null || !ninjaWebView.needsReload());
         if (expand == fullPage) return;
@@ -2108,16 +2081,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void updateToolbarSelection() {
         updatePageBounds();
         int hint = switch (browserTarget) {
-            case ADDRESS -> sp.getBoolean(PIN_TOOLBAR, false)
-                    ? R.string.rokid_pinned_hint : R.string.rokid_address_hint;
+            case ADDRESS -> R.string.rokid_address_hint;
             case MICROPHONE -> R.string.rokid_voice_search;
             case MENU -> R.string.rokid_browser_menu;
             case BACK -> R.string.rokid_previous_page;
             case REFRESH -> R.string.rokid_refresh_page;
             case MOUSE -> R.string.rokid_mouse_on;
-            case SCROLL -> ninjaWebView != null && ninjaWebView.needsReload()
+            case SCROLL, FULL_PAGE -> ninjaWebView != null && ninjaWebView.needsReload()
                     ? R.string.rokid_reload_tab : R.string.rokid_scroll_hint;
-            case SELECT -> R.string.rokid_select_hint;
         };
         ((TextView) findViewById(R.id.rokid_hint)).setText(glassesMouse.isActive() ? R.string.rokid_mouse_hint : hint);
         findViewById(R.id.appBar).setSelected(browserTarget == BrowserTarget.ADDRESS);
@@ -3595,7 +3566,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         String title = lost.getAlbumTitle();
         if (visible) {
             closeGlassesKeyboard();
-            pageNavigationGeneration++;
             currentAlbumController = null;
             ninjaWebView = null;
         }

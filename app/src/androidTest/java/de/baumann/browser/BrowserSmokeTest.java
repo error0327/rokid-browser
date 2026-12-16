@@ -34,6 +34,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     private String browserSize;
     private String fullPageSize;
     private boolean saveScreenshots;
+    private boolean navigationOnly;
     private long websiteDecodeMs;
     private long searchDecodeMs;
 
@@ -41,11 +42,16 @@ public final class BrowserSmokeTest extends Instrumentation {
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         saveScreenshots = arguments != null && "true".equals(arguments.getString("saveScreenshots"));
+        navigationOnly = arguments != null && "true".equals(arguments.getString("navigationOnly"));
         start();
     }
 
     @Override
     public void onStart() {
+        if (navigationOnly) {
+            runNavigationChecks();
+            return;
+        }
         Bundle result = new Bundle();
         Activity browser = null;
         int resultCode = Activity.RESULT_CANCELED;
@@ -67,10 +73,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertEquals("launcher label", "Lens Navigator", getTargetContext().getApplicationInfo()
                     .loadLabel(getTargetContext().getPackageManager()).toString());
             getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
-            Intent launch = new Intent(Intent.ACTION_MAIN)
-                    .setClass(getTargetContext(), BrowserActivity.class)
-                    .addCategory(Intent.CATEGORY_LAUNCHER)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent launch = browserLaunchIntent();
             browser = startActivitySync(launch);
             Activity activity = browser;
             SystemClock.sleep(1000);
@@ -125,27 +128,12 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertToolbarSelection(activity, R.id.appBar);
             assertEquals("form is still present", "true", evaluate(web, "!!document.getElementById('link')"));
             press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER);
-            String first = evaluate(web, "document.querySelector('[data-lens-navigator-selected]')?.id");
-            if (!"\"link\"".equals(first)) throw new AssertionError("Unexpected target " + first + " " +
-                    evaluate(web, "[scrollY,...Array.from(document.querySelectorAll('a,button'),e=>[e.id,e.getBoundingClientRect().top])]"));
-            assertEquals("selected link has a bright focus ring", "\"rgb(112, 255, 138)\"",
-                    evaluate(web, "getComputedStyle(document.querySelector('[data-lens-navigator-ring]')).borderColor"));
-            press(KeyEvent.KEYCODE_DPAD_CENTER);
-            assertEquals("tap opens highlighted link", "\"#destination\"", evaluate(web, "location.hash"));
-            evaluate(web, "history.back()");
-            SystemClock.sleep(400);
-            evaluate(web, "window.scrollTo(0,0)");
-            if ("null".equals(evaluate(web, "document.querySelector('[data-lens-navigator-selected]')"))) {
-                press(KeyEvent.KEYCODE_DPAD_CENTER);
-            }
-            press(KeyEvent.KEYCODE_DPAD_RIGHT);
-            assertEquals("forward swipe highlights next button", "\"button\"", evaluate(web, "document.querySelector('[data-lens-navigator-selected]')?.id"));
-            press(KeyEvent.KEYCODE_DPAD_LEFT);
-            assertEquals("reverse swipe highlights previous link", "\"link\"", evaluate(web, "document.querySelector('[data-lens-navigator-selected]')?.id"));
-            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
-            assertEquals("tap activates highlighted button", "\"yes\"", evaluate(web, "document.body.dataset.clicked"));
+            verifyFullPage(activity, web);
+            assertEquals("reading does not select a link or button", "null", evaluate(web,
+                    "document.querySelector('[data-lens-navigator-selected], [data-lens-navigator-ring]')"));
+            assertEquals("single click while reading leaves the link alone", "\"\"", evaluate(web, "location.hash"));
             verifyMouseClick(activity, web);
-            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
+            tapWebField(web, "name");
             assertKeyboard(activity);
             assertImeHidden(web);
             typeA();
@@ -171,14 +159,14 @@ public final class BrowserSmokeTest extends Instrumentation {
             verifyVoiceSearch(activity, web);
             assertExitedAfterBack(activity);
             waitForIdleSync();
-            assertExitedAfterDoubleTap(launch, savedDisplayOffset);
+            verifyDisplayPositionRestored(launch, savedDisplayOffset);
             result.putString("stream", "\nPASS: toolbar " + browserSize + ", full page " + fullPageSize + ", page zoom and wide page fit, "
                     + "Back, Forward and Refresh, icon and HUD focus, "
                     + "nested scrolling, visible controls, browser menu and display position, "
                     + "top-level Go, five-second display idle and wake, one-minute and Keep awake choices, "
                     + "English Turbo dictation in a website field and in Google search, mobile and desktop defaults, "
                     + "late quiet speech with the display awake, page navigation, mouse click, gyroscope mouse mode, "
-                    + "one step per swipe, direct exit\n"
+                    + "one step per swipe and direct exit\n"
                     + "English fixture transcription on the emulator (after recording) "
                     + websiteDecodeMs + " ms in a website and " + searchDecodeMs + " ms in address search\n");
             resultCode = Activity.RESULT_OK;
@@ -186,6 +174,36 @@ public final class BrowserSmokeTest extends Instrumentation {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
         } finally {
             restore.commit();
+        }
+        finish(resultCode, result);
+    }
+
+    private Intent browserLaunchIntent() {
+        return new Intent(Intent.ACTION_MAIN)
+                .setClass(getTargetContext(), BrowserActivity.class)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    private void runNavigationChecks() {
+        Bundle result = new Bundle();
+        int resultCode = Activity.RESULT_CANCELED;
+        try {
+            Activity activity = startActivitySync(browserLaunchIntent());
+            NinjaWebView web = launchWebView(activity);
+            assertGoogleHome(activity, web);
+            verifyGlassesMouse(activity, web);
+            int rokidTouchpad = java.util.Arrays.stream(InputDevice.getDeviceIds())
+                    .filter(id -> {
+                        InputDevice device = InputDevice.getDevice(id);
+                        return device != null && device.getName().startsWith("ROKID,PSOC-TP");
+                    }).findFirst().orElse(-1);
+            verifyMouseExitSequence(activity, web, rokidTouchpad);
+            result.putString("stream", "\nPASS: single mouse click, mouse scrolling, double-click from mouse "
+                    + "to toolbar to full page, full-screen scrolling in both directions, and exit\n");
+            resultCode = Activity.RESULT_OK;
+        } catch (Throwable failure) {
+            result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
         }
         finish(resultCode, result);
     }
@@ -445,7 +463,8 @@ public final class BrowserSmokeTest extends Instrumentation {
     private void press(int... keys) {
         for (int key : keys) {
             sendKeyDownUpSync(key);
-            SystemClock.sleep(180);
+            SystemClock.sleep(key == KeyEvent.KEYCODE_DPAD_CENTER
+                    ? android.view.ViewConfiguration.getDoubleTapTimeout() + 80 : 180);
         }
     }
 
@@ -483,14 +502,63 @@ public final class BrowserSmokeTest extends Instrumentation {
         assertExiting(activity, "Back on the toolbar");
     }
 
-    private void assertExitedAfterDoubleTap(Intent launch, int expectedDisplayOffset) throws Exception {
+    private void verifyDisplayPositionRestored(Intent launch, int expectedDisplayOffset) throws Exception {
         Activity reopened = startActivitySync(new Intent(launch));
-        SystemClock.sleep(700);
         if (displayOffset(reopened) != expectedDisplayOffset) throw new AssertionError("Display position did not restore");
-        touchpadGesture(reopened, 240, 240);
-        SystemClock.sleep(90);
-        touchpadGesture(reopened, 240, 240);
-        assertExiting(reopened, "Touchpad double-tap");
+        runOnMainSync(reopened::finish);
+    }
+
+    private void verifyMouseExitSequence(Activity activity, NinjaWebView web, int rokidTouchpad) throws Exception {
+        SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity);
+        boolean hadPin = prefs.contains("glasses_pin_toolbar");
+        boolean pin = prefs.getBoolean("glasses_pin_toolbar", false);
+        try {
+            prefs.edit().putBoolean("glasses_pin_toolbar", true).commit();
+            loadMousePage(web);
+            View mouse = activity.findViewById(R.id.rokid_omnibox_mouse);
+            runOnMainSync(mouse::performClick);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_mouse);
+
+            doubleTouchpadTap(activity, rokidTouchpad);
+            assertToolbarSelection(activity, R.id.appBar);
+            assertEquals("double-tap released the mouse", activity.getString(R.string.rokid_mouse_on),
+                    mouse.getContentDescription().toString());
+
+            doubleTouchpadTap(activity, rokidTouchpad);
+            verifyFullPage(activity, web);
+            assertEquals("double-taps did not click a website control", "null", evaluate(web, "target.dataset.taps"));
+            assertEquals("opening full screen retains the scroll position", "0", evaluate(web, "Math.round(scrollY)"));
+            verticalTouchpadSwipe(activity, 100, 360);
+            String down = evaluate(web, "Math.round(scrollY)");
+            if (Integer.parseInt(down) <= 0) throw new AssertionError("Down swipe left full-screen scroll at " + down);
+            verticalTouchpadSwipe(activity, 360, 100);
+            assertEquals("full page scrolls up", "0", evaluate(web, "Math.round(scrollY)"));
+
+            doubleTouchpadTap(activity, rokidTouchpad);
+            assertExiting(activity, "Double-tap in the full-screen page");
+        } finally {
+            var restore = prefs.edit();
+            if (hadPin) restore.putBoolean("glasses_pin_toolbar", pin);
+            else restore.remove("glasses_pin_toolbar");
+            restore.commit();
+        }
+    }
+
+    private void doubleTouchpadTap(Activity activity, int rokidTouchpad) {
+        if (rokidTouchpad < 0) {
+            touchpadGesture(activity, 240, 240);
+            SystemClock.sleep(90);
+            touchpadGesture(activity, 240, 240);
+        } else {
+            runOnMainSync(() -> {
+                long now = SystemClock.uptimeMillis();
+                activity.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK,
+                        0, 0, rokidTouchpad, 158, 0, InputDevice.SOURCE_KEYBOARD));
+                activity.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK,
+                        0, 0, rokidTouchpad, 158, 0, InputDevice.SOURCE_KEYBOARD));
+            });
+        }
+        waitForIdleSync();
     }
 
     private void assertExiting(Activity activity, String action) {
@@ -527,47 +595,14 @@ public final class BrowserSmokeTest extends Instrumentation {
         verifyBrowserSize(activity);
         chooseMenuAction(activity, activity.getString(R.string.rokid_auto_hide));
         verifyFullPage(activity, web);
-        verifyVisibleSelection(activity, web);
+        verifyNestedScrolling(web);
         press(KeyEvent.KEYCODE_BACK);
         assertToolbarSelection(activity, R.id.appBar);
         verifyBrowserSize(activity);
         loadNavigationPage(web);
     }
 
-    private void verifyVisibleSelection(Activity activity, NinjaWebView web) throws Exception {
-        evaluate(web, """
-                document.body.innerHTML = `
-                    <a href="#off">Off screen</a>
-                    <div style="height:100vh"></div>
-                    <button style="position:absolute;top:110vh">Covered</button>
-                    <button id=top style="position:absolute;top:110vh;width:90vw"
-                       onclick="this.textContent='Opened'">Top</button>
-                    <a id=bottom href="#end" style="position:absolute;top:130vh">Bottom</a>
-                    <div style="height:150vh"></div>`;
-                """);
-        SystemClock.sleep(200);
-        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN);
-        String scroll = evaluate(web, "Math.round(scrollY)");
-        if (Integer.parseInt(scroll) < 250) throw new AssertionError("Unexpected initial scroll " + evaluate(web,
-                "[scrollY, document.scrollingElement.scrollHeight, innerHeight, document.activeElement.tagName]"));
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
-        verifyFullPage(activity, web);
-        String target = evaluate(web, "document.querySelector('[data-lens-navigator-selected]')?.id");
-        if (!"\"top\"".equals(target)) {
-            throw new AssertionError("Bad visible target " + target + " at " + evaluate(web, """
-                    [scrollY,innerHeight,visualViewport.height, ...Array.from(document.querySelectorAll('button,a'),
-                        e=>[e.id, e.getBoundingClientRect().top, e.getBoundingClientRect().left])]
-                    """));
-        }
-        press(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertEquals("second visible item", "\"bottom\"", evaluate(web, "document.querySelector('[data-lens-navigator-selected]')?.id"));
-        press(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertEquals("back to the visible button", "\"top\"", evaluate(web, "document.querySelector('[data-lens-navigator-selected]')?.id"));
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("visible button activated", "\"Opened\"", evaluate(web, "document.getElementById('top').textContent"));
-        press(KeyEvent.KEYCODE_BACK);
-        assertEquals("leaving selection retains reading position", scroll, evaluate(web, "Math.round(scrollY)"));
-        assertEquals("no stale selection", "null", evaluate(web, "document.querySelector('[data-lens-navigator-selected]')"));
+    private void verifyNestedScrolling(NinjaWebView web) throws Exception {
         evaluate(web, """
                 document.body.innerHTML = '<div id="panel" style="height:100vh;overflow:auto">' +
                   '<div style="height:220vh"></div></div>';
@@ -575,14 +610,6 @@ public final class BrowserSmokeTest extends Instrumentation {
         SystemClock.sleep(200);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("scroll nested panel", "true", evaluate(web, "document.getElementById('panel').scrollTop > 0"));
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
-        AtomicReference<String> hint = new AtomicReference<>();
-        for (int tries = 0; tries < 20; tries++) {
-            runOnMainSync(() -> hint.set(((TextView) activity.findViewById(R.id.rokid_hint)).getText().toString()));
-            if (activity.getString(R.string.rokid_no_links).equals(hint.get())) break;
-            SystemClock.sleep(50);
-        }
-        assertEquals("empty panel hint", activity.getString(R.string.rokid_no_links), hint.get());
         press(KeyEvent.KEYCODE_DPAD_UP);
         String panel = evaluate(web, "document.getElementById('panel').scrollTop");
         if (Double.parseDouble(panel) > 0.5) throw new AssertionError("Panel stayed at " + panel);
@@ -1168,20 +1195,15 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void verifyGlassesMouse(Activity activity, NinjaWebView web) throws Exception {
-        runOnMainSync(() -> web.loadDataWithBaseURL("https://mouse.test/", """
-                <!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
-                <body style="margin:0;background:black;height:2000px">
-                <button id=target style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:100px;height:72px"
-                    onclick="this.dataset.taps=Number(this.dataset.taps||0)+1">Click target</button>
-                """, "text/html", "UTF-8", null));
-        SystemClock.sleep(750);
+        loadMousePage(web);
         View mouse = activity.findViewById(R.id.rokid_omnibox_mouse);
         runOnMainSync(mouse::performClick);
         assertToolbarSelection(activity, R.id.rokid_omnibox_mouse);
         assertEquals("mouse mode button", activity.getString(R.string.rokid_mouse_off),
                 mouse.getContentDescription().toString());
+        saveScreenshot("rokid_mouse_mode.png");
         touchpadGesture(activity, 120, 120);
-        SystemClock.sleep(150);
+        SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout() + 120);
         assertEquals("one touchpad tap clicks the centered page target", "\"1\"", evaluate(web, "target.dataset.taps"));
 
         runOnMainSync(() -> {
@@ -1200,8 +1222,29 @@ public final class BrowserSmokeTest extends Instrumentation {
         press(KeyEvent.KEYCODE_BACK);
         assertEquals("Back exits mouse mode", activity.getString(R.string.rokid_mouse_on),
                 mouse.getContentDescription().toString());
-        for (int i = 0; i < 5; i++) press(KeyEvent.KEYCODE_DPAD_LEFT);
+        runOnMainSync(mouse::performClick);
+        runOnMainSync(() -> {
+            long now = SystemClock.uptimeMillis();
+            dispatchCenterClick(activity, now);
+            dispatchCenterClick(activity, now + 100);
+        });
         assertToolbarSelection(activity, R.id.appBar);
+        assertEquals("double-click from a button does not click the site", "\"1\"", evaluate(web, "target.dataset.taps"));
+    }
+
+    private void dispatchCenterClick(Activity activity, long time) {
+        activity.dispatchKeyEvent(new KeyEvent(time, time, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        activity.dispatchKeyEvent(new KeyEvent(time, time + 25, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+    }
+
+    private void loadMousePage(NinjaWebView web) {
+        runOnMainSync(() -> web.loadDataWithBaseURL("https://mouse.test/", """
+                <!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
+                <body style="margin:0;background:black;height:2000px">
+                <button id=target style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:150px;height:80px"
+                    onclick="this.dataset.taps=Number(this.dataset.taps||0)+1">Click target</button>
+                """, "text/html", "UTF-8", null));
+        SystemClock.sleep(750);
     }
 
     private void verifyMouseClick(Activity activity, NinjaWebView web) throws Exception {
