@@ -16,11 +16,11 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Choose a voice model | Hold to open the browser menu, then choose **Voice model**. **Fast English** is the default. **Whisper Small** and **Whisper Turbo** are also available. |
 | Change the timeouts | Hold and choose **Timing settings**. **Screen timeout** can blank the browser after 5, 10, 15, 20, 30, 45, or 60 seconds. Tap or swipe to return to your page. Choose **Keep awake** for continuous display or **Device default** to use the glasses’ screen timeout. **Voice search timeout** gives you time to start speaking and caps the length of your query. |
 | Set the default website view | In **Settings → Default website view**, choose **Mobile** or **Desktop**. The same selector is available directly from the glasses menu. |
-| Read in full screen | Choose **Full screen** on the toolbar. With the toolbar set to auto-hide, opening a search or URL also starts here. Swipe forward to scroll down half a screen or backward to scroll up. |
+| Read in full screen | Choose **Full screen** on the toolbar. The head-controlled pointer appears automatically. Swipe forward to scroll down half a screen or backward to scroll up. With the toolbar set to auto-hide, searches and URLs opened with **Go** also start in full screen with the pointer ready. |
 | Return to the toolbar or exit | Double-tap in full screen to show the toolbar with **Menu** selected. Tap once to open the menu. Double-tap on the toolbar to exit the browser. |
 | Change the page size | Hold and choose **Page zoom**. Choose 75% or 50% for more content, 100% for the default, or 120% or 150% for a larger view. **Text size** adjusts only the lettering. |
 | Keep the controls on screen | Hold and choose **Keep toolbar visible**. Choose **Hide toolbar while reading** to return to full screen. |
-| Follow a link or use a form | Select **Mouse** to the right of **Refresh**. Move your head to point, then tap once to click. In a text field, the pointer hides while the glasses keyboard is open and returns when it closes. Swipe up or down to scroll. |
+| Follow a link or use a form | In full screen, move your head to point and tap once to click. With the toolbar visible, choose **Mouse** first. The pointer hides while the glasses keyboard is open and returns when it closes or you choose **Go** in full screen. |
 | Leave Mouse mode | Double-tap to release the mouse and return to the toolbar. |
 | Return to a previous site | Choose the toolbar’s back arrow or hold and choose **Previous page**. **Forward** appears in the menu when available. |
 | Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |

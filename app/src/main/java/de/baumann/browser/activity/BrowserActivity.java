@@ -406,7 +406,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 return true;
             }
             @Override public void onLongPress(MotionEvent event) {
-                if (glassesMouse.isActive()) return;
+                if (isToolbarMouseActive()) return;
                 pageTouchHeld = true;
                 if (!isFinishing() && hasWindowFocus()) holdBrowserControls();
             }
@@ -582,7 +582,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (adjustingDisplay) finishDisplayAdjustment(false);
         else if (glassesKeyboard != null) closeGlassesKeyboard();
         else if (customView != null || fullscreenHolder != null || searchOnSiteLayout.isShown()) goToPreviousPage();
-        else if (glassesMouse.isActive()) toggleGlassesMouse();
+        else if (isToolbarMouseActive()) toggleGlassesMouse();
         else if (browserTarget == BrowserTarget.SCROLL || browserTarget == BrowserTarget.FULL_PAGE) {
             selectBrowserTarget(BrowserTarget.ADDRESS);
         }
@@ -593,11 +593,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (!hasWindowFocus() || isFinishing() || ninjaWebView == null) return;
         if (adjustingDisplay || searchOnSiteLayout.isShown() || glassesKeyboard != null) {
             handleGlassesBack();
+        } else if (fullPage) {
+            selectBrowserTarget(BrowserTarget.MENU);
         } else if (glassesMouse.isActive()) {
             glassesMouse.stop();
             selectBrowserTarget(BrowserTarget.ADDRESS);
-        } else if (fullPage) {
-            selectBrowserTarget(BrowserTarget.MENU);
         } else {
             exitBrowser();
         }
@@ -660,7 +660,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (key == KeyEvent.KEYCODE_MENU) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
                 cancelPageGesture(event.getEventTime());
-                if (glassesMouse.isActive()) toggleGlassesMouse();
+                if (isToolbarMouseActive()) toggleGlassesMouse();
                 holdBrowserControls();
             }
             return true;
@@ -680,7 +680,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             long time = event.getEventTime();
             if (time - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
                 cancelPageGesture(time);
-                if (!glassesMouse.isActive()) holdBrowserControls();
+                if (!isToolbarMouseActive()) holdBrowserControls();
             } else {
                 handlePageKeyClick(event);
             }
@@ -743,7 +743,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         int direction = Math.abs(distance) >= glassesPixels(24) ? (distance > 0 ? 1 : -1) : 0;
         if (mouse && mouseSwipeDirection == 0) mouseSwipeDirection = direction;
         if (action == MotionEvent.ACTION_UP && (Math.hypot(x, y) > ViewConfiguration.get(this).getScaledTouchSlop()
-                || (mouse && event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()))) {
+                || (isToolbarMouseActive() && event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()))) {
             cancelPageGesture(event.getEventTime());
         } else {
             pageGestures.onTouchEvent(event);
@@ -760,6 +760,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             pageTouchActive = false;
         }
         return true;
+    }
+
+    private boolean isToolbarMouseActive() {
+        return !fullPage && glassesMouse.isActive();
     }
 
     private void toggleGlassesMouse() {
@@ -865,12 +869,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             openGoogleHome();
         }
         if (ninjaWebView != null) ninjaWebView.refreshDefaultWebsiteView();
+        if (fullPage) glassesMouse.start();
     }
 
     @Override
     protected void onPause() {
         cancelPageGesture(SystemClock.uptimeMillis());
-        if (glassesMouse.isActive()) toggleGlassesMouse();
+        if (fullPage) glassesMouse.stop();
+        else if (glassesMouse.isActive()) toggleGlassesMouse();
         super.onPause();
     }
 
@@ -1552,14 +1558,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         search_input.setText(term);
         ((TextView) findViewById(R.id.appbar_URL)).setText(term);
         hideSearch();
-        selectBrowserTarget(BrowserTarget.SCROLL);
+        selectBrowserTarget(browserTarget == BrowserTarget.FULL_PAGE ? BrowserTarget.FULL_PAGE : BrowserTarget.SCROLL);
         String url = BrowserUnit.isURL(term) ? BrowserUnit.queryWrapper(this, term) : BrowserUnit.googleSearchUrl(term);
         ninjaWebView.loadUrl(url);
     }
 
     private void openGlassesAddress() {
         refreshScreenTimeout();
-        selectBrowserTarget(BrowserTarget.ADDRESS);
+        if (!fullPage) selectBrowserTarget(BrowserTarget.ADDRESS);
         initSearch();
         String url = ninjaWebView.getUrl();
         String query = googleQueryFromUrl(url);
@@ -2120,7 +2126,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void bindToolbarButton(int id, BrowserTarget target) {
         findViewById(id).setOnClickListener(view -> {
-            if (target != BrowserTarget.MOUSE && glassesMouse.isActive()) toggleGlassesMouse();
+            if (target != BrowserTarget.MOUSE && isToolbarMouseActive()) toggleGlassesMouse();
             selectBrowserTarget(target);
             tapPage();
         });
@@ -2129,7 +2135,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void updatePageBounds() {
         boolean reading = browserTarget == BrowserTarget.FULL_PAGE
                 || (browserTarget == BrowserTarget.SCROLL && !sp.getBoolean(PIN_TOOLBAR, false));
-        boolean expand = reading && !glassesMouse.isActive()
+        boolean expand = reading
                 && (searchOnSiteLayout == null || searchOnSiteLayout.getVisibility() != VISIBLE)
                 && (ninjaWebView == null || !ninjaWebView.needsReload());
         if (expand == fullPage) return;
@@ -2142,6 +2148,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(hud);
         if (insets != null) applyDisplayInsets(hud, insets);
         else hud.requestApplyInsets();
+        if (fullPage) glassesMouse.start();
+        else glassesMouse.stop();
     }
 
     private void updateToolbarSelection() {

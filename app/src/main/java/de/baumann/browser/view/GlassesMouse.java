@@ -34,6 +34,9 @@ public final class GlassesMouse implements SensorEventListener {
         sensors = viewport.getContext().getSystemService(SensorManager.class);
         cursor = viewport.getContext().getDrawable(R.drawable.icon_glasses_cursor).mutate();
         cursorSize = cursor.getIntrinsicWidth();
+        viewport.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (active && !paused) updateCursor();
+        });
     }
 
     public boolean isActive() {
@@ -41,6 +44,7 @@ public final class GlassesMouse implements SensorEventListener {
     }
 
     public boolean start() {
+        if (active) return true;
         Sensor gyro = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
         if (gyro == null || !sensors.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME)) return false;
         active = true;

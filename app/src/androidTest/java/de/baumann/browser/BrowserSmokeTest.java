@@ -144,11 +144,12 @@ public final class BrowserSmokeTest extends Instrumentation {
             press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BACK);
             assertToolbarSelection(activity, R.id.appBar);
             assertEquals("form is still present", "true", evaluate(web, "!!document.getElementById('link')"));
-            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER);
+            press(KeyEvent.KEYCODE_DPAD_LEFT);
             verifyFullPage(activity, web);
+            assertPointerAttached(mousePointer(activity), true);
             assertEquals("reading does not select a link or button", "null", evaluate(web,
                     "document.querySelector('[data-lens-navigator-selected], [data-lens-navigator-ring]')"));
-            assertEquals("single click while reading leaves the link alone", "\"\"", evaluate(web, "location.hash"));
+            assertEquals("entering full screen leaves the link alone", "\"\"", evaluate(web, "location.hash"));
             verifyMouseClick(activity, web);
             tapWebField(web, "name");
             assertKeyboard(activity);
@@ -210,10 +211,11 @@ public final class BrowserSmokeTest extends Instrumentation {
             NinjaWebView web = launchWebView(activity);
             assertGoogleHome(activity, web);
             verifyGlassesMouse(activity, web);
-            verifyMouseWhileTyping(activity, web);
+            verifyMouseWhileTyping(activity, web, false);
+            verifyMouseWhileTyping(activity, web, true);
             verifyMouseExitSequence(activity, web, rokidTouchpad());
-            result.putString("stream", "\nPASS: Mouse click and scrolling, pointer hidden while typing and restored afterward, Full screen button and scrolling, "
-                    + "double-tap from full screen to toolbar, then exit\n");
+            result.putString("stream", "\nPASS: Mouse mode and full-screen typing, pointer restored after closing the keyboard and after Go, "
+                    + "full-screen scrolling, double-tap to the toolbar, then exit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -593,11 +595,14 @@ public final class BrowserSmokeTest extends Instrumentation {
                 throw new AssertionError("Voice search did not enter full screen");
             }
         });
+        var pointer = mousePointer(activity);
+        assertPointerAttached(pointer, true);
         String results = currentUrl(web);
         int touchpad = rokidTouchpad();
         doubleTouchpadTap(activity, touchpad);
         SystemClock.sleep(160);
         assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
+        assertPointerAttached(pointer, false);
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         originalMenu(activity);
         press(KeyEvent.KEYCODE_BACK);
@@ -632,6 +637,8 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertToolbarSelection(activity, R.id.rokid_omnibox_full_screen);
             press(KeyEvent.KEYCODE_DPAD_CENTER);
             verifyFullPage(activity, web);
+            var pointer = mousePointer(activity);
+            assertPointerAttached(pointer, true);
             assertEquals("double-taps did not click a website control", "null", evaluate(web, "target.dataset.taps"));
             assertEquals("opening full screen retains the scroll position", "0", evaluate(web, "Math.round(scrollY)"));
             verticalTouchpadSwipe(activity, 100, 360);
@@ -640,8 +647,18 @@ public final class BrowserSmokeTest extends Instrumentation {
             verticalTouchpadSwipe(activity, 360, 100);
             assertEquals("full page scrolls up", "0", evaluate(web, "Math.round(scrollY)"));
 
+            chooseMenuAction(activity, activity.getString(R.string.rokid_address));
+            assertKeyboard(activity);
+            assertPointerAttached(pointer, false);
+            typeA();
+            assertEquals("address before Go from full screen", "a", addressText(activity));
+            pressAddressGo();
+            assertGoogleResults(web, "a");
+            assertPointerAttached(pointer, true);
+
             doubleTouchpadTap(activity, rokidTouchpad);
             assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
+            assertPointerAttached(pointer, false);
             doubleTouchpadTap(activity, rokidTouchpad);
             assertExiting(activity, "Double-tap on the toolbar");
         } finally {
@@ -1420,7 +1437,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         SystemClock.sleep(750);
     }
 
-    private void verifyMouseWhileTyping(Activity activity, NinjaWebView web) throws Exception {
+    private void verifyMouseWhileTyping(Activity activity, NinjaWebView web, boolean fullScreen) throws Exception {
         runOnMainSync(() -> web.loadDataWithBaseURL("https://mouse.test/typing", """
                 <!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
                 <body style="margin:0;background:black;color:white;font:18px sans-serif">
@@ -1429,24 +1446,28 @@ public final class BrowserSmokeTest extends Instrumentation {
                 </div></body>
                 """, "text/html", "UTF-8", null));
         SystemClock.sleep(750);
-        var mouseField = BrowserActivity.class.getDeclaredField("glassesMouse");
-        mouseField.setAccessible(true);
-        var pointerField = mouseField.getType().getDeclaredField("cursor");
-        pointerField.setAccessible(true);
-        var pointer = (android.graphics.drawable.Drawable) pointerField.get(mouseField.get(activity));
-
-        runOnMainSync(() -> activity.findViewById(R.id.rokid_omnibox_mouse).performClick());
+        var pointer = mousePointer(activity);
+        int button = fullScreen ? R.id.rokid_omnibox_full_screen : R.id.rokid_omnibox_mouse;
+        runOnMainSync(() -> activity.findViewById(button).performClick());
         assertPointerAttached(pointer, true);
         touchpadGesture(activity, 120, 120);
         assertKeyboard(activity);
         assertPointerAttached(pointer, false);
         typeA();
         assertEquals("keyboard still types into the clicked field", "\"a\"", evaluate(web, "message.value"));
-        saveScreenshot("rokid_mouse_keyboard.png");
+        if (fullScreen) saveScreenshot("rokid_mouse_keyboard.png");
         press(KeyEvent.KEYCODE_BACK);
         assertPointerAttached(pointer, true);
         press(KeyEvent.KEYCODE_BACK);
         assertPointerAttached(pointer, false);
+    }
+
+    private android.graphics.drawable.Drawable mousePointer(Activity activity) throws ReflectiveOperationException {
+        var mouseField = BrowserActivity.class.getDeclaredField("glassesMouse");
+        mouseField.setAccessible(true);
+        var pointerField = mouseField.getType().getDeclaredField("cursor");
+        pointerField.setAccessible(true);
+        return (android.graphics.drawable.Drawable) pointerField.get(mouseField.get(activity));
     }
 
     private void assertPointerAttached(android.graphics.drawable.Drawable pointer, boolean expected) {
