@@ -461,9 +461,12 @@ public final class BrowserSmokeTest extends Instrumentation {
         try {
             SystemClock.sleep(350);
             assertKeyboard(activity);
-            sendStringSync("example.com");
+            sendStringSync("example");
+            // Wrap back past Go to Tools and choose .com.
+            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER);
+            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
             assertEquals("website address before Go", "example.com", addressText(activity));
-            pressAddressGo();
+            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER);
             if (!request.await(8, TimeUnit.SECONDS)) throw new AssertionError("Go did not request the typed address");
             assertEquals("Go opens a typed website directly", firstPage, requestedUrl.get());
             assertEquals("Go loaded the typed website", firstPage, finishedPages.poll(8, TimeUnit.SECONDS));
@@ -1456,6 +1459,14 @@ public final class BrowserSmokeTest extends Instrumentation {
         typeA();
         assertEquals("keyboard still types into the clicked field", "\"a\"", evaluate(web, "message.value"));
         if (fullScreen) saveScreenshot("rokid_mouse_keyboard.png");
+        // Website fields also have Mic after Go. Select Tools, then .co. and keep typing.
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_CENTER);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("website suffix includes the trailing dot", "\"a.co.\"", evaluate(web, "message.value"));
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("typing continues after the suffix", "\"a.co.u\"", evaluate(web, "message.value"));
         press(KeyEvent.KEYCODE_BACK);
         assertPointerAttached(pointer, true);
         press(KeyEvent.KEYCODE_BACK);

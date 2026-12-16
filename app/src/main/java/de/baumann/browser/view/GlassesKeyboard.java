@@ -16,6 +16,8 @@ import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -29,8 +31,8 @@ public final class GlassesKeyboard {
     // Digits and punctuation adapted from TvKeyboardLayouts.kt. See THIRD_PARTY_NOTICES.md.
     private static final String[] SYMBOLS = {"12345", "67890", "-_.,:", "/?&=#", "@%+!'",
             "$*()\"", "[\\]{}","<>;^|","~`"};
-    private static final String[] TOOLS = {"Space", "Delete", "Shift", "123 / ABC", "←", "→", "Done", "Close"};
-    private static final String[] SEARCH_TOOLS = {"Space", "Delete", "Shift", "123 / ABC", "←", "→", "Voice", "Done", "Close"};
+    private static final String DOT_COM = ".com";
+    private static final String DOT_CO_DOT = ".co.";
 
     private final View editor;
     private final InputConnection connection;
@@ -45,6 +47,7 @@ public final class GlassesKeyboard {
     private final TextView title;
     private final TextView hint;
     private final boolean numeric;
+    private final String[] tools;
     private final GlassesDirectionKeys directionKeys = new GlassesDirectionKeys();
     private boolean symbols;
     private boolean shifted;
@@ -71,6 +74,14 @@ public final class GlassesKeyboard {
         int inputClass = info.inputType & InputType.TYPE_MASK_CLASS;
         numeric = inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE;
         symbols = numeric;
+
+        ArrayList<String> actions = new ArrayList<>();
+        Collections.addAll(actions, "Space", "Delete");
+        if (!numeric) Collections.addAll(actions, DOT_COM, DOT_CO_DOT);
+        Collections.addAll(actions, "Shift", "123 / ABC", "←", "→");
+        if (voice != null && !webDictation) actions.add("Voice");
+        Collections.addAll(actions, "Done", "Close");
+        tools = actions.toArray(new String[0]);
 
         Context context = editor.getContext();
         LinearLayout panel = new LinearLayout(context);
@@ -196,7 +207,7 @@ public final class GlassesKeyboard {
 
     private String[] options() {
         String[] groups = groups();
-        if (group == groups.length) return voice == null || webDictation ? TOOLS : SEARCH_TOOLS;
+        if (group == groups.length) return tools;
         if (group >= 0) {
             String chars = shifted && !symbols ? groups[group].toUpperCase(Locale.ROOT) : groups[group];
             return chars.chars().mapToObj(c -> Character.toString((char) c)).toArray(String[]::new);
@@ -227,13 +238,14 @@ public final class GlassesKeyboard {
             render();
             return;
         }
-        if (group != groups().length) {
-            insert(options()[selection]);
+        String key = options()[selection];
+        if (group != groups().length || DOT_COM.equals(key) || DOT_CO_DOT.equals(key)) {
+            insert(key);
             shifted = false;
             returnToCategories();
             return;
         }
-        switch (options()[selection]) {
+        switch (key) {
             case "Space" -> insert(" ");
             case "Delete" -> edit(c -> {
                 c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));

@@ -11,6 +11,7 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | What you want to do | Touchpad controls |
 | --- | --- |
 | Search or open a site | Tap the address bar, enter a search or URL, then choose **Go**. Swipe backward from the first group to reach **Go** quickly. |
+| Add a domain ending | Open **Tools** and tap **`.com`** or **`.co.`**. The keyboard inserts it at the cursor and stays open so you can type the country code or choose **Go**. |
 | Dictate a search | Swipe forward from the address bar to the microphone and tap. Speak, pause, review the text and choose **Go**. |
 | Dictate into a website | Open a text field. From the first keyboard group, swipe backward once to **Mic** and tap. Speak in English and pause to insert the transcript at the cursor. |
 | Choose a voice model | Hold to open the browser menu, then choose **Voice model**. **Fast English** is the default. **Whisper Small** and **Whisper Turbo** are also available. |
