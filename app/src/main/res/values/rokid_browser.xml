@@ -51,7 +51,8 @@
     <string name="rokid_display_done">Done</string>
     <string name="rokid_display_adjust_hint">Swipe up or down · Tap to save · Hold to center</string>
     <dimen name="browser_bar_height">68dp</dimen>
-    <string name="rokid_address_hint">Tap to search · Double-tap for full page</string>
+    <string name="rokid_address_hint">Tap to search · Double-tap to exit</string>
+    <string name="rokid_full_screen">Full screen</string>
     <string name="rokid_scroll_hint">Swipe to scroll · Hold for menu</string>
     <string name="rokid_reload_tab">Page stopped · Tap to reload</string>
     <string name="rokid_scroll">Scroll page</string>
@@ -69,13 +70,14 @@
     <string name="rokid_find_hint">Swipe to find · Tap to close</string>
     <string name="rokid_already_saved">Already bookmarked</string>
     <style name="RokidToolbarButton">
-        <item name="android:layout_width">39dp</item>
+        <item name="android:layout_width">33dp</item>
         <item name="android:layout_height">44dp</item>
         <item name="android:layout_marginStart">@dimen/spacing_xsmall</item>
         <item name="android:background">@drawable/rokid_toolbar_selection</item>
         <item name="android:defaultFocusHighlightEnabled">false</item>
         <item name="android:focusable">true</item>
-        <item name="android:padding">7dp</item>
+        <item name="android:paddingHorizontal">5dp</item>
+        <item name="android:paddingVertical">7dp</item>
         <item name="android:tint">#70FF8A</item>
     </style>
     <style name="LensBrowser" parent="Theme.Material3.Dark.NoActionBar">

@@ -156,6 +156,12 @@
             android:contentDescription="@string/rokid_mouse_on"
             android:src="@drawable/icon_glasses_cursor" />
 
+        <ImageButton
+            android:id="@+id/rokid_omnibox_full_screen"
+            style="@style/RokidToolbarButton"
+            android:contentDescription="@string/rokid_full_screen"
+            android:src="@drawable/icon_browser_full_screen" />
+
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/fab_overview"
             android:visibility="gone"

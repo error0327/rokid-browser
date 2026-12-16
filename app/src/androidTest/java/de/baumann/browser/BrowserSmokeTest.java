@@ -174,7 +174,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             verifyTimingSettings(activity, prefs);
             verifyWebsiteDictation(activity, web);
             verifyVoiceSearch(activity, web);
-            assertExitedAfterBack(activity);
+            verifySearchResultsReturn(activity, web);
             waitForIdleSync();
             verifyDisplayPositionRestored(launch, savedDisplayOffset);
             result.putString("stream", "\nPASS: toolbar " + browserSize + ", full page " + fullPageSize + ", page zoom and wide page fit, "
@@ -210,14 +210,9 @@ public final class BrowserSmokeTest extends Instrumentation {
             NinjaWebView web = launchWebView(activity);
             assertGoogleHome(activity, web);
             verifyGlassesMouse(activity, web);
-            int rokidTouchpad = java.util.Arrays.stream(InputDevice.getDeviceIds())
-                    .filter(id -> {
-                        InputDevice device = InputDevice.getDevice(id);
-                        return device != null && device.getName().startsWith("ROKID,PSOC-TP");
-                    }).findFirst().orElse(-1);
-            verifyMouseExitSequence(activity, web, rokidTouchpad);
-            result.putString("stream", "\nPASS: single mouse click, mouse scrolling, double-click from mouse "
-                    + "to toolbar to full page, full-screen scrolling in both directions, and exit\n");
+            verifyMouseExitSequence(activity, web, rokidTouchpad());
+            result.putString("stream", "\nPASS: Mouse click and scrolling, Full screen button and scrolling, "
+                    + "double-tap from full screen to toolbar, then exit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -235,9 +230,25 @@ public final class BrowserSmokeTest extends Instrumentation {
             NinjaWebView web = launchWebView(activity);
             verifyWebsiteDictation(activity, web);
             SpeechFixture.assertFastModelInstalled(getTargetContext());
+            if (!offlineVoiceOnly) {
+                SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity);
+                String key = "glasses_pin_toolbar";
+                boolean hadPin = prefs.contains(key);
+                boolean pin = prefs.getBoolean(key, false);
+                try {
+                    prefs.edit().putBoolean(key, false).commit();
+                    submitVoiceSearch(activity, web, java.util.Arrays.copyOf(speechSamples(), 64_000));
+                    verifySearchResultsReturn(activity, web);
+                } finally {
+                    var restore = prefs.edit();
+                    if (hadPin) restore.putBoolean(key, pin);
+                    else restore.remove(key);
+                    restore.commit();
+                }
+            }
             result.putString("stream", offlineVoiceOnly
                     ? "\nPASS: Saved Whisper model transcribes after a cold launch in airplane mode\n"
-                    : "\nPASS: English website dictation and repeated transcript cleanup\n");
+                    : "\nPASS: Website dictation and voice search. Double-tap restores the toolbar with Menu selected, then exits.\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -373,7 +384,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         AtomicReference<String> failure = new AtomicReference<>();
         runOnMainSync(() -> {
             int[] controls = {R.id.appBar, R.id.rokid_omnibox_mic, R.id.rokid_omnibox_menu,
-                    R.id.rokid_omnibox_back, R.id.rokid_omnibox_refresh, R.id.rokid_omnibox_mouse};
+                    R.id.rokid_omnibox_back, R.id.rokid_omnibox_refresh, R.id.rokid_omnibox_mouse,
+                    R.id.rokid_omnibox_full_screen};
             android.graphics.Rect bounds = new android.graphics.Rect();
             int previousRight = 0;
             for (int id : controls) {
@@ -572,12 +584,25 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (visible.get()) throw new AssertionError("The system keyboard was visible");
     }
 
-    private void assertExitedAfterBack(Activity activity) {
-        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
-        waitForIdleSync();
-        assertToolbarSelection(activity, R.id.appBar);
-        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
-        assertExiting(activity, "Back on the toolbar");
+    private void verifySearchResultsReturn(Activity activity, NinjaWebView web) throws Exception {
+        for (int attempt = 0; attempt < 20 && !activity.hasWindowFocus(); attempt++) SystemClock.sleep(100);
+        runOnMainSync(() -> {
+            if (!activity.hasWindowFocus()) throw new AssertionError("Search results did not regain focus");
+            if (activity.findViewById(R.id.browser_toolbar).isShown()) {
+                throw new AssertionError("Voice search did not enter full screen");
+            }
+        });
+        String results = currentUrl(web);
+        int touchpad = rokidTouchpad();
+        doubleTouchpadTap(activity, touchpad);
+        SystemClock.sleep(160);
+        assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        originalMenu(activity);
+        press(KeyEvent.KEYCODE_BACK);
+        assertEquals("restoring the menu keeps the search results", results, currentUrl(web));
+        doubleTouchpadTap(activity, touchpad);
+        assertExiting(activity, "Double-tap after returning to the toolbar");
     }
 
     private void verifyDisplayPositionRestored(Intent launch, int expectedDisplayOffset) throws Exception {
@@ -602,7 +627,9 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertEquals("double-tap released the mouse", activity.getString(R.string.rokid_mouse_on),
                     mouse.getContentDescription().toString());
 
-            doubleTouchpadTap(activity, rokidTouchpad);
+            for (int i = 0; i < 6; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertToolbarSelection(activity, R.id.rokid_omnibox_full_screen);
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
             verifyFullPage(activity, web);
             assertEquals("double-taps did not click a website control", "null", evaluate(web, "target.dataset.taps"));
             assertEquals("opening full screen retains the scroll position", "0", evaluate(web, "Math.round(scrollY)"));
@@ -613,7 +640,9 @@ public final class BrowserSmokeTest extends Instrumentation {
             assertEquals("full page scrolls up", "0", evaluate(web, "Math.round(scrollY)"));
 
             doubleTouchpadTap(activity, rokidTouchpad);
-            assertExiting(activity, "Double-tap in the full-screen page");
+            assertToolbarSelection(activity, R.id.rokid_omnibox_menu);
+            doubleTouchpadTap(activity, rokidTouchpad);
+            assertExiting(activity, "Double-tap on the toolbar");
         } finally {
             var restore = prefs.edit();
             if (hadPin) restore.putBoolean("glasses_pin_toolbar", pin);
@@ -622,11 +651,21 @@ public final class BrowserSmokeTest extends Instrumentation {
         }
     }
 
+    private int rokidTouchpad() {
+        return java.util.Arrays.stream(InputDevice.getDeviceIds()).filter(id -> {
+            InputDevice device = InputDevice.getDevice(id);
+            return device != null && device.getName().startsWith("ROKID,PSOC-TP");
+        }).findFirst().orElse(-1);
+    }
+
     private void doubleTouchpadTap(Activity activity, int rokidTouchpad) {
         if (rokidTouchpad < 0) {
-            touchpadGesture(activity, 240, 240);
             SystemClock.sleep(90);
-            touchpadGesture(activity, 240, 240);
+            runOnMainSync(() -> {
+                long now = SystemClock.uptimeMillis();
+                dispatchCenterClick(activity, now);
+                dispatchCenterClick(activity, now + 100);
+            });
         } else {
             runOnMainSync(() -> {
                 long now = SystemClock.uptimeMillis();
@@ -1041,8 +1080,12 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private short[] speechSamples() throws Exception {
-        try (java.io.InputStream wav = getContext().getAssets().open("jfk.wav")) {
-            java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(wav.readAllBytes())
+        try (java.io.InputStream wav = getContext().getAssets().open("jfk.wav");
+             java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8_192];
+            int count;
+            while ((count = wav.read(buffer)) != -1) data.write(buffer, 0, count);
+            java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(data.toByteArray())
                     .order(java.nio.ByteOrder.LITTLE_ENDIAN);
             bytes.position(12);
             short[] pcm = null;
@@ -1195,7 +1238,13 @@ public final class BrowserSmokeTest extends Instrumentation {
         int silenceSamples = 168_000;
         short[] delayedSpeech = new short[silenceSamples + quietSpeech.length];
         System.arraycopy(quietSpeech, 0, delayedSpeech, silenceSamples, quietSpeech.length);
-        useSpeechFixture(activity, delayedSpeech);
+        submitVoiceSearch(activity, web, delayedSpeech);
+        assertScreenAwake(activity, false, "after submitting voice search");
+    }
+
+    private void submitVoiceSearch(Activity activity, NinjaWebView web, short[] speech) throws Exception {
+        String beforeRecording = currentUrl(web);
+        useSpeechFixture(activity, speech);
         runOnMainSync(() -> activity.findViewById(R.id.rokid_omnibox_mic).performClick());
         if (voiceDialog(activity) == null) throw new AssertionError("Toolbar microphone did not start");
         searchDecodeMs = awaitVoiceResult(activity);
@@ -1204,10 +1253,9 @@ public final class BrowserSmokeTest extends Instrumentation {
         assertEquals("dictation waits for Go", beforeRecording, currentUrl(web));
         String query = addressText(activity);
         if (!query.toLowerCase(java.util.Locale.ROOT).contains("fellow america")) {
-            throw new AssertionError("Quiet voice input recognized unexpected words: " + query);
+            throw new AssertionError("Voice input recognized unexpected words: " + query);
         }
         pressAddressGo();
-        assertScreenAwake(activity, false, "after submitting voice search");
         assertGoogleResults(web, query);
     }
 

@@ -192,7 +192,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private EditText searchOnSiteInput;
     private GlassesKeyboard glassesKeyboard;
     private static final String GOOGLE_HOME = "https://www.google.com/";
-    private enum BrowserTarget { ADDRESS, MICROPHONE, MENU, BACK, REFRESH, MOUSE, SCROLL, FULL_PAGE }
+    private enum BrowserTarget { ADDRESS, MICROPHONE, MENU, BACK, REFRESH, MOUSE, FULL_SCREEN_BUTTON, SCROLL, FULL_PAGE }
     private BrowserTarget browserTarget = BrowserTarget.ADDRESS;
     private GlassesMouse glassesMouse;
     private int mouseSwipeDirection;
@@ -597,10 +597,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             glassesMouse.stop();
             selectBrowserTarget(BrowserTarget.ADDRESS);
         } else if (fullPage) {
-            exitBrowser();
+            selectBrowserTarget(BrowserTarget.MENU);
         } else {
-            selectBrowserTarget(BrowserTarget.FULL_PAGE);
-            if (ninjaWebView.needsReload()) tapPage();
+            exitBrowser();
         }
     }
 
@@ -788,7 +787,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case MENU -> selectBrowserTarget(direction < 0 ? BrowserTarget.MICROPHONE : BrowserTarget.BACK);
             case BACK -> selectBrowserTarget(direction < 0 ? BrowserTarget.MENU : BrowserTarget.REFRESH);
             case REFRESH -> selectBrowserTarget(direction < 0 ? BrowserTarget.BACK : BrowserTarget.MOUSE);
-            case MOUSE -> selectBrowserTarget(direction < 0 ? BrowserTarget.REFRESH : BrowserTarget.SCROLL);
+            case MOUSE -> selectBrowserTarget(direction < 0 ? BrowserTarget.REFRESH : BrowserTarget.FULL_SCREEN_BUTTON);
+            case FULL_SCREEN_BUTTON -> selectBrowserTarget(direction < 0 ? BrowserTarget.MOUSE : BrowserTarget.SCROLL);
             case SCROLL, FULL_PAGE -> {
                 updateToolbarSelection();
                 GlassesPageNavigation.scroll(ninjaWebView, direction);
@@ -818,6 +818,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case BACK -> goToPreviousPage();
             case REFRESH -> reloadWebview();
             case MOUSE -> toggleGlassesMouse();
+            case FULL_SCREEN_BUTTON -> {
+                selectBrowserTarget(BrowserTarget.FULL_PAGE);
+                if (ninjaWebView.needsReload()) tapPage();
+            }
             case SCROLL, FULL_PAGE -> {
                 if (ninjaWebView.needsReload()) {
                     ninjaWebView.reload();
@@ -1441,6 +1445,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         bindToolbarButton(R.id.rokid_omnibox_back, BrowserTarget.BACK);
         bindToolbarButton(R.id.rokid_omnibox_refresh, BrowserTarget.REFRESH);
         bindToolbarButton(R.id.rokid_omnibox_mouse, BrowserTarget.MOUSE);
+        bindToolbarButton(R.id.rokid_omnibox_full_screen, BrowserTarget.FULL_SCREEN_BUTTON);
         updateToolbarSelection();
         appBar.setOnLongClickListener(v -> {
             showBrowserMenu();
@@ -2146,6 +2151,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case BACK -> R.string.rokid_previous_page;
             case REFRESH -> R.string.rokid_refresh_page;
             case MOUSE -> R.string.rokid_mouse_on;
+            case FULL_SCREEN_BUTTON -> R.string.rokid_full_screen;
             case SCROLL, FULL_PAGE -> ninjaWebView != null && ninjaWebView.needsReload()
                     ? R.string.rokid_reload_tab : R.string.rokid_scroll_hint;
         };
@@ -2158,6 +2164,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         View mouseButton = findViewById(R.id.rokid_omnibox_mouse);
         mouseButton.setSelected(browserTarget == BrowserTarget.MOUSE || glassesMouse.isActive());
         mouseButton.setContentDescription(getString(glassesMouse.isActive() ? R.string.rokid_mouse_off : R.string.rokid_mouse_on));
+        findViewById(R.id.rokid_omnibox_full_screen).setSelected(browserTarget == BrowserTarget.FULL_SCREEN_BUTTON);
     }
 
     @SuppressLint("UnsafeOptInUsageError")
