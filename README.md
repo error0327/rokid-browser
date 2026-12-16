@@ -12,7 +12,9 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | --- | --- |
 | Search or open a site | Tap the address bar, enter a search or URL, then choose **Go**. Swipe backward from the first group to reach **Go** quickly. |
 | Dictate a search | Swipe forward from the address bar to the microphone and tap. Speak, pause, review the text and choose **Go**. |
+| Dictate into a website | Open a text field. From the first keyboard group, swipe backward once to **Mic** and tap. Speak in English and pause to insert the transcript at the cursor. |
 | Change the timeouts | Hold and choose **Timing settings**. **Screen timeout** can blank the browser after 5, 10, 15, 20, 30, 45, or 60 seconds. Tap or swipe to return to your page. Choose **Keep awake** for continuous display or **Device default** to use the glasses’ screen timeout. **Voice search timeout** gives you time to start speaking and caps the length of your query. |
+| Set the default website view | In **Settings → Default website view**, choose **Mobile** or **Desktop**. The same selector is available directly from the glasses menu. |
 | Read in full screen | Swipe backward from the address bar or choose **Scroll page** in the menu. Opening a search or URL starts here automatically. Swipe forward to scroll down half a screen or backward to scroll up. |
 | Change the page size | Hold and choose **Page zoom**. Choose 75% or 50% for more content, 100% for the default, or 120% or 150% for a larger view. **Text size** adjusts only the lettering. |
 | Keep the controls on screen | Hold and choose **Keep toolbar visible**. Choose **Hide toolbar while reading** to return to full screen. |
@@ -23,20 +25,20 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
 | Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
 
-The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**. A connected mouse can also click the page directly. Voice search uses the glasses microphone with permission. The display stays awake while listening, transcribing, and reviewing the transcript. Transcription runs locally and the search is sent to Google on submission.
+The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**. A connected mouse can also click the page directly. Whisper Large v3 Turbo transcribes English on the glasses with microphone permission. The display stays awake while listening, transcribing, and reviewing a search transcript. A search is sent to Google when you choose **Go**.
 
 [View Timing settings on the Rokid display](wiki/rokid_timing_settings.png).
 [View mouse mode on the Rokid display](wiki/rokid_mouse_mode.png).
+[View the website keyboard with its microphone](wiki/rokid_website_dictation.png).
+[View the default website view selector](wiki/rokid_default_website_view.png).
 
 Page selection uses the visible controls in the main document. Some custom widgets, embedded frames and canvas content may need a mouse. Pages with JavaScript disabled use WebView keyboard navigation.
 
 ## Build
 
-Initialize the Whisper source with `git submodule update --init --recursive`. The
-voice model is included in the repository. Build with Gradle, Android SDK 37, NDK
-28.2.13676358, and CMake 3.22.1. The project’s emulator verifier is
-`tools/Test-RokidBrowser.ps1`. The voice test uses recorded speech to exercise
-the microphone control, quiet-speech detection, offline transcription, and submission with **Go**.
+Initialize the Whisper source with `git submodule update --init --recursive`. Build with Gradle, Android SDK 37, NDK 28.2.13676358, and CMake 3.22.1. Gradle downloads and verifies the 574 MB Turbo model when first packaging the APK. You can also supply a local copy of that exact model with `-PlensWhisperModel=<path>`. The installed app includes the model for offline transcription.
+
+The emulator verifier is `tools/Test-RokidBrowser.ps1`. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**.
 
 ## FOSS Browser upstream
 

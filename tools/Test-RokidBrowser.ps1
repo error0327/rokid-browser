@@ -1,5 +1,7 @@
 param(
-    [int]$Port = 5580
+    [int]$Port = 5580,
+    [string]$WhisperModel,
+    [switch]$UpdateScreenshots
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,6 +12,8 @@ $emulator = Join-Path $sdk 'emulator\emulator.exe'
 $avd = 'Rokid_Starter_Preview'
 $serial = "emulator-$Port"
 $repo = Split-Path -Parent $PSScriptRoot
+$screenshots = @('rokid_default_website_view.png', 'rokid_website_dictation.png')
+$screenshotDir = '/sdcard/Android/data/dev.rokid.browser/files'
 
 function Get-PreviewProcesses {
     Get-CimInstance Win32_Process | Where-Object {
@@ -25,7 +29,9 @@ $started = $null
 Push-Location $repo
 try {
     $env:ANDROID_HOME = $sdk
-    & .\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+    $gradleArgs = @(':app:assembleDebug', ':app:assembleDebugAndroidTest', '--console=plain')
+    if ($WhisperModel) { $gradleArgs += "-PlensWhisperModel=$WhisperModel" }
+    & .\gradlew.bat @gradleArgs
     if ($LASTEXITCODE) { throw 'Build failed' }
 
     if (Get-PreviewProcesses) {
@@ -47,7 +53,9 @@ try {
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
-    $result = & $adb -s $serial shell am instrument -w dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
+    $instrumentArgs = @()
+    if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
+    $result = & $adb -s $serial shell am instrument -w @instrumentArgs dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
     $result | Write-Output
     if ($LASTEXITCODE -or -not ($result -match '^PASS:')) {
         if (Confirm-Preview) {
@@ -56,9 +64,20 @@ try {
         }
         throw 'Browser smoke test failed'
     }
+    if ($UpdateScreenshots) {
+        foreach ($name in $screenshots) {
+            & $adb -s $serial pull "$screenshotDir/$name" (Join-Path $repo "wiki/$name")
+            if ($LASTEXITCODE) { throw "Could not pull $name" }
+        }
+    }
 } finally {
     if ($started) {
-        if (Confirm-Preview) { & $adb -s $serial emu kill }
+        if (Confirm-Preview) {
+            if ($UpdateScreenshots) {
+                foreach ($name in $screenshots) { & $adb -s $serial shell rm -f "$screenshotDir/$name" }
+            }
+            & $adb -s $serial emu kill
+        }
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
             if (!(Get-PreviewProcesses)) { break }
             Start-Sleep -Seconds 1

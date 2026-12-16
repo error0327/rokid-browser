@@ -16,10 +16,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/** Records one short query and returns its transcript on the main thread. */
+/** Records one utterance and returns its transcript on the main thread. */
 public final class OfflineVoiceSearch implements AutoCloseable {
     private static final int SAMPLE_RATE = 16_000;
     private static final int FRAME = SAMPLE_RATE / 50;
+    private static final int MAX_SAMPLES = 30 * SAMPLE_RATE;
     private static final long END_OF_SPEECH_MS = 1_500;
     private static final int CONFIRM_SPEECH_FRAMES = 4;
     private static final double MIN_SPEECH_RMS = 24;
@@ -155,6 +156,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         int total = 0;
         int inspected = 0;
         int firstSpeech = -1;
+        int lastSpeechSample = 0;
         int loudFrames = 0;
         double ambient = 0;
         while (!Thread.currentThread().isInterrupted() && total < audio.length) {
@@ -182,7 +184,10 @@ public final class OfflineVoiceSearch implements AutoCloseable {
                         firstSpeech = Math.max(0, inspected - 10 * FRAME);
                         deadline = now + timeoutMs;
                     }
-                    if (firstSpeech >= 0) lastSpeech = now;
+                    if (firstSpeech >= 0) {
+                        lastSpeech = now;
+                        lastSpeechSample = inspected + FRAME;
+                    }
                 } else {
                     loudFrames = 0;
                     if (firstSpeech < 0) ambient = 0.94 * ambient + 0.06 * rms;
@@ -190,7 +195,9 @@ public final class OfflineVoiceSearch implements AutoCloseable {
                 inspected += FRAME;
             }
         }
-        return firstSpeech < 0 ? new short[0] : Arrays.copyOfRange(audio, firstSpeech, total);
+        if (firstSpeech < 0) return new short[0];
+        int end = Math.min(Math.min(total, lastSpeechSample + SAMPLE_RATE / 4), firstSpeech + MAX_SAMPLES);
+        return Arrays.copyOfRange(audio, firstSpeech, end);
     }
 
     private static void amplifyQuietSpeech(short[] audio) {

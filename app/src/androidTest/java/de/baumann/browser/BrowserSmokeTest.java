@@ -33,10 +33,14 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class BrowserSmokeTest extends Instrumentation {
     private String browserSize;
     private String fullPageSize;
+    private boolean saveScreenshots;
+    private long websiteDecodeMs;
+    private long searchDecodeMs;
 
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        saveScreenshots = arguments != null && "true".equals(arguments.getString("saveScreenshots"));
         start();
     }
 
@@ -48,18 +52,21 @@ public final class BrowserSmokeTest extends Instrumentation {
         SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext());
         SharedPreferences.Editor restore = prefs.edit();
         for (String key : new String[]{"glasses_display_offset", "glasses_page_zoom", "glasses_pin_toolbar",
-                "glasses_screen_awake_seconds", "glasses_voice_timeout_seconds", "sp_screenOn"}) {
+                "glasses_screen_awake_seconds", "glasses_voice_timeout_seconds", "sp_screenOn",
+                NinjaWebView.DEFAULT_DESKTOP_PREF}) {
             Object value = prefs.getAll().get(key);
             if (value instanceof Integer number) restore.putInt(key, number);
             else if (value instanceof Boolean flag) restore.putBoolean(key, flag);
             else restore.remove(key);
         }
         try {
-            prefs.edit().remove("glasses_page_zoom").remove("glasses_pin_toolbar").commit();
+            prefs.edit().remove("glasses_page_zoom").remove("glasses_pin_toolbar")
+                    .putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false).commit();
             verifySwipeReports();
             verifyGoogleSearch();
             assertEquals("launcher label", "Lens Navigator", getTargetContext().getApplicationInfo()
                     .loadLabel(getTargetContext().getPackageManager()).toString());
+            getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
             Intent launch = new Intent(Intent.ACTION_MAIN)
                     .setClass(getTargetContext(), BrowserActivity.class)
                     .addCategory(Intent.CATEGORY_LAUNCHER)
@@ -160,6 +167,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             originalMenu(activity);
             press(KeyEvent.KEYCODE_BACK);
             verifyTimingSettings(activity, prefs);
+            verifyWebsiteDictation(activity, web);
             verifyVoiceSearch(activity, web);
             assertExitedAfterBack(activity);
             waitForIdleSync();
@@ -168,8 +176,11 @@ public final class BrowserSmokeTest extends Instrumentation {
                     + "Back, Forward and Refresh, icon and HUD focus, "
                     + "nested scrolling, visible controls, browser menu and display position, "
                     + "top-level Go, five-second display idle and wake, one-minute and Keep awake choices, "
-                    + "late quiet speech to Google with the display awake, page navigation, mouse click, gyroscope mouse mode, "
-                    + "one step per swipe, direct exit\n");
+                    + "English Turbo dictation in a website field and in Google search, mobile and desktop defaults, "
+                    + "late quiet speech with the display awake, page navigation, mouse click, gyroscope mouse mode, "
+                    + "one step per swipe, direct exit\n"
+                    + "English fixture transcription on the emulator (after recording) "
+                    + websiteDecodeMs + " ms in a website and " + searchDecodeMs + " ms in address search\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -228,13 +239,13 @@ public final class BrowserSmokeTest extends Instrumentation {
 
     private void verifyGoogleHomeToolbar(Activity activity, NinjaWebView web) throws Exception {
         assertGoogleHome(activity, web);
-        getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
+        useSpeechFixture(activity, new short[0]);
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertToolbarSelection(activity, R.id.rokid_omnibox_mic);
         press(KeyEvent.KEYCODE_DPAD_CENTER);
-        if (voiceDialog(activity) == null) throw new AssertionError("The toolbar microphone did not open");
+        awaitVoiceDialogFocus(activity);
         press(KeyEvent.KEYCODE_BACK);
-        if (voiceDialog(activity) != null) throw new AssertionError("The toolbar microphone did not cancel");
+        awaitVoiceCancellation(activity);
         press(KeyEvent.KEYCODE_DPAD_LEFT);
         assertToolbarSelection(activity, R.id.appBar);
     }
@@ -364,8 +375,59 @@ public final class BrowserSmokeTest extends Instrumentation {
             press(KeyEvent.KEYCODE_DPAD_CENTER);
             assertEquals("Refresh reloads the current page", firstPage, finishedPages.poll(8, TimeUnit.SECONDS));
             if (pageRequests.get() <= requestsBeforeRefresh) throw new AssertionError("Refresh did not request the page again");
+
+            verifyDefaultWebsiteView(activity, web, firstPage, secondPage, finishedPages);
         } finally {
             runOnMainSync(() -> web.setWebViewClient(originalClient.get()));
+        }
+    }
+
+    private void verifyDefaultWebsiteView(Activity activity, NinjaWebView web, String currentPage, String nextPage,
+                                          java.util.concurrent.BlockingQueue<String> finishedPages) throws Exception {
+        String viewSetting = activity.getString(R.string.rokid_default_website_view);
+        assertEquals("mobile website by default", "true", evaluate(web, "navigator.userAgent.includes('Android')"));
+        chooseMenuAction(activity, viewSetting);
+        saveScreenshot("rokid_default_website_view.png");
+        chooseOpenMenuAction(activity, activity.getString(R.string.rokid_website_view_desktop));
+        assertEquals("the current page reloaded in desktop view", currentPage, finishedPages.poll(8, TimeUnit.SECONDS));
+        assertWebsiteUserAgent(web, "Windows NT");
+        var prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity);
+        assertEquals("desktop saved as the default", "true", String.valueOf(prefs.getBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false)));
+        finishedPages.clear();
+        runOnMainSync(() -> web.loadUrl(nextPage));
+        assertEquals("a new page loaded with the default view", nextPage, finishedPages.poll(8, TimeUnit.SECONDS));
+        assertWebsiteUserAgent(web, "Windows NT");
+        chooseMenuAction(activity, viewSetting);
+        press(KeyEvent.KEYCODE_DPAD_UP);
+        chooseOpenMenuAction(activity, activity.getString(R.string.rokid_website_view_mobile));
+        assertEquals("the current page reloaded in mobile view", nextPage, finishedPages.poll(8, TimeUnit.SECONDS));
+        assertWebsiteUserAgent(web, "Android");
+        assertEquals("mobile saved as the default", "false", String.valueOf(prefs.getBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, true)));
+    }
+
+    private void assertWebsiteUserAgent(NinjaWebView web, String platform) throws Exception {
+        String result = "";
+        for (int attempt = 0; attempt < 40; attempt++) {
+            result = evaluate(web, "navigator.userAgent");
+            if (result.contains(platform)) return;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("Expected website user agent with " + platform + " but saw " + result);
+    }
+
+    private void saveScreenshot(String name) throws Exception {
+        if (!saveScreenshots) return;
+        SystemClock.sleep(300);
+        var screenshot = getUiAutomation().takeScreenshot();
+        if (screenshot == null) throw new AssertionError("Could not capture " + name);
+        var directory = getTargetContext().getExternalFilesDir(null);
+        if (directory == null) throw new AssertionError("Screenshot storage unavailable");
+        try (var output = new java.io.FileOutputStream(new java.io.File(directory, name))) {
+            if (!screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)) {
+                throw new AssertionError("Could not save " + name);
+            }
+        } finally {
+            screenshot.recycle();
         }
     }
 
@@ -616,11 +678,16 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void assertPageFitsWidth(NinjaWebView web) throws Exception {
-        double visibleWidth = Double.parseDouble(evaluate(web, "visualViewport.width"));
-        double pageWidth = Double.parseDouble(evaluate(web, "document.documentElement.scrollWidth"));
-        if (visibleWidth + 1 < pageWidth) {
-            throw new AssertionError("Only " + visibleWidth + " CSS pixels fit across a " + pageWidth + " CSS pixel page");
+        double visibleWidth = 0;
+        double pageWidth = 0;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            var widths = new org.json.JSONArray(evaluate(web, "[visualViewport.width, document.documentElement.scrollWidth]"));
+            visibleWidth = widths.getDouble(0);
+            pageWidth = widths.getDouble(1);
+            if (visibleWidth + 1 >= pageWidth) return;
+            SystemClock.sleep(150);
         }
+        throw new AssertionError("Only " + visibleWidth + " CSS pixels fit across a " + pageWidth + " CSS pixel page");
     }
 
     private void holdSelect() {
@@ -944,9 +1011,39 @@ public final class BrowserSmokeTest extends Instrumentation {
         if (held.get() != expected) throw new AssertionError("Unexpected screen hold " + stage);
     }
 
+    private void verifyWebsiteDictation(Activity activity, NinjaWebView web) throws Exception {
+        runOnMainSync(() -> web.loadDataWithBaseURL("https://dictation.test/", """
+                <!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
+                <body style="background:black;color:white;font:18px sans-serif">
+                <form onsubmit="document.body.dataset.submitted='yes';return false">
+                <label for=message>Message</label><br>
+                <textarea id=message style="width:92%;height:65px">Note: </textarea><br>
+                <label for=other>Another field</label><br><input id=other>
+                </form>
+                """, "text/html", "UTF-8", null));
+        SystemClock.sleep(800);
+        tapWebField(web, "message");
+        assertKeyboard(activity);
+        evaluate(web, "message.setSelectionRange(message.value.length, message.value.length)");
+        press(KeyEvent.KEYCODE_DPAD_LEFT);
+        saveScreenshot("rokid_website_dictation.png");
+        useSpeechFixture(activity, speechSamples());
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        if (voiceDialog(activity) == null) throw new AssertionError("Website keyboard microphone did not start");
+        websiteDecodeMs = awaitVoiceResult(activity);
+        String words = evaluate(web, "message.value");
+        if (!words.startsWith("\"Note: ") || !words.toLowerCase(java.util.Locale.ROOT).contains("fellow america")) {
+            throw new AssertionError("Website dictation did not insert at the caret: " + words);
+        }
+        assertEquals("dictation stays in the original field", "\"\"", evaluate(web, "other.value"));
+        assertEquals("dictation doesn't submit a form", "null", evaluate(web, "document.body.dataset.submitted"));
+        assertKeyboard(activity);
+        runOnMainSync(() -> ((BrowserActivity) activity).closeGlassesKeyboard());
+    }
+
     private void verifyVoiceSearch(Activity activity, NinjaWebView web) throws Exception {
         String beforeRecording = currentUrl(web);
-        getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
+        useSpeechFixture(activity, new short[0]);
         runOnMainSync(() -> activity.findViewById(R.id.appBar).performClick());
         SystemClock.sleep(350);
         java.lang.reflect.Field addressDialogView = BrowserActivity.class.getDeclaredField("dialogViewSearch");
@@ -959,48 +1056,26 @@ public final class BrowserSmokeTest extends Instrumentation {
             position[1] += microphone.getHeight() / 2;
         });
         clickPointer(null, position[0], position[1], false);
-        android.app.Dialog voice = (android.app.Dialog) voiceDialog(activity);
-        if (voice == null) throw new AssertionError("Voice search dialog did not open");
         assertScreenAwake(activity, true, "while listening");
-        // The microphone replaces the keyboard window. Let the new window take
-        // focus before sending Back and wait for its asynchronous dismissal.
-        View dialogRoot = voice.getWindow().getDecorView();
-        for (int attempt = 0; attempt < 40 && !dialogRoot.hasWindowFocus(); attempt++) SystemClock.sleep(50);
-        if (!dialogRoot.hasWindowFocus()) throw new AssertionError("Voice search did not receive focus");
+        awaitVoiceDialogFocus(activity);
         press(KeyEvent.KEYCODE_BACK);
-        for (int attempt = 0; attempt < 40 && voiceDialog(activity) != null; attempt++) SystemClock.sleep(50);
-        if (voiceDialog(activity) != null) throw new AssertionError("Voice search did not cancel");
+        awaitVoiceCancellation(activity);
         assertScreenAwake(activity, false, "after canceling voice search");
         assertEquals("canceled microphone did not navigate", beforeRecording, currentUrl(web));
         runOnMainSync(() -> ((BrowserActivity) activity).hideSearch());
         waitForIdleSync();
 
         // Provide quiet PCM at the microphone read boundary and exercise the toolbar's normal search flow.
-        java.lang.reflect.Field recorderField = BrowserActivity.class.getDeclaredField("voiceSearch");
-        recorderField.setAccessible(true);
         short[] quietSpeech = speechSamples();
         for (int i = 0; i < quietSpeech.length; i++) quietSpeech[i] /= 96;
         // Start after the default 10 seconds but before the selected 15 seconds.
         int silenceSamples = 168_000;
         short[] delayedSpeech = new short[silenceSamples + quietSpeech.length];
         System.arraycopy(quietSpeech, 0, delayedSpeech, silenceSamples, quietSpeech.length);
-        OfflineVoiceSearch fixture = SpeechFixture.createRecorder(activity, delayedSpeech);
-        AtomicReference<ReflectiveOperationException> error = new AtomicReference<>();
-        runOnMainSync(() -> {
-            try {
-                OfflineVoiceSearch recorder = (OfflineVoiceSearch) recorderField.get(activity);
-                recorderField.set(activity, fixture);
-                recorder.close();
-                activity.findViewById(R.id.rokid_omnibox_mic).performClick();
-            } catch (ReflectiveOperationException failure) {
-                fixture.close();
-                error.set(failure);
-            }
-        });
-        if (error.get() != null) throw error.get();
+        useSpeechFixture(activity, delayedSpeech);
+        runOnMainSync(() -> activity.findViewById(R.id.rokid_omnibox_mic).performClick());
         if (voiceDialog(activity) == null) throw new AssertionError("Toolbar microphone did not start");
-        for (int attempt = 0; attempt < 180 && voiceDialog(activity) != null; attempt++) SystemClock.sleep(250);
-        waitForIdleSync();
+        searchDecodeMs = awaitVoiceResult(activity);
         assertKeyboard(activity);
         assertScreenAwake(activity, true, "while reviewing the transcript");
         assertEquals("dictation waits for Go", beforeRecording, currentUrl(web));
@@ -1011,6 +1086,67 @@ public final class BrowserSmokeTest extends Instrumentation {
         pressAddressGo();
         assertScreenAwake(activity, false, "after submitting voice search");
         assertGoogleResults(web, query);
+    }
+
+    private void awaitVoiceDialogFocus(Activity activity) throws Exception {
+        for (int attempt = 0; attempt < 80; attempt++) {
+            var dialog = (android.app.Dialog) voiceDialog(activity);
+            if (dialog != null) {
+                var focused = new java.util.concurrent.atomic.AtomicBoolean();
+                runOnMainSync(() -> focused.set(dialog.getWindow().getDecorView().hasWindowFocus()));
+                if (focused.get()) return;
+            }
+            SystemClock.sleep(50);
+        }
+        throw new AssertionError("The microphone dialog did not receive focus");
+    }
+
+    private void awaitVoiceCancellation(Activity activity) throws Exception {
+        for (int attempt = 0; attempt < 40 && voiceDialog(activity) != null; attempt++) SystemClock.sleep(50);
+        if (voiceDialog(activity) != null) throw new AssertionError("The microphone dialog did not cancel");
+    }
+
+    private void useSpeechFixture(Activity activity, short[] speech) throws Exception {
+        java.lang.reflect.Field recorderField = BrowserActivity.class.getDeclaredField("voiceSearch");
+        recorderField.setAccessible(true);
+        OfflineVoiceSearch fixture = SpeechFixture.createRecorder(activity, speech);
+        AtomicReference<IllegalAccessException> error = new AtomicReference<>();
+        runOnMainSync(() -> {
+            try {
+                OfflineVoiceSearch recorder = (OfflineVoiceSearch) recorderField.get(activity);
+                recorderField.set(activity, fixture);
+                recorder.close();
+            } catch (IllegalAccessException failure) {
+                fixture.close();
+                error.set(failure);
+            }
+        });
+        if (error.get() != null) throw error.get();
+    }
+
+    private long awaitVoiceResult(Activity activity) throws Exception {
+        long transcribingSince = 0;
+        String processing = activity.getString(R.string.rokid_voice_processing);
+        for (int attempt = 0; attempt < 480; attempt++) {
+            var dialog = (android.app.Dialog) voiceDialog(activity);
+            if (dialog == null) {
+                waitForIdleSync();
+                if (transcribingSince == 0) throw new AssertionError("Voice input ended before transcription started");
+                return SystemClock.elapsedRealtime() - transcribingSince;
+            }
+            if (transcribingSince == 0) {
+                var message = new AtomicReference<CharSequence>();
+                runOnMainSync(() -> {
+                    TextView text = dialog.findViewById(android.R.id.message);
+                    if (text != null) message.set(text.getText());
+                });
+                if (processing.contentEquals(message.get() == null ? "" : message.get())) {
+                    transcribingSince = SystemClock.elapsedRealtime();
+                }
+            }
+            SystemClock.sleep(250);
+        }
+        throw new AssertionError("Voice transcription timed out");
     }
 
     private void assertGoogleResults(NinjaWebView web, String query) {

@@ -10,7 +10,7 @@ For the software to function efficiently the following permissions are required:
 
 - location (disabled by default)
 - camera (WebRTC support: for example video conferences)
-- microphone (WebRTC support: for example audio conferences)
+- microphone (website audio calls and on-device dictation in Lens Navigator)
 - storage (to make and restore backups)
 - sensors (detect screen orientation/UI mode)
 - internet access (Yeah, it's internet browser)
@@ -24,6 +24,8 @@ These permissions can be disabled if you don't require the service they provide.
 FOSS browser has the capabilities of collecting your location details to access your approximate location(network-based) and even your precise location(GPS and network-based). This is only possible if you enable location permission. The developer doesn't have access to this information, it is only utilized within the premise of the software.
 
 #### Usage Data
+
+Lens Navigator processes dictation audio on the glasses. Recognized text goes into the active website field or the browser’s address bar. A website can handle dictated text the same way it handles typed input. The browser sends an address-bar search to Google when you choose **Go**.
 
 FOSS Browser doesn't collect any data. FOSS Browser isn't responsible for any data collected by opened websites. 
     

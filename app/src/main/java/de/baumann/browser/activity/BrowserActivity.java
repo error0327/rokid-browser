@@ -323,8 +323,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private File currentPhotoFile;
     private ActivityResultLauncher<String> requestCameraPermissionLauncher;
     private ActivityResultLauncher<String> requestVoicePermissionLauncher;
+    private java.util.function.Consumer<Boolean> onVoicePermissionResult;
     private OfflineVoiceSearch voiceSearch;
     private androidx.appcompat.app.AlertDialog voiceSearchDialog;
+    private GlassesKeyboard dictationKeyboard;
     private boolean reviewingVoiceSearch;
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher = registerForActivityResult(
@@ -452,11 +454,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         requestCameraPermissionLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::startCustomFileChooser);
         voiceSearch = new OfflineVoiceSearch(this);
         requestVoicePermissionLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
-            if (granted) listenForSearch();
-            else {
-                CatToast.show(this, R.string.rokid_voice_permission, 3);
-                restoreAddressKeyboard();
-            }
+            var callback = onVoicePermissionResult;
+            onVoicePermissionResult = null;
+            if (callback != null) callback.accept(granted);
         });
 
         // Dialog: Übersicht
@@ -876,6 +876,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         } else if (currentAlbumController == null) {
             openGoogleHome();
         }
+        if (ninjaWebView != null) ninjaWebView.refreshDefaultWebsiteView();
     }
 
     @Override
@@ -1003,6 +1004,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (currentAlbumController != null) currentAlbumController.deactivate();
         currentAlbumController = controller;
         currentAlbumController.activate();
+        if (controller instanceof NinjaWebView web) web.refreshDefaultWebsiteView();
 
         final View av = (View) controller;
         av.animate().cancel();
@@ -1599,21 +1601,34 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void requestVoiceSearch() {
-        if (isFinishing() || ninjaWebView == null || voiceSearchDialog != null) return;
-        closeGlassesKeyboard();
+        requestVoiceInput(null);
+    }
+
+    private void requestVoiceInput(GlassesKeyboard editor) {
+        if (isFinishing() || ninjaWebView == null || voiceSearchDialog != null || onVoicePermissionResult != null) return;
+        if (editor == null) closeGlassesKeyboard();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            onVoicePermissionResult = granted -> {
+                if (granted) listenForVoiceInput(editor);
+                else {
+                    CatToast.show(this, R.string.rokid_voice_permission, 3);
+                    if (editor == null) restoreAddressKeyboard();
+                }
+            };
             requestVoicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
         } else {
-            listenForSearch();
+            listenForVoiceInput(editor);
         }
     }
 
-    private void listenForSearch() {
+    private void listenForVoiceInput(GlassesKeyboard editor) {
         if (isFinishing() || ninjaWebView == null || voiceSearchDialog != null
+                || (editor != null && glassesKeyboard != editor)
                 || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return;
         int seconds = sp.getInt(VOICE_TIMEOUT_SECONDS, 10);
+        dictationKeyboard = editor;
         final androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
-                .setTitle(R.string.rokid_voice_search)
+                .setTitle(editor == null ? R.string.rokid_voice_search : R.string.rokid_voice_dictation)
                 .setMessage(getString(R.string.rokid_voice_listening, seconds))
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
@@ -1622,10 +1637,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         dialog.setOnDismissListener(ignored -> {
             if (voiceSearchDialog != dialog) return;
             voiceSearchDialog = null;
+            dictationKeyboard = null;
             voiceSearch.cancel();
             if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                 refreshScreenTimeout();
-                restoreAddressKeyboard();
+                if (editor == null) restoreAddressKeyboard();
             }
         });
         dialog.show();
@@ -1642,12 +1658,15 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }
 
             @Override public void onResult(String transcript) {
-                if (!transcript.isEmpty()) reviewingVoiceSearch = true;
-                dialog.dismiss();
                 if (transcript.isEmpty()) {
                     CatToast.show(BrowserActivity.this, R.string.rokid_voice_no_speech, 3);
-                    return;
+                } else if (editor != null) {
+                    if (glassesKeyboard == editor) editor.insertDictation(transcript);
+                } else {
+                    reviewingVoiceSearch = true;
                 }
+                dialog.dismiss();
+                if (transcript.isEmpty() || editor != null) return;
                 if (!dialogSearch.isShowing()) openGlassesAddress();
                 search_input.setText(transcript);
                 search_input.setSelection(search_input.length());
@@ -1671,10 +1690,17 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (isFinishing() || !editor.isShown() || !editor.hasFocus()) return false;
         if (glassesKeyboard != null) return true;
         final boolean pageEditor = editor instanceof NinjaWebView;
+        Runnable voice = null;
+        if (editor == search_input) voice = this::requestVoiceSearch;
+        else if (pageEditor && GlassesKeyboard.acceptsDictation(info)) voice = () -> requestVoiceInput(glassesKeyboard);
         glassesKeyboard = new GlassesKeyboard(editor, connection, info,
                 () -> editor.isShown() && editor.hasFocus()
                         && (!pageEditor || (ninjaWebView == editor && editor.onCheckIsTextEditor())),
-                submit, editor == search_input ? this::requestVoiceSearch : null, () -> glassesKeyboard = null,
+                submit, voice, () -> {
+                    boolean cancelDictation = dictationKeyboard != null && dictationKeyboard == glassesKeyboard;
+                    glassesKeyboard = null;
+                    if (cancelDictation && voiceSearchDialog != null) voiceSearchDialog.dismiss();
+                },
                 this::refreshScreenTimeout);
         // The address dialog is already inset to the HUD. The WebView uses the activity window.
         int padding = editor == search_input ? 0 : hudBottomPadding();
@@ -1743,6 +1769,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 R.drawable.icon_display_position, this::beginDisplayAdjustment));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_timing_settings),
                 R.drawable.icon_settings, this::showTimingSettings));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_default_website_view),
+                R.drawable.icon_desktop, this::showWebsiteViewChoices));
         boolean pinned = sp.getBoolean(PIN_TOOLBAR, false);
         actions.add(new MenuItemOverflow(getString(pinned ? R.string.rokid_auto_hide : R.string.rokid_pin_toolbar),
                 R.drawable.icon_display_position, () -> {
@@ -1839,6 +1867,20 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                                     .putInt(SCREEN_AWAKE_SECONDS, Math.max(0, seconds)).apply();
                             refreshScreenTimeout();
                         }))), 0);
+    }
+
+    private void showWebsiteViewChoices() {
+        boolean desktop = sp.getBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false);
+        showChoices(getString(R.string.rokid_default_website_view), List.of(
+                new MenuItemOverflow(getString(R.string.rokid_website_view_mobile), R.drawable.icon_mobile,
+                        () -> setDefaultWebsiteView(false)),
+                new MenuItemOverflow(getString(R.string.rokid_website_view_desktop), R.drawable.icon_desktop,
+                        () -> setDefaultWebsiteView(true))), desktop ? 1 : 0);
+    }
+
+    private void setDefaultWebsiteView(boolean desktop) {
+        sp.edit().putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, desktop).apply();
+        if (ninjaWebView != null) ninjaWebView.refreshDefaultWebsiteView();
     }
 
     private void showTimeoutChoices(int title, int icon, int[] options, int current,
@@ -2812,7 +2854,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         setupProfileCheckbox(checkbox_mic, "_microphone", false, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_camera, "_camera", false, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_dom, "_dom", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_desktop, "_desktop", false, profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_desktop, "_desktop", sp.getBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false),
+                profile, url, buttonProfile);
 
         setupProfileCheckbox(checkbox_cookiesBanner, "_deny_cookie_banners", true, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_fingerPrint, "_fingerPrintProtection", true, profile, url, buttonProfile);

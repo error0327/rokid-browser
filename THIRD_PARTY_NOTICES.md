@@ -28,7 +28,7 @@ SOFTWARE.
 ## Whisper speech recognition
 
 Lens Navigator uses [whisper.cpp v1.8.3](https://github.com/ggml-org/whisper.cpp/tree/v1.8.3)
-and the [multilingual Whisper Tiny Q5 model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny-q5_1.bin)
-for on-device voice search. Both are MIT licensed. The source license ships with
-the submodule and in the app assets. The bundled model SHA-256 is
-`818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7`.
+and the [Whisper Large v3 Turbo Q5 model](https://huggingface.co/ggerganov/whisper.cpp/blob/98aa99a0a9db05ae2342309f5096248665f7cba3/ggml-large-v3-turbo-q5_0.bin)
+for on-device English dictation. Both are MIT licensed. The licenses ship in
+the app assets. The bundled model SHA-256 is
+`394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`.

@@ -5,6 +5,11 @@
 
     <PreferenceCategory android:title="@string/setting_title_ui">
 
+        <Preference
+            android:icon="@drawable/icon_desktop"
+            android:key="rokid_default_website_view"
+            android:title="@string/rokid_default_website_view" />
+
         <EditTextPreference
             android:defaultValue="https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki"
             android:icon="@drawable/icon_fav"

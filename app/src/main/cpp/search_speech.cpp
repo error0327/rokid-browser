@@ -15,14 +15,6 @@ Java_de_baumann_browser_unit_OfflineVoiceSearch_decode(JNIEnv *env, jclass, jobj
         env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), "Voice recognition failed");
         return nullptr;
     };
-    auto *manager = AAssetManager_fromJava(env, asset_manager);
-    if (!manager) return fail();
-    std::unique_ptr<AAsset, decltype(&AAsset_close)> model(
-        AAssetManager_open(manager, "voice/ggml-tiny-q5_1.bin", AASSET_MODE_BUFFER), &AAsset_close);
-    if (!model) return fail();
-    const void *weights = AAsset_getBuffer(model.get());
-    if (!weights) return fail();
-
     const int length = env->GetArrayLength(pcm);
     if (length <= 0 || length > WHISPER_CHUNK_SIZE * WHISPER_SAMPLE_RATE) return fail();
     std::vector<jshort> samples(length);
@@ -36,14 +28,27 @@ Java_de_baumann_browser_unit_OfflineVoiceSearch_decode(JNIEnv *env, jclass, jobj
 
     auto config = whisper_context_default_params();
     config.use_gpu = false;
+    auto *manager = AAssetManager_fromJava(env, asset_manager);
+    if (!manager) return fail();
+    std::unique_ptr<AAsset, decltype(&AAsset_close)> model(AAssetManager_open(
+        manager, "voice/ggml-large-v3-turbo-q5_0.bin", AASSET_MODE_STREAMING), &AAsset_close);
+    if (!model) return fail();
+    whisper_model_loader loader{
+        model.get(),
+        [](void *asset, void *output, size_t size) -> size_t {
+            const int count = AAsset_read(static_cast<AAsset *>(asset), output, size);
+            return count > 0 ? count : 0;
+        },
+        [](void *asset) { return AAsset_getRemainingLength64(static_cast<AAsset *>(asset)) == 0; },
+        [](void *) {} // The asset is closed by its owner below.
+    };
     std::unique_ptr<whisper_context, decltype(&whisper_free)> context(
-        whisper_init_from_buffer_with_params(const_cast<void *>(weights), AAsset_getLength64(model.get()), config),
-        &whisper_free);
+        whisper_init_with_params(&loader, config), &whisper_free);
     if (!context) return fail();
     model.reset();
 
     auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    params.language = "auto";
+    params.language = "en";
     params.translate = false;
     params.no_context = true;
     params.no_timestamps = true;
@@ -51,7 +56,9 @@ Java_de_baumann_browser_unit_OfflineVoiceSearch_decode(JNIEnv *env, jclass, jobj
     params.n_threads = std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
     params.temperature_inc = 0;
     params.greedy.best_of = 1;
-    params.max_tokens = 96;
+    // Each encoder frame spans 20 ms. Keep at least six seconds of context for short phrases.
+    params.audio_ctx = std::clamp((length + 319) / 320 + 25, 300, whisper_model_n_audio_ctx(context.get()));
+    params.suppress_nst = true;
 
     if (whisper_full(context.get(), params, audio.data(), length) != 0) return fail();
     std::string transcript;

@@ -20,6 +20,8 @@ import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import de.baumann.browser.R;
+
 /** An in-app keyboard that leaves focus on the active Android or WebView editor. */
 public final class GlassesKeyboard {
     private static final int GREEN = 0xff70ff8a;
@@ -36,6 +38,7 @@ public final class GlassesKeyboard {
     private final BooleanSupplier editorActive;
     private final Runnable submit;
     private final Runnable voice;
+    private final boolean webDictation;
     private final PopupWindow window;
     private final Runnable onTouchActivity;
     private final LinearLayout row;
@@ -63,6 +66,7 @@ public final class GlassesKeyboard {
         this.editorActive = editorActive;
         this.submit = submit;
         this.voice = voice;
+        webDictation = voice != null && submit == null;
         this.onTouchActivity = onTouchActivity;
         int inputClass = info.inputType & InputType.TYPE_MASK_CLASS;
         numeric = inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE;
@@ -108,6 +112,18 @@ public final class GlassesKeyboard {
 
     public boolean edits(View view) {
         return editor == view;
+    }
+
+    public static boolean acceptsDictation(EditorInfo info) {
+        if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
+        int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
+        return variation != InputType.TYPE_TEXT_VARIATION_PASSWORD
+                && variation != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                && variation != InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
+    }
+
+    public void insertDictation(String text) {
+        if (open) insert(text);
     }
 
     public boolean dispatch(KeyEvent event) {
@@ -180,13 +196,13 @@ public final class GlassesKeyboard {
 
     private String[] options() {
         String[] groups = groups();
-        if (group == groups.length) return voice == null ? TOOLS : SEARCH_TOOLS;
+        if (group == groups.length) return voice == null || webDictation ? TOOLS : SEARCH_TOOLS;
         if (group >= 0) {
             String chars = shifted && !symbols ? groups[group].toUpperCase(Locale.ROOT) : groups[group];
             return chars.chars().mapToObj(c -> Character.toString((char) c)).toArray(String[]::new);
         }
         boolean go = submit != null || (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0;
-        String[] labels = new String[groups.length + (go ? 2 : 1)];
+        String[] labels = new String[groups.length + 1 + (go ? 1 : 0) + (webDictation ? 1 : 0)];
         for (int i = 0; i < groups.length; i++) {
             String chars = groups[i];
             labels[i] = !symbols ? (chars.charAt(0) + "–" + chars.charAt(chars.length() - 1))
@@ -194,13 +210,15 @@ public final class GlassesKeyboard {
         }
         labels[groups.length] = "Tools";
         if (go) labels[groups.length + 1] = "Go";
+        if (webDictation) labels[labels.length - 1] = "Voice";
         return labels;
     }
 
     private void select() {
         if (group < 0) {
             if (selection > groups().length) {
-                finish();
+                if (webDictation && selection == options().length - 1) voice.run();
+                else finish();
                 return;
             }
             category = selection;
@@ -304,7 +322,7 @@ public final class GlassesKeyboard {
             if ("123 / ABC".equals(caption)) caption = symbols ? "ABC" : "123";
             if ("Done".equals(caption) && submit != null) caption = "Go";
             else if ("Done".equals(caption) && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0) caption = "Enter";
-            key.setText(caption);
+            key.setText("Voice".equals(caption) ? editor.getContext().getString(R.string.rokid_voice_key) : caption);
             key.setTextColor(index == selection ? Color.BLACK : GREEN);
             GradientDrawable border = new GradientDrawable();
             border.setColor(index == selection ? GREEN : Color.BLACK);

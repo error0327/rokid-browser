@@ -26,6 +26,7 @@ import de.baumann.browser.R;
 import de.baumann.browser.activity.*;
 import de.baumann.browser.browser.AdBlock;
 import de.baumann.browser.preferences.BasePreferenceFragment;
+import de.baumann.browser.view.NinjaWebView;
 
 public class Fragment_settings extends BasePreferenceFragment implements SharedPreferences.OnSharedPreferenceChangeListener {
 
@@ -40,6 +41,20 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
 
         initSummary(getPreferenceScreen());
         updateStartTabIcon("start_tab", sp);
+        Preference websiteView = findPreference("rokid_default_website_view");
+        websiteView.setSummary(defaultWebsiteViewLabel());
+        websiteView.setOnPreferenceClickListener(preference -> {
+            String[] views = {getString(R.string.rokid_website_view_mobile), getString(R.string.rokid_website_view_desktop)};
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.rokid_default_website_view)
+                    .setSingleChoiceItems(views, desktopByDefault() ? 1 : 0, (dialog, choice) -> {
+                        sp.edit().putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, choice == 1).apply();
+                        preference.setSummary(defaultWebsiteViewLabel());
+                        dialog.dismiss();
+                    })
+                    .show();
+            return true;
+        });
 
         sp_ad_block = findPreference("ab_hosts");
         if (sp_ad_block instanceof ListPreference listPref) {
@@ -60,6 +75,14 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
         setClick("settings_gesture", Settings_Gesture.class);
         setClick("settings_clear", Settings_Clear.class);
         setClick("edit_standard", Settings_ProfileList.class);
+    }
+
+    private boolean desktopByDefault() {
+        return sp.getBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false);
+    }
+
+    private int defaultWebsiteViewLabel() {
+        return desktopByDefault() ? R.string.rokid_website_view_desktop : R.string.rokid_website_view_mobile;
     }
 
     private void setClick(String key, Class<?> cls) {
@@ -205,6 +228,8 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
     @Override
     public void onResume() {
         super.onResume();
+        Preference websiteView = findPreference("rokid_default_website_view");
+        if (websiteView != null) websiteView.setSummary(defaultWebsiteViewLabel());
         Objects.requireNonNull(getPreferenceScreen().getSharedPreferences()).registerOnSharedPreferenceChangeListener(this);
     }
 

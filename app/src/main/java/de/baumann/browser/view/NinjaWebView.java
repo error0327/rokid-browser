@@ -63,6 +63,7 @@ import de.baumann.browser.unit.TrackingUtils;
 
 public class NinjaWebView extends WebView implements AlbumController {
     private static final String PAGE_ZOOM = "glasses_page_zoom";
+    public static final String DEFAULT_DESKTOP_PREF = "profileStandard_desktop";
 
     private static String profile;
     private static SharedPreferences sp;
@@ -73,6 +74,7 @@ public class NinjaWebView extends WebView implements AlbumController {
     private NinjaWebChromeClient webChromeClient;
     private NinjaDownloadListener downloadListener;
     private ProfileList profileList;
+    private boolean desktopView;
     private AdapterTabs adapterTabRecycling;
     private AlbumController predecessor;
 
@@ -186,7 +188,7 @@ public class NinjaWebView extends WebView implements AlbumController {
             webSettings.setForceDark(dark ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
         }
 
-        configureUserAgentAndViewport(webSettings);
+        configureUserAgentAndViewport(webSettings, desktopViewFor(url));
 
         webSettings.setDomStorageEnabled(sp.getBoolean(profile + "_dom", true));
         webSettings.setMediaPlaybackRequiresUserGesture(sp.getBoolean(profile + "_saveData", true));
@@ -233,7 +235,18 @@ public class NinjaWebView extends WebView implements AlbumController {
         setHorizontalScrollbarThumbDrawable(hThumb);
     }
 
-    private void configureUserAgentAndViewport(WebSettings webSettings) {
+    private boolean desktopViewFor(String url) {
+        boolean defaultDesktop = sp.getBoolean(DEFAULT_DESKTOP_PREF, false);
+        return url != null && profileList.isWhite(url)
+                ? sp.getBoolean(HelperUtils.domain(url) + "_desktop", defaultDesktop) : defaultDesktop;
+    }
+
+    public void refreshDefaultWebsiteView() {
+        String url = getUrl();
+        if (url != null && desktopView != desktopViewFor(url)) reload();
+    }
+
+    private void configureUserAgentAndViewport(WebSettings webSettings, boolean desktop) {
         String defaultAgent = WebSettings.getDefaultUserAgent(context);
 
         // Echte Major-Version aus dem System-WebView auslesen (z.B. "142"), Fallback auf "140"
@@ -257,8 +270,9 @@ public class NinjaWebView extends WebView implements AlbumController {
             desktopUserAgent = ownUserAgentDesktop;
         }
 
-        boolean desktop = sp.getBoolean(profile + "_desktop", false);
-        webSettings.setUserAgentString(desktop ? desktopUserAgent : mobileUserAgent);
+        desktopView = desktop;
+        String userAgent = desktop ? desktopUserAgent : mobileUserAgent;
+        if (!userAgent.equals(webSettings.getUserAgentString())) webSettings.setUserAgentString(userAgent);
         webSettings.setUseWideViewPort(true);
         webSettings.setLoadWithOverviewMode(true);
         // A forced initial scale prevents WebView fitting wide desktop documents.
@@ -346,7 +360,6 @@ public class NinjaWebView extends WebView implements AlbumController {
                 .putBoolean("profileStandard_microphone", false)
                 .putBoolean("profileStandard_dom", true)
                 .putBoolean("profileStandard_night", true)
-                .putBoolean("profileStandard_desktop", false)
                 .apply();
     }
 
@@ -369,7 +382,6 @@ public class NinjaWebView extends WebView implements AlbumController {
                 .putBoolean("profileChanged_microphone", sp.getBoolean("profileStandard_microphone", false))
                 .putBoolean("profileChanged_dom", sp.getBoolean("profileStandard_dom", true))
                 .putBoolean("profileChanged_night", sp.getBoolean("profileStandard_night", true))
-                .putBoolean("profileChanged_desktop", sp.getBoolean("profileStandard_desktop", false))
                 .apply();
     }
 

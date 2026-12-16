@@ -1,5 +1,55 @@
 apply plugin: 'com.android.application'
 
+abstract class PackageWhisperModel extends DefaultTask {
+    private static final String NAME = 'ggml-large-v3-turbo-q5_0.bin'
+    private static final String SHA256 = '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2'
+    private static final String DOWNLOAD = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/' +
+            '98aa99a0a9db05ae2342309f5096248665f7cba3/' + NAME + '?download=true'
+
+    @Optional @InputFile @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getLocalModel()
+
+    @OutputDirectory
+    abstract DirectoryProperty getAssetDirectory()
+
+    @TaskAction
+    void packageModel() {
+        File destination = assetDirectory.file("voice/$NAME").get().asFile
+        destination.parentFile.mkdirs()
+        File staged = File.createTempFile('whisper-', '.download', destination.parentFile)
+        try {
+            def source = localModel.isPresent() ? localModel.get().asFile.toURI().toURL() : new URI(DOWNLOAD).toURL()
+            def connection = source.openConnection()
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 60_000
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            connection.inputStream.withCloseable { input ->
+                new java.security.DigestInputStream(input, digest).withCloseable { checked ->
+                    staged.withOutputStream { checked.transferTo(it) }
+                }
+            }
+            if (digest.digest().encodeHex().toString() != SHA256) {
+                throw new GradleException("Invalid SHA-256 for $NAME")
+            }
+            java.nio.file.Files.move(staged.toPath(), destination.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            java.nio.file.Files.deleteIfExists(staged.toPath())
+        }
+    }
+}
+
+def whisperModel = tasks.register('packageWhisperModel', PackageWhisperModel) {
+    assetDirectory.set(layout.buildDirectory.dir('generated/whisperAssets'))
+    localModel.set(layout.file(providers.gradleProperty('lensWhisperModel').map { file(it) }))
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets.addGeneratedSourceDirectory(whisperModel) { it.assetDirectory }
+    }
+}
+
 android {
 
     compileSdk = 37
@@ -15,8 +65,8 @@ android {
         minSdk 29
         targetSdk 37
 
-        versionCode 174
-        versionName "0.1.14"
+        versionCode 175
+        versionName "0.1.15"
         testInstrumentationRunner "de.baumann.browser.BrowserSmokeTest"
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
