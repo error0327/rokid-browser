@@ -2,6 +2,7 @@ param(
     [int]$Port = 5580,
     [switch]$UpdateScreenshots,
     [switch]$NavigationOnly,
+    [switch]$VoiceOnly,
     [switch]$VerifyOfflineVoice
 )
 
@@ -16,6 +17,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $screenshots = @('rokid_default_website_view.png', 'rokid_website_dictation.png', 'rokid_mouse_mode.png')
 $downloadScreenshot = 'rokid_model_download.png'
 if ($NavigationOnly) { $screenshots = @('rokid_mouse_mode.png') }
+if ($VoiceOnly) { $screenshots = @('rokid_website_dictation.png') }
 $screenshotDir = '/sdcard/Android/data/dev.rokid.browser/files'
 
 function Get-PreviewProcesses {
@@ -29,6 +31,7 @@ function Confirm-Preview {
 }
 
 $started = $null
+$originalAirplaneMode = $null
 Push-Location $repo
 try {
     $env:ANDROID_HOME = $sdk
@@ -55,41 +58,51 @@ try {
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
-    $modes = if ($NavigationOnly) { @('Navigation') } else { @('Navigation', 'Smoke') }
+    if ($VerifyOfflineVoice) {
+        $originalAirplaneMode = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
+        if ($originalAirplaneMode -notin @('enabled', 'disabled')) {
+            throw 'Could not determine the preview airplane mode state.'
+        }
+        & $adb -s $serial shell cmd connectivity airplane-mode disable
+        if ($LASTEXITCODE) { throw 'Could not turn off airplane mode for model download.' }
+        $online = $false
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            $online = [bool](& $adb -s $serial shell dumpsys connectivity | Select-String 'Active default network: \d+')
+            if ($online) { break }
+            Start-Sleep -Seconds 1
+        }
+        if (!$online) { throw 'The preview did not connect for the online dictation check.' }
+    }
+    $modes = if ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } else { @('Navigation', 'Smoke') }
     foreach ($mode in $modes) {
         $instrumentArgs = @()
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
+        if ($mode -eq 'Voice') { $instrumentArgs += @('-e', 'voiceOnly', 'true') }
         $result = & $adb -s $serial shell am instrument -w @instrumentArgs dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
         $result | Write-Output
         if ($LASTEXITCODE -or -not ($result -match '^PASS:')) {
             if (Confirm-Preview) {
                 & $adb -s $serial shell dumpsys window | Select-String 'mCurrentFocus|mFocusedApp'
+                & $adb -s $serial logcat -d -t 60 -s LensSpeech:I
                 & $adb -s $serial logcat -d -b crash -t 65
             }
             throw "Browser $mode test failed"
         }
     }
     if ($VerifyOfflineVoice) {
-        $airplane = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
-        if ($airplane -notin @('enabled', 'disabled')) { throw 'Could not determine the preview airplane mode state.' }
-        try {
-            & $adb -s $serial shell cmd connectivity airplane-mode enable
-            if ($LASTEXITCODE) { throw 'Could not enable airplane mode on the preview.' }
-            $offline = $false
-            for ($attempt = 0; $attempt -lt 20; $attempt++) {
-                $offline = [bool](& $adb -s $serial shell dumpsys connectivity | Select-String 'Active default network: none')
-                if ($offline) { break }
-                Start-Sleep -Seconds 1
-            }
-            if (!$offline) { throw 'The preview still has a default network.' }
-            $result = & $adb -s $serial shell am instrument -w -e offlineVoiceOnly true dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
-            $result | Write-Output
-            if ($LASTEXITCODE -or -not ($result -match '^PASS:')) { throw 'Offline voice check failed.' }
-        } finally {
-            $restoreAirplane = if ($airplane -eq 'enabled') { 'enable' } else { 'disable' }
-            & $adb -s $serial shell cmd connectivity airplane-mode $restoreAirplane
+        & $adb -s $serial shell cmd connectivity airplane-mode enable
+        if ($LASTEXITCODE) { throw 'Could not enable airplane mode on the preview.' }
+        $offline = $false
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            $offline = [bool](& $adb -s $serial shell dumpsys connectivity | Select-String 'Active default network: none')
+            if ($offline) { break }
+            Start-Sleep -Seconds 1
         }
+        if (!$offline) { throw 'The preview still has a default network.' }
+        $result = & $adb -s $serial shell am instrument -w -e offlineVoiceOnly true dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
+        $result | Write-Output
+        if ($LASTEXITCODE -or -not ($result -match '^PASS:')) { throw 'Offline voice check failed.' }
     }
     if ($UpdateScreenshots) {
         foreach ($name in $screenshots) {
@@ -107,6 +120,10 @@ try {
 } finally {
     if ($started) {
         if (Confirm-Preview) {
+            if ($originalAirplaneMode -in @('enabled', 'disabled')) {
+                $restoreAirplane = if ($originalAirplaneMode -eq 'enabled') { 'enable' } else { 'disable' }
+                & $adb -s $serial shell cmd connectivity airplane-mode $restoreAirplane
+            }
             if ($UpdateScreenshots) {
                 foreach ($name in ($screenshots + $downloadScreenshot)) { & $adb -s $serial shell rm -f "$screenshotDir/$name" }
             }

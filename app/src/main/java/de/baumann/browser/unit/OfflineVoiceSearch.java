@@ -8,11 +8,13 @@ import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -22,8 +24,9 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     private static final int SAMPLE_RATE = 16_000;
     private static final int FRAME = SAMPLE_RATE / 50;
     private static final int MAX_SAMPLES = 30 * SAMPLE_RATE;
-    private static final long END_OF_SPEECH_MS = 1_500;
+    private static final long END_OF_SPEECH_MS = 750;
     private static final int CONFIRM_SPEECH_FRAMES = 4;
+    private static final int PREROLL_FRAMES = 24;
     private static final double MIN_SPEECH_RMS = 24;
     private static final int TARGET_PEAK = 16_384;
     private static final double MAX_GAIN = 64;
@@ -31,7 +34,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     public interface Listener {
         void onModelProgress(long downloadedBytes, long totalBytes);
         void onModelError();
-        void onListening();
+        void onListening(boolean usingSavedTurbo);
         void onTranscribing();
         void onResult(String transcript);
         void onError();
@@ -41,52 +44,83 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         int read(short[] samples, int offset, int count);
     }
 
-    private final WhisperModel model;
+    private final Context context;
     private final PcmInput input;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private Future<?> work;
     private int generation;
+    // The model and its inference state belong to the worker thread.
+    private long modelHandle;
+    private File loadedModel;
 
     public OfflineVoiceSearch(Context context) {
         this(context, null);
     }
 
     OfflineVoiceSearch(Context context, PcmInput input) {
-        model = new WhisperModel(context.getApplicationContext());
+        this.context = context.getApplicationContext();
         this.input = input;
     }
 
-    public void start(int timeoutSeconds, Listener listener) {
+    public void start(WhisperModel.Variant variant, int timeoutSeconds, Listener listener) {
         cancel();
         int request = generation;
         work = executor.submit(() -> {
             short[] pcm = null;
             try {
-                File weights = model.prepare(bytes -> publish(request,
-                        () -> listener.onModelProgress(bytes, WhisperModel.SIZE_BYTES)));
+                File weights = prepareModel(variant, request, listener);
                 if (Thread.currentThread().isInterrupted()) return;
-                publish(request, listener::onListening);
-                pcm = input == null ? record(timeoutSeconds) : readUtterance(input, timeoutSeconds);
+                loadModel(weights);
+                if (Thread.currentThread().isInterrupted()) return;
+                boolean fallback = !weights.getName().equals(variant.filename);
+                Runnable listening = () -> publish(request, () -> listener.onListening(fallback));
+                if (input == null) {
+                    pcm = record(timeoutSeconds, listening);
+                } else {
+                    listening.run();
+                    pcm = readUtterance(input, timeoutSeconds);
+                }
                 if (Thread.currentThread().isInterrupted()) return;
                 String transcript = "";
                 if (pcm.length > 0) {
                     publish(request, listener::onTranscribing);
                     amplifyQuietSpeech(pcm);
-                    transcript = transcribe(weights, pcm);
+                    long started = SystemClock.elapsedRealtime();
+                    transcript = cleanTranscript(new String(decode(modelHandle, pcm), StandardCharsets.UTF_8));
+                    Log.i("LensSpeech", "Decoded " + pcm.length / (SAMPLE_RATE / 1000) + " ms of audio in "
+                            + (SystemClock.elapsedRealtime() - started) + " ms");
                 }
                 String result = transcript;
                 publish(request, () -> listener.onResult(result));
             } catch (InterruptedException canceled) {
                 Thread.currentThread().interrupt();
             } catch (IOException failure) {
-                if (!Thread.currentThread().isInterrupted()) publish(request, listener::onModelError);
+                if (!Thread.currentThread().isInterrupted()) {
+                    Log.w("LensSpeech", "Could not prepare " + variant.filename + ": " + failure.getMessage());
+                    publish(request, listener::onModelError);
+                }
             } catch (RuntimeException | LinkageError failure) {
                 if (!Thread.currentThread().isInterrupted()) publish(request, listener::onError);
             } finally {
                 if (pcm != null) Arrays.fill(pcm, (short) 0);
             }
         });
+    }
+
+    private File prepareModel(WhisperModel.Variant variant, int request, Listener listener)
+            throws IOException, InterruptedException {
+        try {
+            return new WhisperModel(context, variant).prepare(bytes -> publish(request,
+                    () -> listener.onModelProgress(bytes, variant.sizeBytes)));
+        } catch (IOException failure) {
+            // An existing Turbo install can still dictate offline before the first Fast English download.
+            if (variant == WhisperModel.Variant.FAST && !Thread.currentThread().isInterrupted()) {
+                File turbo = new WhisperModel(context, WhisperModel.Variant.TURBO).installed();
+                if (turbo != null) return turbo;
+            }
+            throw failure;
+        }
     }
 
     private void publish(int request, Runnable task) {
@@ -101,32 +135,73 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         work = null;
     }
 
+    public void stop() {
+        cancel();
+        executor.execute(this::releaseModel);
+    }
+
     @Override
     public void close() {
-        cancel();
-        executor.shutdownNow();
+        stop();
+        executor.shutdown();
     }
 
-    private static String transcribe(File weights, short[] samples) {
+    private void loadModel(File weights) {
+        if (weights.equals(loadedModel)) {
+            Log.i("LensSpeech", "Reusing " + weights.getName());
+            return;
+        }
+        releaseModel();
         System.loadLibrary("lens_speech");
-        byte[] text = decode(weights.getAbsolutePath(), samples);
-        return new String(text, StandardCharsets.UTF_8).trim().replaceAll("\\s+", " ");
+        long started = SystemClock.elapsedRealtime();
+        modelHandle = openModel(weights.getAbsolutePath());
+        if (modelHandle == 0) throw new IllegalStateException("Could not load dictation model");
+        loadedModel = weights;
+        Log.i("LensSpeech", "Loaded " + weights.getName() + " in " + (SystemClock.elapsedRealtime() - started) + " ms");
     }
 
-    private static native byte[] decode(String modelPath, short[] samples);
+    private void releaseModel() {
+        if (modelHandle != 0) closeModel(modelHandle);
+        modelHandle = 0;
+        loadedModel = null;
+    }
 
-    private static short[] record(int timeoutSeconds) {
+    static String cleanTranscript(String raw) {
+        String text = raw.trim().replaceAll("\\s+", " ");
+        String[] words = text.split(" ");
+        if (words.length < 9) return text;
+        String[] normalized = Arrays.stream(words)
+                .map(word -> word.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""))
+                .toArray(String[]::new);
+        // Trim a repeated phrase at the end, while preserving deliberate short repetitions.
+        for (int start = 0; start <= words.length - 9; start++) {
+            for (int length = 3; length <= (words.length - start) / 3; length++) {
+                int next = start + length;
+                while (next < words.length && normalized[next].equals(normalized[start + (next - start) % length])) {
+                    next++;
+                }
+                if (next == words.length) return String.join(" ", Arrays.copyOf(words, start + length));
+            }
+        }
+        return text;
+    }
+
+    private static native long openModel(String modelPath);
+    private static native void closeModel(long handle);
+    private static native byte[] decode(long handle, short[] samples);
+
+    private static short[] record(int timeoutSeconds, Runnable listening) {
         try {
-            return record(MediaRecorder.AudioSource.MIC, timeoutSeconds);
+            return record(MediaRecorder.AudioSource.MIC, timeoutSeconds, listening);
         } catch (IllegalStateException | IllegalArgumentException unavailable) {
             if (Thread.currentThread().isInterrupted()) return new short[0];
-            return record(MediaRecorder.AudioSource.VOICE_RECOGNITION, timeoutSeconds);
+            return record(MediaRecorder.AudioSource.VOICE_RECOGNITION, timeoutSeconds, listening);
         }
     }
 
     // The activity requests microphone permission before calling start().
     @SuppressLint("MissingPermission")
-    private static short[] record(int source, int timeoutSeconds) {
+    private static short[] record(int source, int timeoutSeconds, Runnable listening) {
         final int channel = AudioFormat.CHANNEL_IN_MONO;
         final int encoding = AudioFormat.ENCODING_PCM_16BIT;
         int minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, channel, encoding);
@@ -141,6 +216,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
             if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IllegalStateException("Microphone did not start");
             }
+            listening.run();
             return readUtterance((audio, offset, count) ->
                     recorder.read(audio, offset, count, AudioRecord.READ_NON_BLOCKING), timeoutSeconds);
         } finally {
@@ -193,7 +269,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
                 if (rms >= Math.max(MIN_SPEECH_RMS, ambient * 2.5)) {
                     loudFrames++;
                     if (firstSpeech < 0 && loudFrames >= CONFIRM_SPEECH_FRAMES) {
-                        firstSpeech = Math.max(0, inspected - 10 * FRAME);
+                        firstSpeech = Math.max(0, inspected - PREROLL_FRAMES * FRAME);
                         deadline = now + timeoutMs;
                     }
                     if (firstSpeech >= 0) {

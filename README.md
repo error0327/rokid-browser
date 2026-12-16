@@ -13,6 +13,7 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Search or open a site | Tap the address bar, enter a search or URL, then choose **Go**. Swipe backward from the first group to reach **Go** quickly. |
 | Dictate a search | Swipe forward from the address bar to the microphone and tap. Speak, pause, review the text and choose **Go**. |
 | Dictate into a website | Open a text field. From the first keyboard group, swipe backward once to **Mic** and tap. Speak in English and pause to insert the transcript at the cursor. |
+| Choose a voice model | Hold to open the browser menu, then choose **Voice model**. **Fast English** is the default. Choose **Whisper Turbo** to use the larger model. |
 | Change the timeouts | Hold and choose **Timing settings**. **Screen timeout** can blank the browser after 5, 10, 15, 20, 30, 45, or 60 seconds. Tap or swipe to return to your page. Choose **Keep awake** for continuous display or **Device default** to use the glasses’ screen timeout. **Voice search timeout** gives you time to start speaking and caps the length of your query. |
 | Set the default website view | In **Settings → Default website view**, choose **Mobile** or **Desktop**. The same selector is available directly from the glasses menu. |
 | Read in full screen | Double-tap from the toolbar. With the toolbar set to auto-hide, opening a search or URL also starts here. Swipe forward to scroll down half a screen or backward to scroll up. |
@@ -24,7 +25,7 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
 | Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
 
-The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**. A connected mouse can also click the page directly. The first time you use either microphone button, Lens Navigator downloads the 574 MB Whisper Large v3 Turbo model and shows its progress. The verified model stays on the glasses across restarts and app updates for offline English transcription. The microphone starts listening after verification. A search is sent to Google when you choose **Go**.
+The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**. A connected mouse can also click the page directly. The first time you use a voice model, Lens Navigator shows the download progress. Fast English uses a 190 MB Whisper Small English model. Whisper Turbo uses its 574 MB model, including a copy downloaded by an earlier version. Verified models stay on the glasses across restarts and updates for offline English dictation. Lens Navigator reuses the loaded recognizer across requests while the browser is in the foreground. A search is sent to Google when you choose **Go**.
 
 [View Timing settings on the Rokid display](wiki/rokid_timing_settings.png).
 [View mouse mode on the Rokid display](wiki/rokid_mouse_mode.png).
@@ -36,7 +37,7 @@ The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh*
 
 Initialize the Whisper source with `git submodule update --init --recursive`. Build with Gradle, Android SDK 37, NDK 28.2.13676358, and CMake 3.22.1. The app downloads and verifies the pinned model at first microphone use.
 
-The emulator verifier is `tools/Test-RokidBrowser.ps1`. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VerifyOfflineVoice` to restart the app and verify dictation in airplane mode after setup.
+The emulator verifier is `tools/Test-RokidBrowser.ps1`. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VoiceOnly -VerifyOfflineVoice` to exercise model setup and repeat dictation after restarting the app in airplane mode.
 
 ## FOSS Browser upstream
 

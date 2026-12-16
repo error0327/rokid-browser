@@ -28,7 +28,7 @@ SOFTWARE.
 ## Whisper speech recognition
 
 Lens Navigator uses [whisper.cpp v1.8.3](https://github.com/ggml-org/whisper.cpp/tree/v1.8.3)
-and the [Whisper Large v3 Turbo Q5 model](https://huggingface.co/ggerganov/whisper.cpp/blob/98aa99a0a9db05ae2342309f5096248665f7cba3/ggml-large-v3-turbo-q5_0.bin)
-for on-device English dictation. Both are MIT licensed. The licenses ship in
-the app assets. The app downloads the model at first use and checks its SHA-256 against
-`394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`.
+for on-device English dictation. The runtime and the models are MIT licensed. The licenses ship in the app assets. The app downloads each model at first use and verifies its SHA-256.
+
+- [Whisper Small English Q5](https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en-q5_1.bin) `bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30`
+- [Whisper Large v3 Turbo Q5](https://huggingface.co/ggerganov/whisper.cpp/blob/98aa99a0a9db05ae2342309f5096248665f7cba3/ggml-large-v3-turbo-q5_0.bin) `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`

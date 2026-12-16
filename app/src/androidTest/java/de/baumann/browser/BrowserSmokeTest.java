@@ -26,6 +26,8 @@ import de.baumann.browser.view.AdapterMenuOverflow;
 import de.baumann.browser.view.GlassesDirectionKeys;
 import de.baumann.browser.view.NinjaWebView;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,6 +38,8 @@ public final class BrowserSmokeTest extends Instrumentation {
     private boolean saveScreenshots;
     private boolean navigationOnly;
     private boolean offlineVoiceOnly;
+    private boolean voiceOnly;
+    private boolean speakerVoiceOnly;
     private long websiteDecodeMs;
     private long searchDecodeMs;
 
@@ -45,6 +49,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         saveScreenshots = arguments != null && "true".equals(arguments.getString("saveScreenshots"));
         navigationOnly = arguments != null && "true".equals(arguments.getString("navigationOnly"));
         offlineVoiceOnly = arguments != null && "true".equals(arguments.getString("offlineVoiceOnly"));
+        voiceOnly = arguments != null && "true".equals(arguments.getString("voiceOnly"));
+        speakerVoiceOnly = arguments != null && "true".equals(arguments.getString("speakerVoiceOnly"));
         start();
     }
 
@@ -54,8 +60,12 @@ public final class BrowserSmokeTest extends Instrumentation {
             runNavigationChecks();
             return;
         }
-        if (offlineVoiceOnly) {
-            runOfflineVoiceCheck();
+        if (offlineVoiceOnly || voiceOnly) {
+            runVoiceCheck();
+            return;
+        }
+        if (speakerVoiceOnly) {
+            runSpeakerVoiceCheck();
             return;
         }
         Bundle result = new Bundle();
@@ -213,15 +223,54 @@ public final class BrowserSmokeTest extends Instrumentation {
         finish(resultCode, result);
     }
 
-    private void runOfflineVoiceCheck() {
+    private void runVoiceCheck() {
         Bundle result = new Bundle();
         int resultCode = Activity.RESULT_CANCELED;
         try {
+            SpeechFixture.assertTranscriptCleanup();
             getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
             Activity activity = startActivitySync(browserLaunchIntent());
             NinjaWebView web = launchWebView(activity);
             verifyWebsiteDictation(activity, web);
-            result.putString("stream", "\nPASS: Saved Whisper model transcribes after a cold launch in airplane mode\n");
+            SpeechFixture.assertFastModelInstalled(getTargetContext());
+            result.putString("stream", offlineVoiceOnly
+                    ? "\nPASS: Saved Whisper model transcribes after a cold launch in airplane mode\n"
+                    : "\nPASS: English website dictation and repeated transcript cleanup\n");
+            resultCode = Activity.RESULT_OK;
+        } catch (Throwable failure) {
+            result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
+        }
+        finish(resultCode, result);
+    }
+
+    private void runSpeakerVoiceCheck() {
+        Bundle result = new Bundle();
+        int resultCode = Activity.RESULT_CANCELED;
+        try {
+            Activity activity = startActivitySync(browserLaunchIntent());
+            assertGoogleHome(activity, launchWebView(activity));
+            String[] expected = {"the blue bicycle is parked beside the library",
+                    "please put the green notebook on the kitchen table"};
+            List<String> mismatches = new ArrayList<>();
+            for (int clip = 1; clip <= expected.length; clip++) {
+                runOnMainSync(() -> activity.findViewById(R.id.rokid_omnibox_mic).performClick());
+                awaitVoiceDialogFocus(activity);
+                awaitModelDownload(activity);
+                Bundle ready = new Bundle();
+                ready.putString("stream", "\nSPEAKER_READY " + clip + "\n");
+                sendStatus(1, ready);
+                long decodeMs = awaitVoiceResult(activity);
+                String transcript = addressText(activity);
+                Bundle decoded = new Bundle();
+                decoded.putString("stream", "\nSPEAKER_RESULT " + clip + " " + decodeMs + " ms | " + transcript + "\n");
+                sendStatus(2, decoded);
+                String normalized = transcript.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z ]", "").trim();
+                if (!expected[clip - 1].equals(normalized)) mismatches.add("Clip " + clip + ": " + transcript);
+                runOnMainSync(() -> ((BrowserActivity) activity).hideSearch());
+                waitForIdleSync();
+            }
+            if (!mismatches.isEmpty()) throw new AssertionError("Speaker transcript mismatch: " + mismatches);
+            result.putString("stream", "\nPASS: Completed both live microphone speaker trials\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -1080,7 +1129,15 @@ public final class BrowserSmokeTest extends Instrumentation {
                 </form>
                 """, "text/html", "UTF-8", null));
         SystemClock.sleep(800);
-        tapWebField(web, "message");
+        runOnMainSync(web::requestFocus);
+        assertEquals("dictation fixture focused", "\"message\"", evaluate(web,
+                "(() => { document.getElementById('message').focus(); return document.activeElement.id; })()"));
+        for (int attempt = 0; attempt < 20; attempt++) {
+            java.util.concurrent.atomic.AtomicBoolean opened = new java.util.concurrent.atomic.AtomicBoolean();
+            runOnMainSync(() -> opened.set(web.openGlassesEditor()));
+            if (opened.get()) break;
+            SystemClock.sleep(100);
+        }
         assertKeyboard(activity);
         evaluate(web, "message.setSelectionRange(message.value.length, message.value.length)");
         press(KeyEvent.KEYCODE_DPAD_LEFT);
@@ -1088,6 +1145,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         useSpeechFixture(activity, speechSamples());
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         if (voiceDialog(activity) == null) throw new AssertionError("Website keyboard microphone did not start");
+        awaitModelDownload(activity);
         websiteDecodeMs = awaitVoiceResult(activity);
         String words = evaluate(web, "message.value");
         if (!words.startsWith("\"Note: ") || !words.toLowerCase(java.util.Locale.ROOT).contains("fellow america")) {

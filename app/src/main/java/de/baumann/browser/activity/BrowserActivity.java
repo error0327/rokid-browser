@@ -149,6 +149,7 @@ import de.baumann.browser.view.CatToast;
 import de.baumann.browser.view.DialogCustomRedirects;
 import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.OfflineVoiceSearch;
+import de.baumann.browser.unit.WhisperModel;
 import de.baumann.browser.unit.DeleteUtils;
 import de.baumann.browser.unit.PermissionCallback;
 import de.baumann.browser.unit.PermissionUtils;
@@ -865,7 +866,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     @Override
     protected void onStop() {
-        if (voiceSearch != null) voiceSearch.cancel();
+        if (voiceSearch != null) voiceSearch.stop();
         if (voiceSearchDialog != null) voiceSearchDialog.dismiss();
         screenHandler.removeCallbacks(enterDisplayIdle);
         dismissIdleScreen();
@@ -1602,6 +1603,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 || (editor != null && glassesKeyboard != editor)
                 || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return;
         int seconds = sp.getInt(VOICE_TIMEOUT_SECONDS, 10);
+        WhisperModel.Variant model = WhisperModel.selected(sp);
         dictationKeyboard = editor;
         View download = getLayoutInflater().inflate(R.layout.dialog_voice_download, null);
         android.widget.ProgressBar progress = download.findViewById(R.id.rokid_model_download_bar);
@@ -1640,8 +1642,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 download.setVisibility(VISIBLE);
                 progress.setProgress(percent);
                 dialog.setMessage(downloadedBytes == totalBytes ? getString(R.string.rokid_model_verifying)
-                        : getString(R.string.rokid_model_downloading, percent,
-                                downloadedBytes / 1_000_000, totalBytes / 1_000_000));
+                        : getString(R.string.rokid_model_downloading, getString(model.modelName), percent,
+                                downloadedBytes / 1_000_000, (totalBytes + 500_000) / 1_000_000));
             }
 
             @Override public void onModelError() {
@@ -1651,9 +1653,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 retry.requestFocus();
             }
 
-            @Override public void onListening() {
+            @Override public void onListening(boolean usingSavedTurbo) {
                 download.setVisibility(GONE);
-                dialog.setMessage(getString(R.string.rokid_voice_listening, seconds));
+                dialog.setMessage(getString(usingSavedTurbo ? R.string.rokid_voice_listening_saved_turbo
+                        : R.string.rokid_voice_listening, seconds));
             }
 
             @Override public void onTranscribing() {
@@ -1683,9 +1686,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         retry.setOnClickListener(view -> {
             retry.setVisibility(GONE);
             dialog.setMessage(getString(R.string.rokid_voice_preparing));
-            voiceSearch.start(seconds, listener);
+            voiceSearch.start(model, seconds, listener);
         });
-        voiceSearch.start(seconds, listener);
+        voiceSearch.start(model, seconds, listener);
     }
 
     private void openNativeGlassesEditor(EditText editor, Runnable submit) {
@@ -1774,6 +1777,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 R.drawable.icon_display_position, this::beginDisplayAdjustment));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_timing_settings),
                 R.drawable.icon_settings, this::showTimingSettings));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_voice_model),
+                R.drawable.icon_microphone, this::showVoiceModelChoices));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_default_website_view),
                 R.drawable.icon_desktop, this::showWebsiteViewChoices));
         boolean pinned = sp.getBoolean(PIN_TOOLBAR, false);
@@ -1872,6 +1877,18 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                                     .putInt(SCREEN_AWAKE_SECONDS, Math.max(0, seconds)).apply();
                             refreshScreenTimeout();
                         }))), 0);
+    }
+
+    private void showVoiceModelChoices() {
+        WhisperModel.Variant current = WhisperModel.selected(sp);
+        List<MenuItemOverflow> choices = new ArrayList<>();
+        for (WhisperModel.Variant model : WhisperModel.Variant.values()) {
+            choices.add(new MenuItemOverflow(getString(model.label), R.drawable.icon_microphone, () -> {
+                if (model != current) voiceSearch.stop();
+                WhisperModel.select(sp, model);
+            }));
+        }
+        showChoices(getString(R.string.rokid_voice_model), choices, current.ordinal());
     }
 
     private void showWebsiteViewChoices() {

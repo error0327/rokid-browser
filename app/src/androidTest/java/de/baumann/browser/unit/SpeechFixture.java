@@ -10,6 +10,24 @@ public final class SpeechFixture {
 
     private SpeechFixture() {}
 
+    public static void assertFastModelInstalled(Context context) {
+        if (new WhisperModel(context, WhisperModel.Variant.FAST).installed() == null) {
+            throw new AssertionError("The Fast English model was not installed");
+        }
+    }
+
+    public static void assertTranscriptCleanup() {
+        String sentence = "The blue bicycle is parked beside the library.";
+        String loop = String.join(" ", java.util.Collections.nCopies(6, sentence));
+        if (!sentence.equals(OfflineVoiceSearch.cleanTranscript(loop))) {
+            throw new AssertionError("Repeated decoder output was retained");
+        }
+        String deliberate = "It is very very quiet in the library.";
+        if (!deliberate.equals(OfflineVoiceSearch.cleanTranscript(deliberate))) {
+            throw new AssertionError("Deliberate repetition was removed");
+        }
+    }
+
     public static OfflineVoiceSearch createRecorder(Context context, short[] speech) {
         return new OfflineVoiceSearch(context, new OfflineVoiceSearch.PcmInput() {
             private long startTime = -1;
