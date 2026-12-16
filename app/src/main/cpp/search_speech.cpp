@@ -1,4 +1,3 @@
-#include <android/asset_manager_jni.h>
 #include <jni.h>
 #include <whisper.h>
 
@@ -9,7 +8,7 @@
 #include <vector>
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_de_baumann_browser_unit_OfflineVoiceSearch_decode(JNIEnv *env, jclass, jobject asset_manager,
+Java_de_baumann_browser_unit_OfflineVoiceSearch_decode(JNIEnv *env, jclass, jstring model_path,
                                                        jshortArray pcm) {
     const auto fail = [env]() -> jbyteArray {
         env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), "Voice recognition failed");
@@ -28,24 +27,12 @@ Java_de_baumann_browser_unit_OfflineVoiceSearch_decode(JNIEnv *env, jclass, jobj
 
     auto config = whisper_context_default_params();
     config.use_gpu = false;
-    auto *manager = AAssetManager_fromJava(env, asset_manager);
-    if (!manager) return fail();
-    std::unique_ptr<AAsset, decltype(&AAsset_close)> model(AAssetManager_open(
-        manager, "voice/ggml-large-v3-turbo-q5_0.bin", AASSET_MODE_STREAMING), &AAsset_close);
-    if (!model) return fail();
-    whisper_model_loader loader{
-        model.get(),
-        [](void *asset, void *output, size_t size) -> size_t {
-            const int count = AAsset_read(static_cast<AAsset *>(asset), output, size);
-            return count > 0 ? count : 0;
-        },
-        [](void *asset) { return AAsset_getRemainingLength64(static_cast<AAsset *>(asset)) == 0; },
-        [](void *) {} // The asset is closed by its owner below.
-    };
+    const char *path = env->GetStringUTFChars(model_path, nullptr);
+    if (!path) return nullptr;
     std::unique_ptr<whisper_context, decltype(&whisper_free)> context(
-        whisper_init_with_params(&loader, config), &whisper_free);
+        whisper_init_from_file_with_params(path, config), &whisper_free);
+    env->ReleaseStringUTFChars(model_path, path);
     if (!context) return fail();
-    model.reset();
 
     auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     params.language = "en";

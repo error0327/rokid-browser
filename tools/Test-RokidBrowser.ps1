@@ -1,8 +1,8 @@
 param(
     [int]$Port = 5580,
-    [string]$WhisperModel,
     [switch]$UpdateScreenshots,
-    [switch]$NavigationOnly
+    [switch]$NavigationOnly,
+    [switch]$VerifyOfflineVoice
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,6 +14,7 @@ $avd = 'Rokid_Starter_Preview'
 $serial = "emulator-$Port"
 $repo = Split-Path -Parent $PSScriptRoot
 $screenshots = @('rokid_default_website_view.png', 'rokid_website_dictation.png', 'rokid_mouse_mode.png')
+$downloadScreenshot = 'rokid_model_download.png'
 if ($NavigationOnly) { $screenshots = @('rokid_mouse_mode.png') }
 $screenshotDir = '/sdcard/Android/data/dev.rokid.browser/files'
 
@@ -32,7 +33,6 @@ Push-Location $repo
 try {
     $env:ANDROID_HOME = $sdk
     $gradleArgs = @(':app:assembleDebug', ':app:assembleDebugAndroidTest', '--console=plain')
-    if ($WhisperModel) { $gradleArgs += "-PlensWhisperModel=$WhisperModel" }
     & .\gradlew.bat @gradleArgs
     if ($LASTEXITCODE) { throw 'Build failed' }
 
@@ -70,17 +70,45 @@ try {
             throw "Browser $mode test failed"
         }
     }
+    if ($VerifyOfflineVoice) {
+        $airplane = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
+        if ($airplane -notin @('enabled', 'disabled')) { throw 'Could not determine the preview airplane mode state.' }
+        try {
+            & $adb -s $serial shell cmd connectivity airplane-mode enable
+            if ($LASTEXITCODE) { throw 'Could not enable airplane mode on the preview.' }
+            $offline = $false
+            for ($attempt = 0; $attempt -lt 20; $attempt++) {
+                $offline = [bool](& $adb -s $serial shell dumpsys connectivity | Select-String 'Active default network: none')
+                if ($offline) { break }
+                Start-Sleep -Seconds 1
+            }
+            if (!$offline) { throw 'The preview still has a default network.' }
+            $result = & $adb -s $serial shell am instrument -w -e offlineVoiceOnly true dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
+            $result | Write-Output
+            if ($LASTEXITCODE -or -not ($result -match '^PASS:')) { throw 'Offline voice check failed.' }
+        } finally {
+            $restoreAirplane = if ($airplane -eq 'enabled') { 'enable' } else { 'disable' }
+            & $adb -s $serial shell cmd connectivity airplane-mode $restoreAirplane
+        }
+    }
     if ($UpdateScreenshots) {
         foreach ($name in $screenshots) {
             & $adb -s $serial pull "$screenshotDir/$name" (Join-Path $repo "wiki/$name")
             if ($LASTEXITCODE) { throw "Could not pull $name" }
+        }
+        if (!$NavigationOnly) {
+            & $adb -s $serial shell test -s "$screenshotDir/$downloadScreenshot"
+            if (!$LASTEXITCODE) {
+                & $adb -s $serial pull "$screenshotDir/$downloadScreenshot" (Join-Path $repo "wiki/$downloadScreenshot")
+                if ($LASTEXITCODE) { throw "Could not pull $downloadScreenshot" }
+            }
         }
     }
 } finally {
     if ($started) {
         if (Confirm-Preview) {
             if ($UpdateScreenshots) {
-                foreach ($name in $screenshots) { & $adb -s $serial shell rm -f "$screenshotDir/$name" }
+                foreach ($name in ($screenshots + $downloadScreenshot)) { & $adb -s $serial shell rm -f "$screenshotDir/$name" }
             }
             & $adb -s $serial emu kill
         }

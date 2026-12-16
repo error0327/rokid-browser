@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="24dp"
+    android:paddingBottom="16dp"
+    android:visibility="gone">
+
+    <ProgressBar
+        android:id="@+id/rokid_model_download_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="12dp"
+        android:indeterminate="false"
+        android:max="100"
+        android:progressBackgroundTint="#26472E"
+        android:progressTint="#70FF8A" />
+</FrameLayout>

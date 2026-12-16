@@ -25,7 +25,7 @@ FOSS browser has the capabilities of collecting your location details to access 
 
 #### Usage Data
 
-Lens Navigator processes dictation audio on the glasses. Recognized text goes into the active website field or the browser’s address bar. A website can handle dictated text the same way it handles typed input. The browser sends an address-bar search to Google when you choose **Go**.
+Lens Navigator downloads its speech model from Hugging Face the first time you use the microphone. It stores the verified model on the glasses and processes dictation audio there. Recognized text goes into the active website field or the browser’s address bar. A website can handle dictated text the same way it handles typed input. The browser sends an address-bar search to Google when you choose **Go**.
 
 FOSS Browser doesn't collect any data. FOSS Browser isn't responsible for any data collected by opened websites. 
     

@@ -35,6 +35,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     private String fullPageSize;
     private boolean saveScreenshots;
     private boolean navigationOnly;
+    private boolean offlineVoiceOnly;
     private long websiteDecodeMs;
     private long searchDecodeMs;
 
@@ -43,6 +44,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         super.onCreate(arguments);
         saveScreenshots = arguments != null && "true".equals(arguments.getString("saveScreenshots"));
         navigationOnly = arguments != null && "true".equals(arguments.getString("navigationOnly"));
+        offlineVoiceOnly = arguments != null && "true".equals(arguments.getString("offlineVoiceOnly"));
         start();
     }
 
@@ -50,6 +52,10 @@ public final class BrowserSmokeTest extends Instrumentation {
     public void onStart() {
         if (navigationOnly) {
             runNavigationChecks();
+            return;
+        }
+        if (offlineVoiceOnly) {
+            runOfflineVoiceCheck();
             return;
         }
         Bundle result = new Bundle();
@@ -82,8 +88,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             NinjaWebView initialWeb = launchWebView(activity);
             verifyGoogleHomeToolbar(activity, initialWeb);
             int savedDisplayOffset = verifyDisplayAdjustment(activity);
-            press(KeyEvent.KEYCODE_DPAD_CENTER);
-            SystemClock.sleep(1000);
+            runOnMainSync(() -> activity.findViewById(R.id.appBar).performClick());
             assertKeyboard(activity);
             assertEquals("the Google query starts empty", "", addressText(activity));
             typeA();
@@ -208,6 +213,22 @@ public final class BrowserSmokeTest extends Instrumentation {
         finish(resultCode, result);
     }
 
+    private void runOfflineVoiceCheck() {
+        Bundle result = new Bundle();
+        int resultCode = Activity.RESULT_CANCELED;
+        try {
+            getUiAutomation().grantRuntimePermission(getTargetContext().getPackageName(), Manifest.permission.RECORD_AUDIO);
+            Activity activity = startActivitySync(browserLaunchIntent());
+            NinjaWebView web = launchWebView(activity);
+            verifyWebsiteDictation(activity, web);
+            result.putString("stream", "\nPASS: Saved Whisper model transcribes after a cold launch in airplane mode\n");
+            resultCode = Activity.RESULT_OK;
+        } catch (Throwable failure) {
+            result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
+        }
+        finish(resultCode, result);
+    }
+
     private NinjaWebView launchWebView(Activity activity) {
         AtomicReference<NinjaWebView> web = new AtomicReference<>();
         runOnMainSync(() -> web.set(findWeb(activity.findViewById(R.id.main_content))));
@@ -262,6 +283,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         assertToolbarSelection(activity, R.id.rokid_omnibox_mic);
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         awaitVoiceDialogFocus(activity);
+        awaitModelDownload(activity);
         press(KeyEvent.KEYCODE_BACK);
         awaitVoiceCancellation(activity);
         press(KeyEvent.KEYCODE_DPAD_LEFT);
@@ -771,13 +793,22 @@ public final class BrowserSmokeTest extends Instrumentation {
     private RecyclerView originalMenu(Activity activity) throws Exception {
         java.lang.reflect.Field overflow = BrowserActivity.class.getDeclaredField("dialog_overflow");
         overflow.setAccessible(true);
-        android.app.Dialog menu = (android.app.Dialog) overflow.get(activity);
-        if (menu == null || !menu.isShowing()) throw new AssertionError("The original browser menu did not open directly");
-        RecyclerView rows = menu.findViewById(R.id.recyclerView);
-        if (rows == null || !(rows.getAdapter() instanceof AdapterMenuOverflow)) {
-            throw new AssertionError("The toolbar did not open the original menu rows");
+        for (int attempt = 0; attempt < 20; attempt++) {
+            waitForIdleSync();
+            android.app.Dialog menu = (android.app.Dialog) overflow.get(activity);
+            if (menu != null) {
+                AtomicReference<RecyclerView> ready = new AtomicReference<>();
+                runOnMainSync(() -> {
+                    RecyclerView rows = menu.findViewById(R.id.recyclerView);
+                    if (menu.isShowing() && rows != null && rows.getAdapter() instanceof AdapterMenuOverflow) {
+                        ready.set(rows);
+                    }
+                });
+                if (ready.get() != null) return ready.get();
+            }
+            SystemClock.sleep(50);
         }
-        return rows;
+        throw new AssertionError("The toolbar did not open the browser menu rows");
     }
 
     private void chooseMenuAction(Activity activity, String title) throws Exception {
@@ -1126,6 +1157,34 @@ public final class BrowserSmokeTest extends Instrumentation {
             SystemClock.sleep(50);
         }
         throw new AssertionError("The microphone dialog did not receive focus");
+    }
+
+    private void awaitModelDownload(Activity activity) throws Exception {
+        String failure = activity.getString(R.string.rokid_model_download_error);
+        String preparing = activity.getString(R.string.rokid_voice_preparing);
+        String verifying = activity.getString(R.string.rokid_model_verifying);
+        boolean captured = false;
+        for (int attempt = 0; attempt < 2400; attempt++) {
+            var dialog = (android.app.Dialog) voiceDialog(activity);
+            if (dialog == null) throw new AssertionError("Microphone closed during model setup");
+            AtomicReference<String> message = new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger percent = new java.util.concurrent.atomic.AtomicInteger(-1);
+            runOnMainSync(() -> {
+                TextView text = dialog.findViewById(android.R.id.message);
+                if (text != null) message.set(text.getText().toString());
+                android.widget.ProgressBar bar = dialog.findViewById(R.id.rokid_model_download_bar);
+                if (bar != null && bar.isShown()) percent.set(bar.getProgress());
+            });
+            String current = message.get();
+            if (failure.equals(current)) throw new AssertionError(current);
+            if (percent.get() >= 10 && percent.get() < 95 && !captured) {
+                saveScreenshot("rokid_model_download.png");
+                captured = true;
+            }
+            if (current != null && percent.get() < 0 && !preparing.equals(current) && !verifying.equals(current)) return;
+            SystemClock.sleep(250);
+        }
+        throw new AssertionError("Whisper model download timed out");
     }
 
     private void awaitVoiceCancellation(Activity activity) throws Exception {

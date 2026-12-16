@@ -30,5 +30,5 @@ SOFTWARE.
 Lens Navigator uses [whisper.cpp v1.8.3](https://github.com/ggml-org/whisper.cpp/tree/v1.8.3)
 and the [Whisper Large v3 Turbo Q5 model](https://huggingface.co/ggerganov/whisper.cpp/blob/98aa99a0a9db05ae2342309f5096248665f7cba3/ggml-large-v3-turbo-q5_0.bin)
 for on-device English dictation. Both are MIT licensed. The licenses ship in
-the app assets. The bundled model SHA-256 is
+the app assets. The app downloads the model at first use and checks its SHA-256 against
 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`.

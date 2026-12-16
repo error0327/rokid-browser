@@ -2,7 +2,6 @@ package de.baumann.browser.unit;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.res.AssetManager;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
@@ -10,6 +9,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
@@ -28,6 +29,9 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     private static final double MAX_GAIN = 64;
 
     public interface Listener {
+        void onModelProgress(long downloadedBytes, long totalBytes);
+        void onModelError();
+        void onListening();
         void onTranscribing();
         void onResult(String transcript);
         void onError();
@@ -37,7 +41,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         int read(short[] samples, int offset, int count);
     }
 
-    private final AssetManager assets;
+    private final WhisperModel model;
     private final PcmInput input;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -49,7 +53,7 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     }
 
     OfflineVoiceSearch(Context context, PcmInput input) {
-        assets = context.getApplicationContext().getAssets();
+        model = new WhisperModel(context.getApplicationContext());
         this.input = input;
     }
 
@@ -59,16 +63,24 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         work = executor.submit(() -> {
             short[] pcm = null;
             try {
+                File weights = model.prepare(bytes -> publish(request,
+                        () -> listener.onModelProgress(bytes, WhisperModel.SIZE_BYTES)));
+                if (Thread.currentThread().isInterrupted()) return;
+                publish(request, listener::onListening);
                 pcm = input == null ? record(timeoutSeconds) : readUtterance(input, timeoutSeconds);
                 if (Thread.currentThread().isInterrupted()) return;
                 String transcript = "";
                 if (pcm.length > 0) {
                     publish(request, listener::onTranscribing);
                     amplifyQuietSpeech(pcm);
-                    transcript = transcribe(assets, pcm);
+                    transcript = transcribe(weights, pcm);
                 }
                 String result = transcript;
                 publish(request, () -> listener.onResult(result));
+            } catch (InterruptedException canceled) {
+                Thread.currentThread().interrupt();
+            } catch (IOException failure) {
+                if (!Thread.currentThread().isInterrupted()) publish(request, listener::onModelError);
             } catch (RuntimeException | LinkageError failure) {
                 if (!Thread.currentThread().isInterrupted()) publish(request, listener::onError);
             } finally {
@@ -95,13 +107,13 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         executor.shutdownNow();
     }
 
-    public static String transcribe(AssetManager assets, short[] samples) {
+    private static String transcribe(File weights, short[] samples) {
         System.loadLibrary("lens_speech");
-        byte[] text = decode(assets, samples);
+        byte[] text = decode(weights.getAbsolutePath(), samples);
         return new String(text, StandardCharsets.UTF_8).trim().replaceAll("\\s+", " ");
     }
 
-    private static native byte[] decode(AssetManager assets, short[] samples);
+    private static native byte[] decode(String modelPath, short[] samples);
 
     private static short[] record(int timeoutSeconds) {
         try {

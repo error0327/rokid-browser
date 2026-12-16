@@ -24,18 +24,19 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
 | Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
 
-The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**. A connected mouse can also click the page directly. Whisper Large v3 Turbo transcribes English on the glasses with microphone permission. The display stays awake while listening, transcribing, and reviewing a search transcript. A search is sent to Google when you choose **Go**.
+The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**. A connected mouse can also click the page directly. The first time you use either microphone button, Lens Navigator downloads the 574 MB Whisper Large v3 Turbo model and shows its progress. The verified model stays on the glasses across restarts and app updates for offline English transcription. The microphone starts listening after verification. A search is sent to Google when you choose **Go**.
 
 [View Timing settings on the Rokid display](wiki/rokid_timing_settings.png).
 [View mouse mode on the Rokid display](wiki/rokid_mouse_mode.png).
 [View the website keyboard with its microphone](wiki/rokid_website_dictation.png).
 [View the default website view selector](wiki/rokid_default_website_view.png).
+[View the first-use model download](wiki/rokid_model_download.png).
 
 ## Build
 
-Initialize the Whisper source with `git submodule update --init --recursive`. Build with Gradle, Android SDK 37, NDK 28.2.13676358, and CMake 3.22.1. Gradle downloads and verifies the 574 MB Turbo model when first packaging the APK. You can also supply a local copy of that exact model with `-PlensWhisperModel=<path>`. The installed app includes the model for offline transcription.
+Initialize the Whisper source with `git submodule update --init --recursive`. Build with Gradle, Android SDK 37, NDK 28.2.13676358, and CMake 3.22.1. The app downloads and verifies the pinned model at first microphone use.
 
-The emulator verifier is `tools/Test-RokidBrowser.ps1`. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**.
+The emulator verifier is `tools/Test-RokidBrowser.ps1`. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VerifyOfflineVoice` to restart the app and verify dictation in airplane mode after setup.
 
 ## FOSS Browser upstream
 

@@ -1603,10 +1603,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return;
         int seconds = sp.getInt(VOICE_TIMEOUT_SECONDS, 10);
         dictationKeyboard = editor;
+        View download = getLayoutInflater().inflate(R.layout.dialog_voice_download, null);
+        android.widget.ProgressBar progress = download.findViewById(R.id.rokid_model_download_bar);
         final androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
                 .setTitle(editor == null ? R.string.rokid_voice_search : R.string.rokid_voice_dictation)
-                .setMessage(getString(R.string.rokid_voice_listening, seconds))
+                .setMessage(R.string.rokid_voice_preparing)
+                .setView(download)
                 .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.rokid_model_retry, null)
                 .create();
         voiceSearchDialog = dialog;
         refreshScreenTimeout();
@@ -1628,7 +1632,30 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).requestFocus();
 
-        voiceSearch.start(seconds, new OfflineVoiceSearch.Listener() {
+        Button retry = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+        retry.setVisibility(GONE);
+        OfflineVoiceSearch.Listener listener = new OfflineVoiceSearch.Listener() {
+            @Override public void onModelProgress(long downloadedBytes, long totalBytes) {
+                int percent = (int) (downloadedBytes * 100 / totalBytes);
+                download.setVisibility(VISIBLE);
+                progress.setProgress(percent);
+                dialog.setMessage(downloadedBytes == totalBytes ? getString(R.string.rokid_model_verifying)
+                        : getString(R.string.rokid_model_downloading, percent,
+                                downloadedBytes / 1_000_000, totalBytes / 1_000_000));
+            }
+
+            @Override public void onModelError() {
+                download.setVisibility(GONE);
+                dialog.setMessage(getString(R.string.rokid_model_download_error));
+                retry.setVisibility(VISIBLE);
+                retry.requestFocus();
+            }
+
+            @Override public void onListening() {
+                download.setVisibility(GONE);
+                dialog.setMessage(getString(R.string.rokid_voice_listening, seconds));
+            }
+
             @Override public void onTranscribing() {
                 dialog.setMessage(getString(R.string.rokid_voice_processing));
             }
@@ -1652,7 +1679,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 CatToast.show(BrowserActivity.this, R.string.rokid_voice_error, 3);
                 dialog.dismiss();
             }
+        };
+        retry.setOnClickListener(view -> {
+            retry.setVisibility(GONE);
+            dialog.setMessage(getString(R.string.rokid_voice_preparing));
+            voiceSearch.start(seconds, listener);
         });
+        voiceSearch.start(seconds, listener);
     }
 
     private void openNativeGlassesEditor(EditText editor, Runnable submit) {

@@ -11,6 +11,11 @@
     <string name="rokid_voice_search">Voice search</string>
     <string name="rokid_voice_dictation">Dictate text</string>
     <string name="rokid_voice_key">Mic</string>
+    <string name="rokid_voice_preparing">Preparing microphone…</string>
+    <string name="rokid_model_downloading">Downloading Whisper Turbo\n%1$d%% · %2$d of %3$d MB</string>
+    <string name="rokid_model_verifying">Verifying Whisper Turbo…</string>
+    <string name="rokid_model_download_error">Couldn’t download Whisper Turbo. Check your internet connection and available storage, then retry.</string>
+    <string name="rokid_model_retry">Retry</string>
     <string name="rokid_voice_listening">Start speaking in English within %1$d seconds. Pause when you’re done.</string>
     <string name="rokid_voice_processing">Transcribing on the glasses…</string>
     <string name="rokid_voice_permission">Allow microphone access to dictate text.</string>
