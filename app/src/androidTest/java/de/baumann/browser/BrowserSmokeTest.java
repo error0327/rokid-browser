@@ -210,8 +210,9 @@ public final class BrowserSmokeTest extends Instrumentation {
             NinjaWebView web = launchWebView(activity);
             assertGoogleHome(activity, web);
             verifyGlassesMouse(activity, web);
+            verifyMouseWhileTyping(activity, web);
             verifyMouseExitSequence(activity, web, rokidTouchpad());
-            result.putString("stream", "\nPASS: Mouse click and scrolling, Full screen button and scrolling, "
+            result.putString("stream", "\nPASS: Mouse click and scrolling, pointer hidden while typing and restored afterward, Full screen button and scrolling, "
                     + "double-tap from full screen to toolbar, then exit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
@@ -1417,6 +1418,43 @@ public final class BrowserSmokeTest extends Instrumentation {
                     onclick="this.dataset.taps=Number(this.dataset.taps||0)+1">Click target</button>
                 """, "text/html", "UTF-8", null));
         SystemClock.sleep(750);
+    }
+
+    private void verifyMouseWhileTyping(Activity activity, NinjaWebView web) throws Exception {
+        runOnMainSync(() -> web.loadDataWithBaseURL("https://mouse.test/typing", """
+                <!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
+                <body style="margin:0;background:black;color:white;font:18px sans-serif">
+                <div style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%)">
+                <label for=message>Message</label><br><input id=message style="width:180px;height:40px">
+                </div></body>
+                """, "text/html", "UTF-8", null));
+        SystemClock.sleep(750);
+        var mouseField = BrowserActivity.class.getDeclaredField("glassesMouse");
+        mouseField.setAccessible(true);
+        var pointerField = mouseField.getType().getDeclaredField("cursor");
+        pointerField.setAccessible(true);
+        var pointer = (android.graphics.drawable.Drawable) pointerField.get(mouseField.get(activity));
+
+        runOnMainSync(() -> activity.findViewById(R.id.rokid_omnibox_mouse).performClick());
+        assertPointerAttached(pointer, true);
+        touchpadGesture(activity, 120, 120);
+        assertKeyboard(activity);
+        assertPointerAttached(pointer, false);
+        typeA();
+        assertEquals("keyboard still types into the clicked field", "\"a\"", evaluate(web, "message.value"));
+        saveScreenshot("rokid_mouse_keyboard.png");
+        press(KeyEvent.KEYCODE_BACK);
+        assertPointerAttached(pointer, true);
+        press(KeyEvent.KEYCODE_BACK);
+        assertPointerAttached(pointer, false);
+    }
+
+    private void assertPointerAttached(android.graphics.drawable.Drawable pointer, boolean expected) {
+        var attached = new java.util.concurrent.atomic.AtomicBoolean();
+        runOnMainSync(() -> attached.set(pointer.getCallback() != null));
+        if (attached.get() != expected) {
+            throw new AssertionError("Expected the mouse pointer to be " + (expected ? "visible" : "hidden"));
+        }
     }
 
     private void verifyMouseClick(Activity activity, NinjaWebView web) throws Exception {

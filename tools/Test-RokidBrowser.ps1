@@ -14,9 +14,9 @@ $emulator = Join-Path $sdk 'emulator\emulator.exe'
 $avd = 'Rokid_Starter_Preview'
 $serial = "emulator-$Port"
 $repo = Split-Path -Parent $PSScriptRoot
-$screenshots = @('rokid_default_website_view.png', 'rokid_website_dictation.png', 'rokid_mouse_mode.png')
+$screenshots = @('rokid_default_website_view.png', 'rokid_website_dictation.png', 'rokid_mouse_mode.png', 'rokid_mouse_keyboard.png')
 $downloadScreenshot = 'rokid_model_download.png'
-if ($NavigationOnly) { $screenshots = @('rokid_mouse_mode.png') }
+if ($NavigationOnly) { $screenshots = @('rokid_mouse_mode.png', 'rokid_mouse_keyboard.png') }
 if ($VoiceOnly) { $screenshots = @('rokid_website_dictation.png') }
 $screenshotDir = '/sdcard/Android/data/dev.rokid.browser/files'
 

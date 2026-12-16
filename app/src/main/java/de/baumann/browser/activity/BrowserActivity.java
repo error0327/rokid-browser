@@ -1722,11 +1722,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 submit, voice, () -> {
                     boolean cancelDictation = dictationKeyboard != null && dictationKeyboard == glassesKeyboard;
                     glassesKeyboard = null;
+                    glassesMouse.setPaused(false);
                     if (cancelDictation && voiceSearchDialog != null) voiceSearchDialog.dismiss();
                 },
                 this::refreshScreenTimeout);
         // The address dialog is already inset to the HUD. The WebView uses the activity window.
         int padding = editor == search_input ? 0 : hudBottomPadding();
+        glassesMouse.setPaused(true);
         glassesKeyboard.show(padding + glassesPixels(pageEditor ? 0 : 84));
         return true;
     }

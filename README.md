@@ -20,7 +20,7 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Return to the toolbar or exit | Double-tap in full screen to show the toolbar with **Menu** selected. Tap once to open the menu. Double-tap on the toolbar to exit the browser. |
 | Change the page size | Hold and choose **Page zoom**. Choose 75% or 50% for more content, 100% for the default, or 120% or 150% for a larger view. **Text size** adjusts only the lettering. |
 | Keep the controls on screen | Hold and choose **Keep toolbar visible**. Choose **Hide toolbar while reading** to return to full screen. |
-| Follow a link or use a form | Select **Mouse** to the right of **Refresh**. Move your head to point, then tap once to click. Clicking a text field opens the glasses keyboard. Swipe up or down to scroll. |
+| Follow a link or use a form | Select **Mouse** to the right of **Refresh**. Move your head to point, then tap once to click. In a text field, the pointer hides while the glasses keyboard is open and returns when it closes. Swipe up or down to scroll. |
 | Leave Mouse mode | Double-tap to release the mouse and return to the toolbar. |
 | Return to a previous site | Choose the toolbar’s back arrow or hold and choose **Previous page**. **Forward** appears in the menu when available. |
 | Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
@@ -30,6 +30,7 @@ The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh*
 
 [View Timing settings on the Rokid display](wiki/rokid_timing_settings.png).
 [View mouse mode on the Rokid display](wiki/rokid_mouse_mode.png).
+[View the keyboard with the mouse pointer hidden](wiki/rokid_mouse_keyboard.png).
 [View the website keyboard with its microphone](wiki/rokid_website_dictation.png).
 [View the default website view selector](wiki/rokid_default_website_view.png).
 [View the first-use model download](wiki/rokid_model_download.png).

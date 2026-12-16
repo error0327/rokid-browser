@@ -25,6 +25,7 @@ public final class GlassesMouse implements SensorEventListener {
     private final Drawable cursor;
     private final int cursorSize;
     private boolean active;
+    private boolean paused;
     private long lastSample;
     private float x, y;
 
@@ -45,8 +46,7 @@ public final class GlassesMouse implements SensorEventListener {
         active = true;
         lastSample = 0;
         x = y = 0.5f;
-        updateCursor();
-        viewport.getOverlay().add(cursor);
+        if (!paused) showCursor();
         return true;
     }
 
@@ -57,9 +57,18 @@ public final class GlassesMouse implements SensorEventListener {
         viewport.getOverlay().remove(cursor);
     }
 
+    public void setPaused(boolean paused) {
+        if (this.paused == paused) return;
+        this.paused = paused;
+        lastSample = 0;
+        if (!active) return;
+        if (paused) viewport.getOverlay().remove(cursor);
+        else showCursor();
+    }
+
     @Override
     public void onSensorChanged(SensorEvent event) {
-        if (!active) return;
+        if (!active || paused) return;
         long elapsed = event.timestamp - lastSample;
         lastSample = event.timestamp;
         if (!viewport.hasWindowFocus()) return;
@@ -76,7 +85,7 @@ public final class GlassesMouse implements SensorEventListener {
     public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     public void click(NinjaWebView web) {
-        if (!web.isShown() || web.getParent() != viewport) return;
+        if (!active || paused || !web.isShown() || web.getParent() != viewport) return;
         float[] point = {cursorX() - web.getLeft(), cursorY() - web.getTop()};
         Matrix fromViewport = new Matrix();
         if (!web.getMatrix().invert(fromViewport)) return;
@@ -105,6 +114,11 @@ public final class GlassesMouse implements SensorEventListener {
             down.recycle();
             up.recycle();
         }
+    }
+
+    private void showCursor() {
+        updateCursor();
+        viewport.getOverlay().add(cursor);
     }
 
     private void updateCursor() {
