@@ -6,6 +6,7 @@ param(
     [switch]$ModelsOnly,
     [switch]$SettingsAudit,
     [switch]$FavoritesOnly,
+    [switch]$MediaSearchOnly,
     [switch]$RenderingOnly,
     [switch]$AlternateSearch,
     [switch]$SettingsOnly,
@@ -41,7 +42,7 @@ function Confirm-Preview {
 
 $modelPackage = 'dev.rokid.browser.modeltest'
 $removeModelTest = $false
-$isolated = $ModelsOnly -or $SettingsAudit -or $FavoritesOnly
+$isolated = $ModelsOnly -or $SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly
 if ($ModelsOnly) {
     $screenshots = @('rokid_direct_download.png', 'rokid_model_actions.png')
     $screenshotDir = "/sdcard/Android/data/$modelPackage/files"
@@ -121,11 +122,11 @@ try {
         }
         if (!$online) { throw 'The preview did not connect for the online checks.' }
     }
-    $modes = if ($FavoritesOnly) { @('saveFavorite', 'openFavorite') } elseif ($SettingsAudit) { @('profiles', 'customize', 'clear', 'seed', 'restore', 'reopen', 'filters', 'timers') } elseif ($ModelsOnly) { @('Models') } elseif ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($RenderingOnly) { @('Rendering') } elseif ($SettingsOnly) { @('Settings') } elseif ($MenuOnly) { @('Settings', 'Menu') } else { @('Navigation', 'Smoke') }
+    $modes = if ($MediaSearchOnly) { @('mediaSearch') } elseif ($FavoritesOnly) { @('saveFavorite', 'openFavorite') } elseif ($SettingsAudit) { @('profiles', 'customize', 'clear', 'seed', 'restore', 'reopen', 'filters', 'timers') } elseif ($ModelsOnly) { @('Models') } elseif ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($RenderingOnly) { @('Rendering') } elseif ($SettingsOnly) { @('Settings') } elseif ($MenuOnly) { @('Settings', 'Menu') } else { @('Navigation', 'Smoke') }
     $failedModes = @()
     foreach ($mode in $modes) {
         $instrumentArgs = @()
-        if ($SettingsAudit -or $FavoritesOnly) { $instrumentArgs += @('-e', 'audit', $mode) }
+        if ($SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly) { $instrumentArgs += @('-e', 'audit', $mode) }
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
         if ($mode -eq 'Rendering' -and $AlternateSearch) { $instrumentArgs += @('-e', 'alternateSearch', 'true') }

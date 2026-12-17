@@ -105,6 +105,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             try {
                 assertEquals("isolated settings audit", "dev.rokid.browser.modeltest", getTargetContext().getPackageName());
                 switch (audit) {
+                    case "mediaSearch" -> auditMediaSearch();
                     case "saveFavorite", "openFavorite" -> auditFavorite();
                     case "profiles", "timers", "clear", "filters", "seed", "restore", "reopen", "customize" -> auditSettings();
                     case "SMALL", "TURBO", "FAST", "microphone" -> auditAudio();
@@ -593,6 +594,47 @@ public final class BrowserSmokeTest extends Instrumentation {
 
     private PreferenceFragmentCompat rows(androidx.appcompat.app.AppCompatActivity activity) {
         return (PreferenceFragmentCompat) activity.getSupportFragmentManager().findFragmentById(R.id.content_frame);
+    }
+
+    private void auditMediaSearch() throws Exception {
+        PreferenceManager.getDefaultSharedPreferences(getTargetContext()).edit()
+                .putBoolean("sp_screenOn", true).putString("sp_search_engine", "0").commit();
+        Activity browser = startActivitySync(browserLaunchIntent());
+        expect("browser focus", browser::hasWindowFocus);
+        NinjaWebView web = launchWebView(browser);
+        // Exercise the existing site-specific guard on the emulator and an unrelated
+        // origin on the affected glasses. Both documents are served locally.
+        String origin = "RG-glasses".equals(android.os.Build.MODEL) ? "https://media.test/" : "https://media.rtl.de/";
+        runOnMainSync(() -> {
+            web.setWebViewClient(new NinjaWebViewClient(web) {
+                @Override public WebResourceResponse shouldInterceptRequest(WebView view,
+                        android.webkit.WebResourceRequest request) {
+                    String html = origin.equals(request.getUrl().toString()) ? "<title>Media</title>Player"
+                            : "/search".equals(request.getUrl().getPath()) ? "<h1>Search results</h1>" : "";
+                    return new WebResourceResponse("text/html", "UTF-8",
+                            new java.io.ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
+                }
+            });
+            web.loadUrl(origin);
+        });
+        expect("initial document", 20000, () -> finishedLoading(web)
+                && "\"Media\"".equals(evaluate(web, "document.title")));
+        evaluate(web, """
+                navigator.requestMediaKeySystemAccess('org.w3.clearkey', [{
+                  initDataTypes: ['cenc'], videoCapabilities: [{contentType: 'video/mp4; codecs="avc1.42E01E"'}]
+                }]).then(() => window.probe = 'supported', e => window.probe = e.name);
+                """);
+        expect("unsupported media check settles", () ->
+                "\"NotSupportedError\"".equals(evaluate(web, "window.probe")));
+        runOnMainSync(() -> browser.findViewById(R.id.appBar).performClick());
+        assertKeyboard(browser);
+        sendStringSync("android");
+        assertEquals("search text", "android", addressText(browser));
+        pressAddressGo();
+        assertGoogleResults(web, "android");
+        expect("search replaced the document after the media check", 20000, () -> finishedLoading(web)
+                && "true".equals(evaluate(web, "location.pathname === '/search' && "
+                + "document.querySelector('h1')?.innerText === 'Search results'")));
     }
 
     private void auditFavorite() throws Exception {

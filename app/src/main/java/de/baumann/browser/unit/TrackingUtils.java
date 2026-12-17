@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.text.TextUtils;
 import android.view.View;
 import android.webkit.WebView;
@@ -415,6 +416,11 @@ public class TrackingUtils {
 
     public static class DrmWorkaround {
 
+        // On the Android 12L RG-glasses firmware the ClearKey HAL cannot start.
+        // Even a capability check in a background tab can stall all WebView navigation.
+        private static final boolean BROKEN_MEDIA_DRM = Build.VERSION.SDK_INT == 32
+                && "Rokid".equalsIgnoreCase(Build.MANUFACTURER) && "RG-glasses".equals(Build.MODEL);
+
         private static final String DRM_BLOCK_JS = """
             (function() {
                 if (window.__drmWorkaroundApplied) return;
@@ -440,13 +446,14 @@ public class TrackingUtils {
 
         public static void setup(@NonNull WebView view) {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                WebViewCompat.addDocumentStartJavaScript(view, DRM_BLOCK_JS, TARGET_ORIGINS);
+                WebViewCompat.addDocumentStartJavaScript(view, DRM_BLOCK_JS,
+                        BROKEN_MEDIA_DRM ? Set.of("*") : TARGET_ORIGINS);
             }
         }
 
         public static void injectFallback(@NonNull WebView view, @Nullable String url) {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-                    && url != null && (url.contains("ntv.de") || url.contains("n-tv.de") || url.contains("rtl.de"))) {
+                    && url != null && (BROKEN_MEDIA_DRM || url.contains("ntv.de") || url.contains("n-tv.de") || url.contains("rtl.de"))) {
                 view.evaluateJavascript(DRM_BLOCK_JS, null);
             }
         }

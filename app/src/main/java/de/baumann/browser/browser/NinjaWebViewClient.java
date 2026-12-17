@@ -96,7 +96,6 @@ public class NinjaWebViewClient extends WebViewClient {
         hideNativeErrorOverlay(view);
         // Fallback für ältere Android-Geräte (prüft den Boolean direkt mit)
         TrackingUtils.FingerprintProtector.injectFallback(view, ninjaWebView.isFingerPrintProtection());
-        // DRM-Fallback läuft immer für RTL / n-tv
         TrackingUtils.DrmWorkaround.injectFallback(view, url);
 
         super.onPageStarted(view, url, favicon);
@@ -112,6 +111,8 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
+        // Restored background tabs may finish without becoming visible.
+        if (!ninjaWebView.isForeground()) TrackingUtils.DrmWorkaround.injectFallback(view, url);
         if (sp.getBoolean(NinjaWebView.TRANSPARENT, false)) ninjaWebView.applyTransparency();
         ninjaWebView.fitWideDocument();
 
@@ -151,6 +152,8 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageCommitVisible(WebView view, String url) {
         super.onPageCommitVisible(view, url);
+        // Older WebViews can still be running the previous document at onPageStarted.
+        TrackingUtils.DrmWorkaround.injectFallback(view, url);
         if (view instanceof NinjaWebView) {
             if (sp.getBoolean(NinjaWebView.TRANSPARENT, false)) ninjaWebView.applyTransparency();
             ((NinjaWebView) view).applyCustomSelectionStyle();
