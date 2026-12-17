@@ -2,7 +2,7 @@
 
 **A standalone web browser for Rokid display glasses.** Search by voice, point at links with your head, and scroll with the touchpad. The keyboard and speech recognition run on the glasses, so you can leave your phone in your pocket.
 
-[**Download Lens Navigator 0.1.36**](https://github.com/error0327/rokid-browser/releases/tag/v0.1.36) · [Touchpad guide](#touchpad-guide) · [Offline dictation](#offline-dictation) · [Tab recovery](#tab-recovery) · [Build from source](#build-from-source)
+[**Download Lens Navigator**](https://github.com/error0327/rokid-browser/releases) · [Touchpad guide](#touchpad-guide) · [Offline dictation](#offline-dictation) · [Tab recovery](#tab-recovery) · [Build from source](#build-from-source)
 
 ![Lens Navigator showing CNN Science with the browser toolbar on the left and the head-controlled pointer in full screen on the right](wiki/lens-navigator.png)
 
@@ -10,7 +10,7 @@
 
 ## First search
 
-1. Download the **APK** from the [release assets](https://github.com/error0327/rokid-browser/releases/tag/v0.1.36) and install it on your Rokid glasses. This preview is the debug-signed build tested on the glasses. Android requires the same signing key to update an existing installation.
+1. Open [GitHub Releases](https://github.com/error0327/rokid-browser/releases), choose the latest release and download the **APK** under **Assets**. Install it on your Rokid glasses. If you’re updating a debug-signed preview, Android requires the same signing key as your existing installation.
 2. Open **Lens Navigator**. Google appears with the address bar selected. Tap to type a URL or search phrase, or swipe forward once and tap the microphone to speak in English.
 3. Review the text and choose **Go**. With the toolbar set to auto-hide, the page opens full screen. Move your head to aim the pointer and tap to follow a link.
 
@@ -96,7 +96,7 @@ Recovery gets one attempt. The browser resets that limit 30 seconds after the fo
 
 ## Build from source
 
-Lens Navigator uses Android WebView and runs on the glasses. The APK requires Android 10 or later. The [release](https://github.com/error0327/rokid-browser/releases/tag/v0.1.36) includes a matching source ZIP with the pinned Whisper and ggml sources. Use that ZIP for a self-contained checkout, or clone with submodules.
+Lens Navigator uses Android WebView and runs on the glasses. The APK requires Android 10 or later. On [GitHub Releases](https://github.com/error0327/rokid-browser/releases), choose the release that matches your APK and download its source ZIP with the pinned Whisper and ggml sources. Use that ZIP for a self-contained checkout, or clone with submodules.
 
 ```sh
 git clone --recurse-submodules https://github.com/error0327/rokid-browser.git
