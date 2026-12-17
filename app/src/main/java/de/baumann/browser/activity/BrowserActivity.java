@@ -535,7 +535,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         // Nur bei einem echten Neustart der Activity prüfen (nicht bei Bildschirmrotation)
         if (savedInstanceState == null) {
-            // War 'wasClosedCleanly' false, wurde onDestroy() beim letzten Mal nicht sauber durchlaufen
+            // An explicit exit records a clean close before removing the task.
             wasKilledBySystem = !sp.getBoolean("wasClosedCleanly", true);
             // Für die jetzige Sitzung auf 'false' setzen.
             // Killt das System die App gleich, bleibt es 'false'.
@@ -3473,10 +3473,16 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void exitBrowser() {
         closeGlassesKeyboard();
+        // Rokid can terminate the process as soon as the task is removed,
+        // before onDestroy or an asynchronous preference write can run.
+        SharedPreferences.Editor exit = sp.edit().putBoolean("wasClosedCleanly", true);
+        if (!sp.getBoolean("sp_reloadTabs", false)) exit.remove("openTabs");
+        exit.commit();
         finishAndRemoveTask();
     }
 
     public void saveOpenedTabs() {
+        if (isFinishing()) return;
         // Save during this session so an unexpected process death can be recovered.
         // Whether to restore is decided on the next launch.
         if (!sp.getBoolean("sp_restoreTabs", true) && !shouldKeepTabs()) {
