@@ -42,7 +42,10 @@ public class DeleteUtils {
             SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
             SharedPreferences.Editor editor = prefs.edit();
             for (String key : prefs.getAll().keySet()) {
-                if (!sites.isSitePreference(key) && !key.equals("saved_key_ok")) editor.remove(key);
+                // A favorite is saved browsing data, independent of browser preferences.
+                if (!sites.isSitePreference(key) && !key.equals("saved_key_ok") && !key.equals("favoriteURL")) {
+                    editor.remove(key);
+                }
             }
             editor.apply();
             context.getSharedPreferences(Settings_Menu.PREF_NAME, Context.MODE_PRIVATE).edit().clear().apply();

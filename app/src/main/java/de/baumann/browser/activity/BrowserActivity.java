@@ -1825,8 +1825,76 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         showOverflow(null, 0, ninjaWebView.getTitle(), url, null, null, 0);
     }
 
+    private static boolean websiteAddress(String url) {
+        if (TextUtils.isEmpty(url)) return false;
+        Uri uri = Uri.parse(url);
+        return ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
+                && !TextUtils.isEmpty(uri.getHost());
+    }
+
+    private String savedFavorite() {
+        String address = sp.getString("favoriteURL", "");
+        return websiteAddress(address) ? address : "";
+    }
+
+    private void openFavorite() {
+        String address = savedFavorite();
+        if (address.isEmpty()) {
+            CatToast.show(this, R.string.rokid_favorite_hint);
+            return;
+        }
+        selectBrowserTarget(BrowserTarget.SCROLL);
+        if (address.equals(ninjaWebView.getUrl())) {
+            CatToast.show(this, getString(R.string.rokid_favorite_reloading, HelperUtils.domain(address)));
+            ninjaWebView.scrollTo(0, 0);
+            ninjaWebView.reload();
+        } else {
+            ninjaWebView.loadUrl(address);
+        }
+    }
+
     private void addPageActions(List<MenuItemOverflow> items) {
         List<MenuItemOverflow> actions = new ArrayList<>();
+        MenuItemOverflow openFavorite = null;
+        MenuItemOverflow saveFavorite = null;
+        MenuItemOverflow saveBookmark = null;
+        List<MenuItemOverflow> page = new ArrayList<>();
+        List<MenuItemOverflow> sharing = new ArrayList<>();
+        List<MenuItemOverflow> browser = new ArrayList<>();
+        // Keep optional actions hidden when disabled, and preserve order within groups.
+        for (MenuItemOverflow item : items) {
+            switch (item.getTitle()) {
+                case "menu_openFav" -> openFavorite = item;
+                case "menu_fav" -> saveFavorite = item;
+                case "menu_save_bookmark" -> saveBookmark = item;
+                case "main_menu_new_tabOpen", "main_menu_new_tab", "menu_closeTab",
+                        "menu_other_searchSite", "menu_reload" -> page.add(item);
+                case "setting_label", "menu_restart", "menu_quit", "app_help" -> browser.add(item);
+                default -> sharing.add(item);
+            }
+        }
+        if (openFavorite != null) {
+            String favorite = savedFavorite();
+            actions.add(openFavorite.withValue(favorite.isEmpty() ? getString(R.string.rokid_favorite_missing)
+                    : HelperUtils.domain(favorite)));
+        }
+        if (saveFavorite != null) actions.add(saveFavorite);
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_bookmarks), R.drawable.rokid_menu_bookmarks,
+                () -> showSavedPages(true)));
+        if (saveBookmark != null) actions.add(saveBookmark);
+        actions.get(0).inSection(R.string.rokid_group_saved);
+
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_tab_label),
+                R.drawable.icon_tab, this::showTabChoices).withValue(String.valueOf(BrowserContainer.size()))
+                .inSection(R.string.rokid_group_page));
+        actions.addAll(page);
+        String host = HelperUtils.domain(ninjaWebView.getUrl());
+        if (!TextUtils.isEmpty(host) && host.contains(".")) {
+            actions.add(new MenuItemOverflow(getString(R.string.rokid_site_controls),
+                    R.drawable.icon_profile_standard, () -> startActivity(new Intent(this, Settings_Profile.class)
+                    .putExtra(Settings_Profile.DOMAIN, host))));
+        }
+
         actions.add(new MenuItemOverflow(getString(R.string.rokid_scroll), R.drawable.icon_down,
                 () -> selectBrowserTarget(BrowserTarget.SCROLL)).inSection(R.string.rokid_group_navigation));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_address), R.drawable.icon_search, this::openGlassesAddress));
@@ -1842,10 +1910,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 ninjaWebView.goForward();
             }));
         }
-        actions.add(new MenuItemOverflow(getString(R.string.rokid_tab_label),
-                R.drawable.icon_tab, this::showTabChoices).withValue(String.valueOf(BrowserContainer.size())));
-        actions.add(new MenuItemOverflow(getString(R.string.rokid_bookmarks), R.drawable.icon_bookmark,
-                () -> showSavedPages(true)).inSection(R.string.rokid_group_browsing));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_history), R.drawable.icon_history,
                 () -> showSavedPages(false)));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_page_zoom),
@@ -1876,26 +1940,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         actions.add(new MenuItemOverflow(getString(R.string.rokid_voice_model),
                 R.drawable.icon_microphone, this::showVoiceModelChoices));
 
-        String host = HelperUtils.domain(ninjaWebView.getAlbumUrl());
-        if (!TextUtils.isEmpty(host) && host.contains(".")) {
-            actions.add(new MenuItemOverflow(getString(R.string.rokid_site_controls),
-                    R.drawable.icon_profile_standard, () -> startActivity(new Intent(this, Settings_Profile.class)
-                    .putExtra(Settings_Profile.DOMAIN, host))).inSection(R.string.rokid_group_page));
-        }
-
-        // Keep the custom order and start a section at each change of category.
-        int previous = actions.get(actions.size() - 1).getSection();
-        for (MenuItemOverflow item : items) {
-            int group = switch (item.getTitle()) {
-                case "menu_share_link", "menu_shareClipboard", "dialog_postOnWebsite", "menu_save_bookmark",
-                        "menu_save_pdf", "menu_save_as", "menu_shareOpenWith", "menu_download" -> R.string.rokid_group_share;
-                case "setting_label", "menu_restart", "menu_quit", "app_help" -> R.string.rokid_group_browser;
-                default -> R.string.rokid_group_page;
-            };
-            if (previous != group) item.inSection(group);
-            previous = group;
-        }
-        items.addAll(0, actions);
+        if (!sharing.isEmpty()) sharing.get(0).inSection(R.string.rokid_group_share);
+        if (!browser.isEmpty()) browser.get(0).inSection(R.string.rokid_group_browser);
+        actions.addAll(sharing);
+        actions.addAll(browser);
+        items.clear();
+        items.addAll(actions);
     }
 
     private void showTabChoices() {
@@ -2874,15 +2924,16 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 item.getAction().run();
                 return;
             }
-            final String favURL = Objects.requireNonNullElse(sp.getString("favoriteURL", GOOGLE_HOME), GOOGLE_HOME);
+            // The tab label can lag a redirect or a same-document route change.
+            final String saveUrl = mainMenu ? ninjaWebView.getUrl() : url;
             final int resId = item.getIconResId();
             // Dialog nur schließen, wenn er nicht erst in postLink benötigt wird
             //if (resId != R.drawable.icon_post) dialog_overflow.dismiss();
 
             if (resId == R.drawable.icon_fav) {
-                ninjaWebView.loadUrl(favURL);
                 dialog_overflow.cancel();
                 hideOverview();
+                openFavorite();
             } else if (resId == R.drawable.icon_tab_plus || resId == R.drawable.icon_tab_background) {
                 boolean foreground = (resId == R.drawable.icon_tab_plus);
                 if (foreground && hideMenu == 2 && dialog != null) dialog.dismiss();
@@ -2902,7 +2953,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 exitBrowser();
                 dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_bookmark) {
-                saveBookmark(title, url);
+                if (TextUtils.isEmpty(saveUrl) || "about:blank".equals(saveUrl)) {
+                    CatToast.show(this, R.string.rokid_save_website);
+                } else {
+                    saveBookmark(TextUtils.isEmpty(title) ? saveUrl : title, saveUrl);
+                }
                 dialog_overflow.cancel();
                 hideOverview();
             } else if (resId == R.drawable.icon_file) {
@@ -2920,8 +2975,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 dialog_overflow.cancel();
                 hideOverview();
             } else if (resId == R.drawable.icon_fav_plus) {
-                sp.edit().putString("favoriteURL", url).apply();
-                CatToast.show(context, R.string.app_done, 1);
+                if (websiteAddress(saveUrl)) {
+                    sp.edit().putString("favoriteURL", saveUrl).apply();
+                    CatToast.show(this, getString(R.string.rokid_favorite_saved, HelperUtils.domain(saveUrl)));
+                } else {
+                    CatToast.show(this, R.string.rokid_save_website);
+                }
                 dialog_overflow.cancel();
                 hideOverview();
             } else if (resId == R.drawable.icon_share) {

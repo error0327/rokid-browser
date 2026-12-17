@@ -9,9 +9,16 @@ Tested 17 December 2026 on the 480 × 640 RG glasses over wireless ADB and the s
 3. Run `tools/Test-RokidBrowser.ps1` for navigation, display, timing, keyboard and prerecorded speech checks and `-LicensesOnly` for offline notices and source export.
 4. For a hardware pass, use an isolated test package on the verified owner profile. Use the same instrumentation modes with `hardwareMenu=true`. Leave the real clipboard, bookmarks and download history intact. Confirm the update in the normal package and remove only the test install.
 
+## Favorites and menu order in 0.1.31
+
+- On the glasses and the preview emulator, saved a test page after changing its address without a reload. The old implementation saved the earlier tab address. The updated browser reopened the full address including its query and fragment after Quit and a cold launch. Selecting the same favorite again reloaded the document.
+- Run `tools/Test-RokidBrowser.ps1 -FavoritesOnly` for the isolated emulator test. It also checks the empty state, replacement and first eight menu actions. The [first menu screen](../wiki/rokid_grouped_menu.png) and [Page actions](../wiki/rokid_page_actions.png) show the test installation on the glasses.
+- On the regular glasses installation, updated the browser without replacing the existing favorite. Opened that site from Google, quit, relaunched and verified the saved domain, page content and same-page reload message. Removed the temporary packages from the sole owner profile.
+- The regular emulator build passed the menu and settings checks. After wireless debugging reconnected, the isolated glasses build passed the site profiles, menu customization, search choices, filters, data clearing, tab recovery and timeout checks that were pending in 0.1.30. Resetting browser preferences kept the test favorite.
+
 ## Additional checks for 0.1.30
 
-Wireless debugging disconnected after the voice checks. The new settings fixes still need verification on the physical glasses. The initial zoom and menu results follow in their own section.
+Wireless debugging disconnected after the voice checks. Verification of the settings fixes on the physical glasses resumed in 0.1.31. The initial zoom and menu results follow in their own section.
 
 | Target | Verified |
 | --- | --- |

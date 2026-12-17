@@ -22,7 +22,7 @@ it. See [build and distribution instructions](BUILDING.md). Run
 
 Lens Navigator opens Google with the address bar highlighted. The line above the toolbar shows what the touchpad does next.
 
-Hold to open the [grouped menu](wiki/rokid_grouped_menu.png). A solid green bar marks the selected action. Each swipe moves one action and skips section headings. Tap to choose. The right column shows the current tab count, page zoom, transparency, text size and website view.
+Hold to open the [grouped menu](wiki/rokid_grouped_menu.png). A solid green bar marks the selected action. Each swipe moves one action and skips section headings. Tap to choose. The right column shows the saved favorite’s domain, current tab count, page zoom, transparency, text size and website view.
 
 | What you want to do | Touchpad controls |
 | --- | --- |
@@ -33,6 +33,8 @@ Hold to open the [grouped menu](wiki/rokid_grouped_menu.png). A solid green bar 
 | Download a voice model | Open **Menu → Voice model**, choose a model and select **Download**. To switch after verification, choose **Download and use**. You can cancel and resume a partial download. |
 | Use or remove a model | Choose a saved model, then **Use this model** or **Delete model**. Confirm deletion on the next screen. A partial download can also be deleted. |
 | Change the timeouts | Hold and choose **Timing settings**. **Screen timeout** can blank the browser after 5, 10, 15, 20, 30, 45, or 60 seconds. Tap or swipe to return to your page. Choose **Keep awake** for continuous display or **Device default** to use the glasses’ screen timeout. **Voice search timeout** gives you time to start speaking and caps the length of your query. |
+| Save and revisit one favorite | **Favorites &amp; bookmarks** is the first menu section. **Save as favorite** replaces the single favorite with the current web address. **Open favorite** shows its domain or **None saved**. Selecting it while already on that page reloads it. |
+| Keep multiple pages | **Save as bookmark** adds a separate entry. **Open bookmarks** lets you pick a saved page. The [Page actions](wiki/rokid_page_actions.png) section follows these shortcuts. |
 | Switch website layout | In **Menu → Default website view** or **Settings**, choose **Mobile** or **Desktop**. This reloads the current page and applies to new pages and tabs as you return to them. |
 | See through page backgrounds | Choose **Transparent mode** in the menu or Settings. On pages with JavaScript enabled, ordinary page backgrounds go black (unlit) and text turns bright. Switch it off to restore the page without reloading. Pictures, video, embedded frames and custom drawings can still contain white. |
 | Change one website | Open **Menu → Site controls** on a web page. The first change saves that host’s settings. Reload to apply changes that affect how the page loads. Remove the override in **Settings → Saved websites** to use the standard settings again. |
@@ -71,7 +73,7 @@ See the [menu and display verification plan](tasks/menu-audit.md) for the zoom m
 
 Initialize the Whisper source with `git submodule update --init --recursive`. Build with Gradle, Android SDK 37, NDK 28.2.13676358, and CMake 3.22.1. The app verifies the pinned model on download, either from the menu or at first microphone use.
 
-The emulator verifier is `tools/Test-RokidBrowser.ps1`. Use `-SettingsAudit` for the [isolated settings checks](tasks/menu-audit.md), including destructive tests against temporary data. Use `-ModelsOnly` to test downloading, canceling, resuming and deleting Fast English in a temporary app package on the shared emulator. Run the normal build again afterward for the standard package. Use `-MenuOnly` to check browser menu actions with a local page and download. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VoiceOnly -VerifyOfflineVoice` to exercise model setup and repeat dictation after restarting the app in airplane mode.
+The emulator verifier is `tools/Test-RokidBrowser.ps1`. Use `-FavoritesOnly` to save a website, quit and open the favorite in a fresh process under a temporary test package. Use `-SettingsAudit` for the [isolated settings checks](tasks/menu-audit.md), including destructive tests against temporary data. Use `-ModelsOnly` to test downloading, canceling, resuming and deleting Fast English in a temporary app package on the shared emulator. Run the normal build again afterward for the standard package. Use `-MenuOnly` to check browser menu actions with a local page and download. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VoiceOnly -VerifyOfflineVoice` to exercise model setup and repeat dictation after restarting the app in airplane mode.
 
 ## FOSS Browser upstream
 

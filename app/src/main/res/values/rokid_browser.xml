@@ -4,7 +4,7 @@
     <string name="rokid_about_version">%1$s · %2$s</string>
     <string name="rokid_about_description">A web browser for Rokid glasses, based on FOSS Browser 25 by Gaukler Faun.</string>
     <string name="rokid_license_summary">You may use, modify and redistribute Lens Navigator under GNU AGPL v3 or later. It comes without warranty.</string>
-    <string name="rokid_copyright">FOSS Browser © 2026 Gaukler Faun and contributors.\nRokid changes © 2026 Lens Navigator contributors, 6–17 December 2026. Updated zoom, website layouts, transparent mode, voice model management, grouped menus, site preferences, filters, deletion and tab restoration on 17 December 2026.</string>
+    <string name="rokid_copyright">FOSS Browser © 2026 Gaukler Faun and contributors.\nRokid changes © 2026 Lens Navigator contributors, 6–17 December 2026. Updated zoom, website layouts, transparent mode, voice model management, grouped menus, favorites, site preferences, filters, deletion and tab restoration on 17 December 2026.</string>
     <string name="rokid_source_summary">This APK includes the matching source and build instructions in assets/source.zip.</string>
     <string name="rokid_source_save">Save source to Downloads</string>
     <string name="rokid_source_saved">Source saved to Downloads</string>
@@ -77,7 +77,12 @@
     <string name="rokid_tabs">Tabs (%1$d)</string>
     <string name="rokid_page_zoom">Page zoom</string>
     <string name="rokid_group_navigation">Navigation</string>
-    <string name="rokid_group_browsing">Browsing</string>
+    <string name="rokid_group_saved">Favorites &amp; bookmarks</string>
+    <string name="rokid_favorite_missing">None saved</string>
+    <string name="rokid_favorite_hint">Open a website and choose Save as favorite first.</string>
+    <string name="rokid_favorite_saved">Favorite saved • %1$s</string>
+    <string name="rokid_favorite_reloading">Reloading favorite • %1$s</string>
+    <string name="rokid_save_website">Open a website before saving.</string>
     <string name="rokid_group_display">Display</string>
     <string name="rokid_group_voice_timing">Voice &amp; timing</string>
     <string name="rokid_group_page">Page actions</string>
@@ -87,7 +92,7 @@
     <string name="rokid_pin_toolbar">Keep toolbar visible</string>
     <string name="rokid_auto_hide">Hide toolbar while reading</string>
     <string name="rokid_font">Text size</string>
-    <string name="rokid_bookmarks">Bookmarks</string>
+    <string name="rokid_bookmarks">Open bookmarks</string>
     <string name="rokid_history">History</string>
     <string name="rokid_empty">No entries yet</string>
     <string name="rokid_no_file_viewer">No app can open this download</string>

@@ -52,7 +52,7 @@
     <string name="menu_fav">Save as favorite</string>
     <string name="menu_filter">Filter by …</string>
     <string name="menu_nightView">Night view</string>
-    <string name="menu_openFav">Open Favorite</string>
+    <string name="menu_openFav">Open favorite</string>
     <string name="menu_other_searchSite">Search on site</string>
     <string name="menu_quit">Quit</string>
     <string name="menu_reload">Reload</string>

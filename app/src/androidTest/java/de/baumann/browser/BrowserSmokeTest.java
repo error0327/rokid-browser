@@ -105,6 +105,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             try {
                 assertEquals("isolated settings audit", "dev.rokid.browser.modeltest", getTargetContext().getPackageName());
                 switch (audit) {
+                    case "saveFavorite", "openFavorite" -> auditFavorite();
                     case "profiles", "timers", "clear", "filters", "seed", "restore", "reopen", "customize" -> auditSettings();
                     case "SMALL", "TURBO", "FAST", "microphone" -> auditAudio();
                     default -> throw new AssertionError("Unknown audit " + audit);
@@ -594,6 +595,72 @@ public final class BrowserSmokeTest extends Instrumentation {
         return (PreferenceFragmentCompat) activity.getSupportFragmentManager().findFragmentById(R.id.content_frame);
     }
 
+    private void auditFavorite() throws Exception {
+        var prefs = PreferenceManager.getDefaultSharedPreferences(getTargetContext());
+        prefs.edit().putBoolean("sp_screenOn", true).commit();
+        Activity browser = startActivitySync(browserLaunchIntent());
+        expect("browser focus", browser::hasWindowFocus);
+        NinjaWebView web = launchWebView(browser);
+        String base = "https://example.com/";
+        String target = base + "?lens=1#saved";
+        if ("saveFavorite".equals(audit)) {
+            press(KeyEvent.KEYCODE_MENU);
+            RecyclerView menu = originalMenu(browser);
+            var adapter = (AdapterMenuOverflow) menu.getAdapter();
+            assertEquals("empty favorite", browser.getString(R.string.menu_openFav) + "\n"
+                    + browser.getString(R.string.rokid_favorite_missing), selectedMenuText(menu, adapter));
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
+            expect("no favorite closes menu", browser::hasWindowFocus);
+            runOnMainSync(() -> web.loadUrl(base));
+            expect("real website", 30000, () -> base.equals(currentUrl(web)) && finishedLoading(web)
+                    && "\"Example Domain\"".equals(evaluate(web, "document.title")));
+            chooseMenuAction(browser, browser.getString(R.string.menu_fav));
+            assertEquals("static favorite", base, prefs.getString("favoriteURL", ""));
+            // Single-page websites change the URL without downloading another document.
+            evaluate(web, "history.replaceState({}, '', '?lens=1#saved')");
+            expect("in-page navigation", () -> target.equals(currentUrl(web)));
+            // Reproduce a stale tab label during an in-page route change.
+            runOnMainSync(() -> web.setAlbumTitle("Old tab label", base));
+            assertEquals("live web address", target, currentUrl(web));
+            chooseMenuAction(browser, browser.getString(R.string.menu_fav));
+            chooseMenuAction(browser, browser.getString(R.string.menu_quit));
+            expect("quit after saving", 15000, browser::isFinishing);
+            assertEquals("saved current address", target, prefs.getString("favoriteURL", ""));
+        } else {
+            String saved = prefs.getString("favoriteURL", "");
+            if (currentUrl(web).startsWith(base)) {
+                runOnMainSync(() -> web.loadUrl("https://www.google.com/"));
+            }
+            expect("cold start away from the favorite", 30000,
+                    () -> currentUrl(web).contains("google.") && finishedLoading(web));
+            press(KeyEvent.KEYCODE_MENU);
+            RecyclerView menu = originalMenu(browser);
+            var adapter = (AdapterMenuOverflow) menu.getAdapter();
+            assertEquals("favorite destination", browser.getString(R.string.menu_openFav) + "\nexample.com",
+                    selectedMenuText(menu, adapter));
+            saveScreenshot("rokid_grouped_menu.png");
+            String[] first = {browser.getString(R.string.menu_fav), browser.getString(R.string.rokid_bookmarks),
+                    browser.getString(R.string.menu_save_bookmark), browser.getString(R.string.rokid_tab_label) + "\n1",
+                    browser.getString(R.string.main_menu_new_tabOpen), browser.getString(R.string.main_menu_new_tab),
+                    browser.getString(R.string.menu_closeTab)};
+            for (String name : first) {
+                press(KeyEvent.KEYCODE_DPAD_DOWN);
+                expect(name, () -> name.equals(selectedMenuText(menu, adapter)));
+                if (name.equals(browser.getString(R.string.main_menu_new_tab))) saveScreenshot("rokid_page_actions.png");
+            }
+            chooseOpenMenuAction(browser, browser.getString(R.string.menu_openFav));
+            expect("reopened website from " + saved, 30000,
+                    () -> currentUrl(web).startsWith(base) && finishedLoading(web)
+                            && "true".equals(evaluate(web, "document.body.innerText.length > 10")));
+            assertEquals("reopened exact URL", target, currentUrl(web));
+            evaluate(web, "window.favoriteMarker=true");
+            chooseMenuAction(browser, browser.getString(R.string.menu_openFav));
+            expect("same favorite reloads", 15000, () -> finishedLoading(web)
+                    && "true".equals(evaluate(web, "window.favoriteMarker===undefined && document.body.innerText.length>10")));
+            assertEquals("same favorite address", target, currentUrl(web));
+        }
+    }
+
     private void auditSettings() throws Exception {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getTargetContext());
         if (!"restore".equals(audit) && !"reopen".equals(audit)) {
@@ -794,7 +861,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         cookies.setCookie(TEST_URL, "fixture=yes");
         var origins = android.webkit.GeolocationPermissions.getInstance();
         origins.allow(TEST_URL);
-        prefs.edit().putString("sp_fontSize", "150").commit();
+        prefs.edit().putString("sp_fontSize", "150").putString("favoriteURL", TEST_URL).commit();
         var screen = openScreen(browser, Settings_Clear.class);
         var fragment = rows(screen);
         View clear = screen.findViewById(R.id.btn_clear_now);
@@ -822,6 +889,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             if ("settings".equals(name)) {
                 expect("reset closes screen", parent::isFinishing);
                 assertEquals("reset font", false, prefs.contains("sp_fontSize"));
+                assertEquals("reset keeps favorite", TEST_URL, prefs.getString("favoriteURL", ""));
                 assertEquals("saved site kept", true, prefs.getBoolean("fixture.invalid_tracking", false));
                 screen = openScreen(browser, Settings_Clear.class);
                 fragment = rows(screen);
@@ -844,11 +912,12 @@ public final class BrowserSmokeTest extends Instrumentation {
         expect("auto delete on finish", browser::isDestroyed);
         assertEquals("history after exit", 0, db.listHistory(browser).size());
         db.close();
-        prefs.edit().remove("delete_history").remove("auto_delete_exit").commit();
+        prefs.edit().remove("delete_history").remove("auto_delete_exit").remove("favoriteURL").commit();
     }
 
     private void auditFilters(Activity browser, NinjaWebView web, SharedPreferences prefs) throws Exception {
         var screen = openScreen(browser, Settings_Activity.class);
+        runOnMainSync(() -> screen.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
         var list = (ListPreference) rows(screen).findPreference("ab_hosts");
         var blocker = new AdBlock(browser);
         var file = new java.io.File(browser.getFilesDir(), "hosts.txt");
@@ -2297,7 +2366,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         RecyclerView rows = originalMenu(activity);
         AdapterMenuOverflow adapter = (AdapterMenuOverflow) rows.getAdapter();
         if (verifySwipes) {
-            assertEquals("original first menu action", activity.getString(R.string.rokid_scroll), selectedMenuText(rows, adapter));
+            assertEquals("first menu action", activity.getString(R.string.menu_openFav),
+                    selectedMenuText(rows, adapter).split("\n")[0]);
             menuSwipe(rows, 42, 280);
             if (adapter.getSelection() != 1) throw new AssertionError("Long menu swipe did not move one row");
             menuSwipe(rows, 280, 42);
