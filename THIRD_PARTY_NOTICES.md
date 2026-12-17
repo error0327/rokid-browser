@@ -1,3 +1,24 @@
+## Android libraries and icons
+
+The following components use the Apache License 2.0.
+
+- Google Material Design Icons and Material Components for Android
+- AndroidX, including Preference, WebKit and DocumentFile
+- Kotlin, Kotlin coroutines and JetBrains annotations
+- Guava ListenableFuture, Error Prone annotations and JSpecify
+- Gradle wrapper in the source archive
+
+The Android NDK C++ runtime includes LLVM components under Apache 2.0 with
+LLVM exceptions. The full Apache license and LLVM notices are included in
+app/src/main/assets/licenses.
+
+## Additional ggml code
+
+MIT License (terms below)
+
+Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng
+Copyright 2024 Mozilla Foundation
+
 ## Android TV Search Keyboard
 
 The Rokid keyboard adapts the digit and punctuation data from

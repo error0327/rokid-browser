@@ -1,4 +1,20 @@
 <resources>
+    <string name="rokid_about">About</string>
+    <string name="rokid_licenses">Open-source licenses</string>
+    <string name="rokid_about_version">%1$s · %2$s</string>
+    <string name="rokid_about_description">A web browser for Rokid glasses, based on FOSS Browser 25 by Gaukler Faun.</string>
+    <string name="rokid_license_summary">You may use, modify and redistribute Lens Navigator under GNU AGPL v3 or later. It comes without warranty.</string>
+    <string name="rokid_copyright">FOSS Browser © 2026 Gaukler Faun and contributors.\nRokid changes © 2026 Lens Navigator contributors, 6–17 December 2026.</string>
+    <string name="rokid_source_summary">This APK includes the matching source and build instructions in assets/source.zip.</string>
+    <string name="rokid_source_save">Save source to Downloads</string>
+    <string name="rokid_source_saved">Source saved to Downloads</string>
+    <string name="rokid_source_error">Couldn’t save the ZIP. You can extract assets/source.zip directly from the APK.</string>
+    <string name="rokid_agpl">GNU AGPL v3</string>
+    <string name="rokid_third_party">Third-party notices</string>
+    <string name="rokid_apache">Apache License 2.0</string>
+    <string name="rokid_llvm">LLVM notices</string>
+    <string name="rokid_read_hint">Swipe to read · Double-tap to go back</string>
+    <string name="rokid_license_error">Couldn’t open the notice. The files are also available in the APK assets.</string>
     <string name="rokid_search_google">Search or enter URL</string>
     <string name="rokid_google_host" translatable="false">google.com</string>
     <string name="rokid_browser_menu">Menu</string>

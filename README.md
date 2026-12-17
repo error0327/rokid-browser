@@ -4,6 +4,20 @@ Lens Navigator is a standalone browser for display-equipped Rokid glasses, with 
 
 This project is based on [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_Browser) by Gaukler Faun. The original project documentation follows.
 
+### Licenses and source code
+
+Open **Menu → Settings → About → Open-source licenses** for the credits, dated
+changes, warranty notice, [GNU AGPL v3 or later](LICENSE.md) and
+[third-party notices](THIRD_PARTY_NOTICES.md). Swipe to move between entries
+or scroll a license. Double-tap to go back. All notices work offline.
+
+Choose **Save source to Downloads** to get the matching source ZIP. You can
+also open the APK as a ZIP and extract `assets/source.zip` without installing
+it. See [build and distribution instructions](BUILDING.md). Run
+`tools/Test-RokidBrowser.ps1 -LicensesOnly` to test this flow on the emulator.
+
+[About on the glasses](wiki/rokid_about.png) · [Open-source licenses](wiki/rokid_licenses.png)
+
 ## Controls on the glasses
 
 Lens Navigator opens Google with the address bar highlighted. The line above the toolbar shows what the touchpad does next.

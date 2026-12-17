@@ -15,8 +15,8 @@ android {
         minSdk 29
         targetSdk 37
 
-        versionCode 185
-        versionName "0.1.25"
+        versionCode 186
+        versionName "0.1.26"
         testInstrumentationRunner "de.baumann.browser.BrowserSmokeTest"
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
         externalNativeBuild.cmake.arguments '-DANDROID_STL=c++_shared'
@@ -28,6 +28,7 @@ android {
         version '3.22.1'
     }
     sourceSets.androidTest.assets.srcDir(rootProject.file('third_party/whisper/samples'))
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/licenseAssets').get().asFile)
 
     packaging.jniLibs {
         // GGML enumerates the ARM64 backends in the extracted native library directory.
@@ -53,6 +54,32 @@ android {
         disable 'MissingTranslation'
     }
 }
+
+// Build from the same inputs as the APK. Never archive the checkout, credentials,
+// local SDK settings, signing material, Git history or generated build outputs.
+def correspondingSource = tasks.register('correspondingSource', Zip) {
+    archiveFileName = "Lens Navigator-${android.defaultConfig.versionName}-source.zip"
+    destinationDirectory = layout.buildDirectory.dir('outputs/source')
+    from(rootProject.projectDir) {
+        include 'build.gradle', 'settings.gradle', 'gradle.properties', 'gradlew', 'gradlew.bat',
+                'gradle/wrapper/gradle-wrapper.*', 'LICENSE.md', 'THIRD_PARTY_NOTICES.md', 'BUILDING.md',
+                'app/build.gradle', 'app/proguard-rules.pro', 'app/src/main/**', 'app/src/androidTest/**'
+        include 'third_party/whisper/CMakeLists.txt', 'third_party/whisper/LICENSE',
+                'third_party/whisper/AUTHORS', 'third_party/whisper/cmake/**',
+                'third_party/whisper/include/**', 'third_party/whisper/src/**',
+                'third_party/whisper/ggml/**', 'third_party/whisper/samples/jfk.wav'
+        exclude '**/*.jks', '**/*.keystore', '**/*.pem', '**/.env*', '**/local.properties'
+    }
+}
+
+def licenseAssets = tasks.register('licenseAssets', Sync) {
+    into layout.buildDirectory.dir('generated/licenseAssets')
+    from(correspondingSource) { rename { 'source.zip' } }
+    from(rootProject.projectDir) {
+        include 'LICENSE.md', 'THIRD_PARTY_NOTICES.md'
+    }
+}
+tasks.named('preBuild').configure { dependsOn licenseAssets }
 
 dependencies {
     implementation 'com.google.android.material:material:1.14.0'

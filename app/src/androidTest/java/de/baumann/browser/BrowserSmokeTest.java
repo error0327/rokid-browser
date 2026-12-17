@@ -23,6 +23,7 @@ import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
 
+import de.baumann.browser.activity.AboutActivity;
 import de.baumann.browser.activity.BrowserActivity;
 import de.baumann.browser.activity.Settings_Activity;
 import de.baumann.browser.browser.BrowserContainer;
@@ -54,6 +55,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     private boolean saveScreenshots;
     private boolean navigationOnly;
     private boolean menuOnly;
+    private boolean licensesOnly;
     private boolean hardwareMenu;
     private boolean offlineVoiceOnly;
     private boolean voiceOnly;
@@ -68,6 +70,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         saveScreenshots = arguments != null && "true".equals(arguments.getString("saveScreenshots"));
         navigationOnly = arguments != null && "true".equals(arguments.getString("navigationOnly"));
         menuOnly = arguments != null && "true".equals(arguments.getString("menuOnly"));
+        licensesOnly = arguments != null && "true".equals(arguments.getString("licensesOnly"));
         hardwareMenu = arguments != null && "true".equals(arguments.getString("hardwareMenu"));
         offlineVoiceOnly = arguments != null && "true".equals(arguments.getString("offlineVoiceOnly"));
         voiceOnly = arguments != null && "true".equals(arguments.getString("voiceOnly"));
@@ -78,6 +81,27 @@ public final class BrowserSmokeTest extends Instrumentation {
 
     @Override
     public void onStart() {
+        if (licensesOnly) {
+            Bundle result = new Bundle();
+            try {
+                Activity browser = startActivitySync(browserLaunchIntent());
+                ActivityMonitor monitor = addMonitor(Settings_Activity.class.getName(), null, false);
+                chooseMenuAction(browser, browser.getString(R.string.setting_label));
+                Activity settings = waitForMonitorWithTimeout(monitor, 5000);
+                if (settings == null) throw new AssertionError("Settings did not open");
+                expect("Settings gained focus", settings::hasWindowFocus);
+                press(KeyEvent.KEYCODE_DPAD_RIGHT);
+                verifyLicenses(settings);
+                press(KeyEvent.KEYCODE_BACK);
+                expect("back to browser", browser::hasWindowFocus);
+                result.putString("stream", "\nPASS: About, license readers, source ZIP export and Back navigation\n");
+                finish(Activity.RESULT_OK, result);
+            } catch (Throwable failure) {
+                result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
+                finish(Activity.RESULT_CANCELED, result);
+            }
+            return;
+        }
         if (menuOnly) {
             runMenuChecks();
             return;
@@ -424,6 +448,115 @@ public final class BrowserSmokeTest extends Instrumentation {
             restore.commit();
         }
         finish(resultCode, result);
+    }
+
+    private void verifyLicenses(Activity settings) throws Exception {
+        runOnMainSync(() -> {
+            RecyclerView list = settings.findViewById(androidx.preference.R.id.recycler_view);
+            View row = list.getLayoutManager().findViewByPosition(0);
+            TextView title = row.findViewById(android.R.id.title);
+            assertEquals("first setting", settings.getString(R.string.rokid_about), title.getText().toString());
+            if (!row.requestFocus()) throw new AssertionError("About is not focusable");
+        });
+        Activity about = openAboutPage();
+        saveScreenshot("rokid_about.png");
+        Activity licenses = openAboutPage();
+        saveScreenshot("rokid_licenses.png");
+        View window = licenses.getWindow().getDecorView();
+        assertLicenseMargin();
+        menuSwipe(window, 32, 580);
+        assertSelectedLicense(licenses, R.string.rokid_source_save);
+        menuSwipe(window, 580, 32);
+        assertSelectedLicense(licenses, R.string.rokid_agpl);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSelectedLicense(licenses, R.string.rokid_third_party);
+        assertLicenseMargin();
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT);
+        String[] notices = {"GNU AFFERO GENERAL PUBLIC LICENSE", "Copyright (c) 2022 OpenAI",
+                "Apache License", "LLVM Exceptions"};
+        for (int i = 0; i < notices.length; i++) {
+            if (i == 1) {
+                press(KeyEvent.KEYCODE_DPAD_RIGHT);
+                verifySourceExport(licenses);
+            }
+            if (i > 0) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            Activity page = openAboutPage();
+            android.widget.ScrollView reader = (android.widget.ScrollView)
+                    ((android.view.ViewGroup) page.findViewById(android.R.id.content)).getChildAt(0);
+            android.view.ViewGroup content = (android.view.ViewGroup) reader.getChildAt(0);
+            TextView body = (TextView) content.getChildAt(content.getChildCount() - 1);
+            if (!body.getText().toString().contains(notices[i])) throw new AssertionError(notices[i]);
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            if (reader.getScrollY() <= 0) throw new AssertionError("License did not scroll");
+            if (i == 0) assertLicenseMargin();
+            press(KeyEvent.KEYCODE_DPAD_LEFT);
+            assertEquals("reverse license swipe", 0, reader.getScrollY());
+            press(KeyEvent.KEYCODE_BACK);
+            expect("return to licenses", licenses::hasWindowFocus);
+        }
+        press(KeyEvent.KEYCODE_BACK);
+        expect("return to About", about::hasWindowFocus);
+        press(KeyEvent.KEYCODE_BACK);
+        expect("return to Settings", settings::hasWindowFocus);
+    }
+
+    private void assertLicenseMargin() {
+        SystemClock.sleep(350);
+        android.graphics.Bitmap screen = getUiAutomation().takeScreenshot();
+        try {
+            assertEquals("empty HUD margin", android.graphics.Color.BLACK, screen.getPixel(5, screen.getHeight() / 2));
+        } finally {
+            screen.recycle();
+        }
+    }
+
+    private void assertSelectedLicense(Activity activity, int label) {
+        runOnMainSync(() -> {
+            ArrayList<View> matches = new ArrayList<>();
+            activity.getWindow().getDecorView().findViewsWithText(matches, activity.getString(label), View.FIND_VIEWS_WITH_TEXT);
+            if (matches.stream().noneMatch(View::isSelected)) throw new AssertionError(activity.getString(label));
+        });
+    }
+
+    private void verifySourceExport(Activity licenses) throws Exception {
+        var resolver = licenses.getContentResolver();
+        Uri downloads = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+        java.util.Set<Long> existing = new java.util.HashSet<>();
+        String filter = "_display_name LIKE 'Lens Navigator-%-source%.zip' AND is_pending=0";
+        try (var files = resolver.query(downloads, new String[]{"_id"}, filter, null, null)) {
+            while (files.moveToNext()) existing.add(files.getLong(0));
+        }
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        AtomicReference<Uri> exported = new AtomicReference<>();
+        expect("source ZIP available in Downloads", () -> {
+            try (var files = resolver.query(downloads, new String[]{"_id"}, filter, null, null)) {
+                while (files.moveToNext()) {
+                    long id = files.getLong(0);
+                    if (!existing.contains(id)) {
+                        exported.set(android.content.ContentUris.withAppendedId(downloads, id));
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+        try (var original = licenses.getAssets().open("source.zip");
+             var saved = resolver.openInputStream(exported.get())) {
+            if (!java.util.Arrays.equals(original.readAllBytes(), saved.readAllBytes())) {
+                throw new AssertionError("Exported ZIP differs from APK source");
+            }
+        } finally {
+            resolver.delete(exported.get(), null, null);
+        }
+    }
+
+    private Activity openAboutPage() throws Exception {
+        ActivityMonitor monitor = addMonitor(AboutActivity.class.getName(), null, false);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        Activity page = waitForMonitorWithTimeout(monitor, 5000);
+        if (page == null) throw new AssertionError("About page did not open");
+        expect("About gained focus", page::hasWindowFocus);
+        return page;
     }
 
     private void verifyMenuDownload(Activity activity, NinjaWebView web, String title, String originalUrl) throws Exception {
@@ -1404,7 +1537,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         return label.get();
     }
 
-    private void menuSwipe(RecyclerView rows, int start, int end) {
+    private void menuSwipe(View rows, int start, int end) {
         long down = SystemClock.uptimeMillis();
         for (int i = 0; i < 3; i++) {
             int action = i == 0 ? MotionEvent.ACTION_DOWN : i == 1 ? MotionEvent.ACTION_MOVE : MotionEvent.ACTION_UP;

@@ -3,6 +3,12 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <Preference
+        android:icon="@drawable/icon_help"
+        android:key="rokid_about"
+        android:title="@string/rokid_about"
+        android:summary="@string/rokid_licenses" />
+
     <PreferenceCategory android:title="@string/setting_title_ui">
 
         <Preference

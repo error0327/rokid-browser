@@ -3,6 +3,7 @@ param(
     [switch]$UpdateScreenshots,
     [switch]$NavigationOnly,
     [switch]$MenuOnly,
+    [switch]$LicensesOnly,
     [switch]$VoiceOnly,
     [switch]$VerifyOfflineVoice
 )
@@ -19,6 +20,7 @@ $screenshots = @('rokid_default_website_view.png', 'rokid_website_dictation.png'
 $downloadScreenshot = 'rokid_model_download.png'
 if ($NavigationOnly) { $screenshots = @('rokid_mouse_mode.png', 'rokid_mouse_keyboard.png') }
 if ($VoiceOnly) { $screenshots = @('rokid_website_dictation.png') }
+if ($LicensesOnly) { $screenshots = @('rokid_about.png', 'rokid_licenses.png') }
 $screenshotDir = '/sdcard/Android/data/dev.rokid.browser/files'
 
 function Get-PreviewProcesses {
@@ -55,9 +57,13 @@ try {
     if (!(Confirm-Preview) -or ((& $adb -s $serial shell getprop sys.boot_completed) -ne '1')) {
         throw 'The verified shared preview did not finish booting.'
     }
-    & $adb -s $serial install -r 'app\build\outputs\apk\debug\Lens Navigator.apk'
+    $users = (& $adb -s $serial shell pm list users) -join ' '
+    if ($users -notmatch 'UserInfo\{0:' -or $users -match 'UserInfo\{[1-9]') {
+        throw 'Expected a single owner profile on the Rokid preview.'
+    }
+    & $adb -s $serial install --user 0 -r 'app\build\outputs\apk\debug\Lens Navigator.apk'
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
-    & $adb -s $serial install -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
+    & $adb -s $serial install --user 0 -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
     if ($VerifyOfflineVoice -or $MenuOnly) {
         $originalAirplaneMode = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
@@ -74,14 +80,15 @@ try {
         }
         if (!$online) { throw 'The preview did not connect for the online checks.' }
     }
-    $modes = if ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($MenuOnly) { @('Menu') } else { @('Navigation', 'Smoke') }
+    $modes = if ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($MenuOnly) { @('Menu') } else { @('Navigation', 'Smoke') }
     foreach ($mode in $modes) {
         $instrumentArgs = @()
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
         if ($mode -eq 'Menu') { $instrumentArgs += @('-e', 'menuOnly', 'true') }
         if ($mode -eq 'Voice') { $instrumentArgs += @('-e', 'voiceOnly', 'true') }
-        $result = & $adb -s $serial shell am instrument -w @instrumentArgs dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
+        if ($mode -eq 'Licenses') { $instrumentArgs += @('-e', 'licensesOnly', 'true') }
+        $result = & $adb -s $serial shell am instrument --user 0 -w @instrumentArgs dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
         $result | Write-Output
         if ($LASTEXITCODE -or -not ($result -match '^PASS:')) {
             if (Confirm-Preview) {
@@ -111,7 +118,7 @@ try {
             & $adb -s $serial pull "$screenshotDir/$name" (Join-Path $repo "wiki/$name")
             if ($LASTEXITCODE) { throw "Could not pull $name" }
         }
-        if (!$NavigationOnly) {
+        if (!$NavigationOnly -and !$LicensesOnly) {
             & $adb -s $serial shell test -s "$screenshotDir/$downloadScreenshot"
             if (!$LASTEXITCODE) {
                 & $adb -s $serial pull "$screenshotDir/$downloadScreenshot" (Join-Path $repo "wiki/$downloadScreenshot")
@@ -127,7 +134,8 @@ try {
                 & $adb -s $serial shell cmd connectivity airplane-mode $restoreAirplane
             }
             if ($UpdateScreenshots) {
-                foreach ($name in ($screenshots + $downloadScreenshot)) { & $adb -s $serial shell rm -f "$screenshotDir/$name" }
+                $cleanup = if ($LicensesOnly) { $screenshots } else { $screenshots + $downloadScreenshot }
+                foreach ($name in $cleanup) { & $adb -s $serial shell rm -f "$screenshotDir/$name" }
             }
             & $adb -s $serial emu kill
         }

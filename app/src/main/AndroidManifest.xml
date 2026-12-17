@@ -133,6 +133,8 @@
           WICHTIG ab Android 12+: Müssen explizit android:exported="false" deklariert werden,
           da sie nur App-intern aufgerufen werden und sonst ein Sicherheitsrisiko darstellen!
         -->
+        <activity android:name=".activity.AboutActivity" android:label="@string/rokid_about"
+            android:theme="@style/LensBrowser" android:exported="false" />
         <activity android:name="de.baumann.browser.activity.Settings_Activity" android:label="@string/setting_title_browser" android:exported="false" />
         <activity android:name="de.baumann.browser.activity.Settings_ProfileList" android:label="@string/setting_title_savedWebSites" android:exported="false" />
         <activity android:name="de.baumann.browser.activity.Settings_Backup" android:label="@string/setting_title_data" android:exported="false" />
