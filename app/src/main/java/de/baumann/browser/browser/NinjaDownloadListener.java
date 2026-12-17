@@ -37,6 +37,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 
 import de.baumann.browser.R;
+import de.baumann.browser.activity.BrowserActivity;
 import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.HelperUtils;
 import de.baumann.browser.view.CatToast;
@@ -149,6 +150,7 @@ public class NinjaDownloadListener implements DownloadListener {
             HelperUtils.setupCardView(activity, dialogView, filename, url, webView, activity.getString(R.string.menu_save_as), dialog, true);
             Objects.requireNonNull(dialog.getWindow()).setGravity(Gravity.BOTTOM);
             dialog.show();
+            if (activity instanceof BrowserActivity browser) browser.useGlassesDialogKeyboard(dialog, editTop, editBottom);
 
         } catch (Exception e) {
             Log.e(TAG, "SaveAs error: ", e);

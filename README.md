@@ -25,6 +25,7 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Leave Mouse mode | Double-tap to release the mouse and return to the toolbar. |
 | Return to a previous site | Choose the toolbar’s back arrow or hold and choose **Previous page**. **Forward** appears in the menu when available. |
 | Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
+| Save and reopen a download | Choose **Save as …**, then use **Go** on the keyboard to confirm the name and extension. **Open downloads** lists completed Lens Navigator downloads on glasses without an Android Downloads screen. |
 | Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
 
 The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**, **Full screen**. A connected mouse can also click the page directly. The first time you use a voice model, Lens Navigator shows the download progress. Fast English uses an 82 MB Whisper Base English model. Downloads of Whisper Small (190 MB) and Whisper Turbo (574 MB) from earlier versions are available in the voice model menu. Verified models stay on the glasses across restarts and updates for offline English dictation. Lens Navigator loads the downloaded model in the background when you open the browser and reuses it across requests. A search is sent to Google when you choose **Go**.
@@ -40,7 +41,7 @@ The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh*
 
 Initialize the Whisper source with `git submodule update --init --recursive`. Build with Gradle, Android SDK 37, NDK 28.2.13676358, and CMake 3.22.1. The app downloads and verifies the pinned model at first microphone use.
 
-The emulator verifier is `tools/Test-RokidBrowser.ps1`. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VoiceOnly -VerifyOfflineVoice` to exercise model setup and repeat dictation after restarting the app in airplane mode.
+The emulator verifier is `tools/Test-RokidBrowser.ps1`. Use `-MenuOnly` to check browser menu actions with a local page and download. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VoiceOnly -VerifyOfflineVoice` to exercise model setup and repeat dictation after restarting the app in airplane mode.
 
 ## FOSS Browser upstream
 

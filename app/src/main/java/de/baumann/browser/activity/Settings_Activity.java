@@ -2,9 +2,12 @@ package de.baumann.browser.activity;
 
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.FocusFinder;
+import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import androidx.activity.EdgeToEdge;
@@ -17,8 +20,11 @@ import de.baumann.browser.R;
 import de.baumann.browser.fragment.Fragment_settings;
 import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.HelperUtils;
+import de.baumann.browser.view.GlassesDirectionKeys;
 
 public class Settings_Activity extends AppCompatActivity {
+
+    private final GlassesDirectionKeys directionKeys = new GlassesDirectionKeys();
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -45,6 +51,21 @@ public class Settings_Activity extends AppCompatActivity {
                     .replace(R.id.content_frame, new Fragment_settings())
                     .commit();
         }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int step = GlassesDirectionKeys.direction(event);
+        if (step == 0) return super.dispatchKeyEvent(event);
+        if (directionKeys.take(event)) {
+            int direction = step < 0 ? View.FOCUS_UP : View.FOCUS_DOWN;
+            View focus = getCurrentFocus();
+            View next = focus == null
+                    ? FocusFinder.getInstance().findNextFocus((ViewGroup) getWindow().getDecorView(), null, direction)
+                    : focus.focusSearch(direction);
+            if (next != null) next.requestFocus(direction);
+        }
+        return true;
     }
 
     @Override

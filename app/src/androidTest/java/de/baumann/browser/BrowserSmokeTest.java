@@ -2,7 +2,9 @@ package de.baumann.browser;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.app.Instrumentation;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -22,6 +24,8 @@ import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
 import de.baumann.browser.activity.BrowserActivity;
+import de.baumann.browser.activity.Settings_Activity;
+import de.baumann.browser.browser.BrowserContainer;
 import de.baumann.browser.browser.NinjaWebViewClient;
 import de.baumann.browser.database.Record;
 import de.baumann.browser.database.RecordAction;
@@ -30,12 +34,16 @@ import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.CustomItemsUtils;
 import de.baumann.browser.unit.OfflineVoiceSearch;
 import de.baumann.browser.unit.SpeechFixture;
+import de.baumann.browser.unit.WhisperModel;
 import de.baumann.browser.view.AdapterMenuOverflow;
 import de.baumann.browser.view.GlassesDirectionKeys;
 import de.baumann.browser.view.NinjaWebView;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -45,6 +53,8 @@ public final class BrowserSmokeTest extends Instrumentation {
     private String fullPageSize;
     private boolean saveScreenshots;
     private boolean navigationOnly;
+    private boolean menuOnly;
+    private boolean hardwareMenu;
     private boolean offlineVoiceOnly;
     private boolean voiceOnly;
     private boolean speakerVoiceOnly;
@@ -57,6 +67,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         super.onCreate(arguments);
         saveScreenshots = arguments != null && "true".equals(arguments.getString("saveScreenshots"));
         navigationOnly = arguments != null && "true".equals(arguments.getString("navigationOnly"));
+        menuOnly = arguments != null && "true".equals(arguments.getString("menuOnly"));
+        hardwareMenu = arguments != null && "true".equals(arguments.getString("hardwareMenu"));
         offlineVoiceOnly = arguments != null && "true".equals(arguments.getString("offlineVoiceOnly"));
         voiceOnly = arguments != null && "true".equals(arguments.getString("voiceOnly"));
         speakerVoiceOnly = arguments != null && "true".equals(arguments.getString("speakerVoiceOnly"));
@@ -66,6 +78,10 @@ public final class BrowserSmokeTest extends Instrumentation {
 
     @Override
     public void onStart() {
+        if (menuOnly) {
+            runMenuChecks();
+            return;
+        }
         if (navigationOnly) {
             runNavigationChecks();
             return;
@@ -209,6 +225,294 @@ public final class BrowserSmokeTest extends Instrumentation {
                 .setClass(getTargetContext(), BrowserActivity.class)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    private void runMenuChecks() {
+        Bundle result = new Bundle();
+        SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext());
+        var previous = prefs.getAll();
+        String url = "https://menu-test.invalid/" + System.nanoTime();
+        String title = "Menu fixture";
+        int resultCode = Activity.RESULT_CANCELED;
+        try {
+            prefs.edit().putBoolean("sp_close_tab_confirm", true).putString("sp_fontSize", "100")
+                    .putString("glasses_voice_model", "FAST").remove("urlForPosting")
+                    .remove("glasses_page_zoom").remove("glasses_pin_toolbar")
+                    .remove("glasses_screen_awake_seconds").remove("glasses_voice_timeout_seconds")
+                    .putBoolean("sp_screenOn", hardwareMenu).putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false).commit();
+            Activity activity = startActivitySync(browserLaunchIntent());
+            NinjaWebView web = launchWebView(activity);
+            var loads = new java.util.concurrent.atomic.AtomicInteger();
+            runOnMainSync(() -> {
+                web.setWebViewClient(new NinjaWebViewClient(web) {
+                    @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        if (request.isForMainFrame() && request.getUrl().toString().equals(url)) {
+                            loads.incrementAndGet();
+                            String html = "<title>" + title + "</title><p>needle</p><p>another needle</p>";
+                            return new WebResourceResponse("text/html", "UTF-8", new java.io.ByteArrayInputStream(
+                                    html.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                        }
+                        return super.shouldInterceptRequest(view, request);
+                    }
+                });
+                web.loadUrl(url);
+            });
+            expect("menu fixture loaded", () -> ("\"" + title + "\"").equals(evaluate(web, "document.title")));
+            chooseMenuAction(activity, activity.getString(R.string.menu_save_bookmark));
+            expect("saved bookmark exists", () -> recordExists(activity, url, RecordUnit.TABLE_BOOKMARK));
+            chooseMenuAction(activity, activity.getString(R.string.menu_save_bookmark));
+            chooseMenuAction(activity, activity.getString(R.string.rokid_bookmarks));
+            chooseOpenMenuAction(activity, title + "\nmenu-test.invalid");
+            expect("bookmark reopened", () -> loads.get() >= 2);
+            chooseMenuAction(activity, activity.getString(R.string.menu_fav));
+            assertEquals("favorite address", url, prefs.getString("favoriteURL", ""));
+            chooseMenuAction(activity, activity.getString(R.string.menu_openFav));
+            expect("favorite reopened", () -> loads.get() >= 3);
+            chooseMenuAction(activity, activity.getString(R.string.menu_reload));
+            expect("reload requested the page", () -> loads.get() >= 4);
+            if (!hardwareMenu) {
+                ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+                var savedClip = new AtomicReference<android.content.ClipData>();
+                runOnMainSync(() -> savedClip.set(clipboard.getPrimaryClip()));
+                try {
+                    chooseMenuAction(activity, activity.getString(R.string.menu_shareClipboard));
+                    runOnMainSync(() -> assertEquals("copied address", url,
+                            clipboard.getPrimaryClip().getItemAt(0).getText().toString()));
+                } finally {
+                    runOnMainSync(() -> {
+                        if (savedClip.get() == null) clipboard.clearPrimaryClip();
+                        else clipboard.setPrimaryClip(savedClip.get());
+                    });
+                }
+            }
+
+            chooseMenuAction(activity, activity.getString(R.string.menu_other_searchSite));
+            assertKeyboard(activity);
+            var matches = new java.util.concurrent.atomic.AtomicInteger();
+            runOnMainSync(() -> web.setFindListener((ordinal, total, complete) -> {
+                if (complete) matches.set(total);
+            }));
+            sendStringSync("needle");
+            pressAddressGo();
+            assertEquals("find query", "needle", ((android.widget.EditText) activity.findViewById(R.id.searchOnSite_input))
+                    .getText().toString());
+            expect("Find returned both matches", () -> matches.get() == 2);
+            press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER);
+            if (activity.findViewById(R.id.searchOnSiteLayout).isShown()) throw new AssertionError("Find did not close");
+            runOnMainSync(() -> web.setFindListener(null));
+
+            chooseMenuAction(activity, activity.getString(R.string.rokid_font, 100));
+            chooseOpenMenuAction(activity, "125%");
+            runOnMainSync(() -> assertEquals("WebView text zoom", 125, web.getSettings().getTextZoom()));
+
+            for (WhisperModel.Variant model : WhisperModel.Variant.values()) {
+                chooseMenuAction(activity, activity.getString(R.string.rokid_voice_model));
+                chooseOpenMenuAction(activity, activity.getString(model.label));
+                assertEquals("saved voice model", model, WhisperModel.selected(prefs));
+            }
+
+            chooseMenuAction(activity, activity.getString(R.string.rokid_address));
+            assertKeyboard(activity);
+            press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BACK);
+            verifyMenuDownload(activity, web, title, url);
+            chooseMenuAction(activity, activity.getString(R.string.dialog_postOnWebsite));
+            assertKeyboard(activity);
+            press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BACK);
+
+            chooseMenuAction(activity, activity.getString(R.string.menu_share_link));
+            expect("Share opened the system chooser", () -> !activity.hasWindowFocus());
+            press(KeyEvent.KEYCODE_BACK);
+            expect("Back returned from Share", activity::hasWindowFocus);
+            chooseMenuAction(activity, activity.getString(R.string.menu_shareOpenWith));
+            if (!activity.hasWindowFocus()) press(KeyEvent.KEYCODE_BACK);
+            chooseMenuAction(activity, activity.getString(R.string.menu_save_pdf));
+            if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
+                expect("PDF opened the print dialog", () -> !activity.hasWindowFocus());
+                press(KeyEvent.KEYCODE_BACK);
+            }
+            chooseMenuAction(activity, activity.getString(R.string.menu_sc));
+            if (!activity.hasWindowFocus()) press(KeyEvent.KEYCODE_BACK);
+
+            int count = BrowserContainer.size();
+            chooseMenuAction(activity, activity.getString(R.string.main_menu_new_tab));
+            assertEquals("background tab count", count + 1, BrowserContainer.size());
+            assertEquals("background tab keeps current page", web, launchWebView(activity));
+            chooseMenuAction(activity, activity.getString(R.string.rokid_tabs, count + 1));
+            chooseOpenMenuAction(activity, activity.getString(R.string.main_menu_new_tabOpen));
+            assertEquals("foreground tab count", count + 2, BrowserContainer.size());
+            expect("foreground tab switched", () -> web != launchWebView(activity));
+            chooseMenuAction(activity, activity.getString(R.string.menu_closeTab));
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals("cancel close keeps tabs", count + 2, BrowserContainer.size());
+            chooseMenuAction(activity, activity.getString(R.string.menu_closeTab));
+            chooseOpenMenuAction(activity, activity.getString(R.string.menu_closeTab));
+            assertEquals("confirm close removes one tab", count + 1, BrowserContainer.size());
+            chooseMenuAction(activity, activity.getString(R.string.rokid_tabs, count + 1));
+            chooseOpenMenuAction(activity, "✓ " + title + "\nmenu-test.invalid");
+            assertEquals("tab picker returns to fixture", web, launchWebView(activity));
+
+            ActivityMonitor settings = addMonitor(Settings_Activity.class.getName(), null, false);
+            chooseMenuAction(activity, activity.getString(R.string.setting_label));
+            Activity settingsActivity = waitForMonitorWithTimeout(settings, 5000);
+            if (settingsActivity == null) throw new AssertionError("Settings did not open");
+            expect("Settings gained focus", settingsActivity::hasWindowFocus);
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            View focus = settingsActivity.getCurrentFocus();
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            if (focus == null || focus == settingsActivity.getCurrentFocus()) {
+                throw new AssertionError("A horizontal swipe did not move Settings focus");
+            }
+            press(KeyEvent.KEYCODE_BACK);
+
+            chooseMenuAction(activity, activity.getString(R.string.rokid_scroll));
+            if (activity.findViewById(R.id.browser_toolbar).isShown()) throw new AssertionError("Scroll kept the toolbar visible");
+            chooseMenuAction(activity, activity.getString(R.string.app_help));
+            expect("Help opened the browser documentation", () -> launchWebView(activity).getAlbumUrl()
+                    .startsWith("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki"));
+            chooseMenuAction(activity, activity.getString(R.string.menu_closeTab));
+            chooseOpenMenuAction(activity, activity.getString(R.string.menu_closeTab));
+
+            chooseMenuAction(activity, activity.getString(R.string.menu_restart));
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals("cancel restart keeps current tab", web, launchWebView(activity));
+            ActivityMonitor restarted = addMonitor(BrowserActivity.class.getName(), null, false);
+            chooseMenuAction(activity, activity.getString(R.string.menu_restart));
+            chooseOpenMenuAction(activity, activity.getString(R.string.menu_restart));
+            Activity restored = waitForMonitorWithTimeout(restarted, 8000);
+            if (restored == null || restored == activity) throw new AssertionError("Browser did not restart");
+            assertEquals("restart restores tabs", count + 1, BrowserContainer.size());
+            assertEquals("restart restores foreground URL", url, launchWebView(restored).getAlbumUrl());
+            chooseMenuAction(restored, activity.getString(R.string.menu_quit));
+            expect("Quit finished the activity", restored::isFinishing);
+
+            result.putString("stream", "\nPASS: bookmark and favorite round trips, Reload, Find, text zoom, all voice model selections, "
+                    + "Address, Save As and Downloads, Post keyboard, Share, Open with, PDF and shortcut entry points, "
+                    + "foreground and background tabs, Close confirmation, Settings navigation, Restart and Quit\n");
+            resultCode = Activity.RESULT_OK;
+        } catch (Throwable failure) {
+            result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
+        } finally {
+            RecordAction records = new RecordAction(getTargetContext());
+            records.open(true);
+            try {
+                records.deleteURL(url, RecordUnit.TABLE_HISTORY);
+                records.deleteURL(url, RecordUnit.TABLE_BOOKMARK);
+            } finally {
+                records.close();
+            }
+            SharedPreferences.Editor restore = prefs.edit();
+            for (String key : new String[]{"sp_close_tab_confirm", "sp_fontSize", "glasses_voice_model", "urlForPosting",
+                    "glasses_page_zoom", "glasses_pin_toolbar", "glasses_screen_awake_seconds", "glasses_voice_timeout_seconds",
+                    "sp_screenOn", NinjaWebView.DEFAULT_DESKTOP_PREF, "favoriteURL", "openTabs", "restoreOnRestart"}) {
+                Object value = previous.get(key);
+                if (value instanceof Integer number) restore.putInt(key, number);
+                else if (value instanceof Boolean flag) restore.putBoolean(key, flag);
+                else if (value instanceof String text) restore.putString(key, text);
+                else restore.remove(key);
+            }
+            restore.commit();
+        }
+        finish(resultCode, result);
+    }
+
+    private void verifyMenuDownload(Activity activity, NinjaWebView web, String title, String originalUrl) throws Exception {
+        String name = "lens-menu-audit-" + System.nanoTime() + ".txt";
+        String body = "Lens Navigator download fixture";
+        DownloadManager downloads = activity.getSystemService(DownloadManager.class);
+        var downloadId = new java.util.concurrent.atomic.AtomicLong(-1);
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            String url = "http://127.0.0.1:" + server.getLocalPort() + "/" + name;
+            Thread response = new Thread(() -> {
+                try (var socket = server.accept()) {
+                    var request = new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+                    for (String line; (line = request.readLine()) != null && !line.isEmpty();) { }
+                    String payload = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: "
+                            + body.length() + "\r\nConnection: close\r\n\r\n" + body;
+                    socket.getOutputStream().write(payload.getBytes(StandardCharsets.US_ASCII));
+                } catch (java.io.IOException failure) {
+                    android.util.Log.d("BrowserSmokeTest", "Download fixture stopped", failure);
+                }
+            }, "menu-download-fixture");
+            response.setDaemon(true);
+            response.start();
+            runOnMainSync(() -> web.setAlbumTitle(title, url));
+            chooseMenuAction(activity, activity.getString(R.string.menu_save_as));
+            assertKeyboard(activity);
+            pressAddressGo();
+            assertKeyboard(activity);
+            pressAddressGo();
+            expect("Save As finished downloading the fixture", 15000, () -> {
+                try (var cursor = downloads.query(new DownloadManager.Query())) {
+                    while (cursor != null && cursor.moveToNext()) {
+                        if (!name.equals(cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)))) continue;
+                        downloadId.set(cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)));
+                        return cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                                == DownloadManager.STATUS_SUCCESSFUL;
+                    }
+                }
+                return false;
+            });
+            try (var input = activity.getContentResolver().openInputStream(downloads.getUriForDownloadedFile(downloadId.get()))) {
+                var bytes = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[256];
+                for (int read; (read = input.read(buffer)) != -1;) bytes.write(buffer, 0, read);
+                assertEquals("downloaded bytes", body, bytes.toString("US-ASCII"));
+            }
+            chooseMenuAction(activity, activity.getString(R.string.menu_download));
+            if (!hardwareMenu) {
+                expect("Android Downloads opened", () -> !activity.hasWindowFocus());
+                press(KeyEvent.KEYCODE_BACK);
+                expect("Back returned from Android Downloads", activity::hasWindowFocus);
+                java.lang.reflect.Method fallback = BrowserActivity.class.getDeclaredMethod("showDownloadedFiles");
+                fallback.setAccessible(true);
+                runOnMainSync(() -> {
+                    try {
+                        fallback.invoke(activity);
+                    } catch (ReflectiveOperationException failure) {
+                        throw new AssertionError("Could not open the glasses Downloads list", failure);
+                    }
+                });
+            }
+            chooseOpenMenuAction(activity, name);
+            expect("download opened in the browser", () -> {
+                NinjaWebView preview = launchWebView(activity);
+                return preview != web && evaluate(preview, "document.body.innerText").contains(body);
+            });
+            chooseMenuAction(activity, activity.getString(R.string.menu_closeTab));
+            chooseOpenMenuAction(activity, activity.getString(R.string.menu_closeTab));
+        } finally {
+            if (downloadId.get() >= 0) downloads.remove(downloadId.get());
+            runOnMainSync(() -> web.setAlbumTitle(title, originalUrl));
+        }
+    }
+
+    private boolean recordExists(Activity activity, String url, String table) {
+        RecordAction records = new RecordAction(activity);
+        records.open(false);
+        try {
+            return records.checkUrl(url, table);
+        } finally {
+            records.close();
+        }
+    }
+
+    @FunctionalInterface
+    private interface Condition {
+        boolean isMet() throws Exception;
+    }
+
+    private void expect(String label, Condition condition) throws Exception {
+        expect(label, 5000, condition);
+    }
+
+    private void expect(String label, long timeoutMs, Condition condition) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + timeoutMs;
+        do {
+            waitForIdleSync();
+            if (condition.isMet()) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError(label);
     }
 
     private void runNavigationChecks() {
@@ -1023,6 +1327,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void chooseMenuAction(Activity activity, String title) throws Exception {
+        expect("Browser regained focus before " + title, activity::hasWindowFocus);
         press(KeyEvent.KEYCODE_MENU);
         chooseOpenMenuAction(activity, title);
     }
@@ -1030,12 +1335,18 @@ public final class BrowserSmokeTest extends Instrumentation {
     private void chooseOpenMenuAction(Activity activity, String title) throws Exception {
         RecyclerView rows = originalMenu(activity);
         AdapterMenuOverflow adapter = (AdapterMenuOverflow) rows.getAdapter();
+        int initialSelection = adapter.getSelection();
+        for (int i = 0; i < initialSelection; i++) {
+            sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+            waitForIdleSync();
+        }
         for (int i = 0; i < adapter.getItemCount(); i++) {
             if (title.equals(selectedMenuText(rows, adapter))) {
                 press(KeyEvent.KEYCODE_DPAD_CENTER);
                 return;
             }
-            press(KeyEvent.KEYCODE_DPAD_DOWN);
+            sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+            waitForIdleSync();
         }
         throw new AssertionError("Missing menu action " + title);
     }
@@ -1759,7 +2070,9 @@ public final class BrowserSmokeTest extends Instrumentation {
         return null;
     }
 
-    private void assertEquals(String label, String expected, String actual) {
-        if (!expected.equals(actual)) throw new AssertionError(label + " did not match expected value");
+    private void assertEquals(String label, Object expected, Object actual) {
+        if (!java.util.Objects.equals(expected, actual)) {
+            throw new AssertionError(label + " expected " + expected + " but got " + actual);
+        }
     }
 }

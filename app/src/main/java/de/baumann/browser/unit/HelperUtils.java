@@ -166,8 +166,11 @@ public class HelperUtils {
         }
     }
 
-    public static void createShortcut(Context context, String title, String url) {
-        if (context == null || url == null) return;
+    public static boolean createShortcut(Context context, String title, String url) {
+        if (context == null || TextUtils.isEmpty(url)) return false;
+
+        ShortcutManager shortcutManager = context.getSystemService(ShortcutManager.class);
+        if (shortcutManager == null || !shortcutManager.isRequestPinShortcutSupported()) return false;
 
         Icon icon = null;
         try (FaviconHelper faviconHelper = new FaviconHelper(context)) {
@@ -184,21 +187,18 @@ public class HelperUtils {
             icon = Icon.createWithResource(context, appIconResId != 0 ? appIconResId : android.R.drawable.sym_def_app_icon);
         }
 
-        ShortcutManager shortcutManager = context.getSystemService(ShortcutManager.class);
-        if (shortcutManager != null && shortcutManager.isRequestPinShortcutSupported()) {
-            Intent shortcutIntent = new Intent(context, BrowserActivity.class)
-                    .setAction(Intent.ACTION_VIEW)
-                    .setData(Uri.parse(url));
+        Intent shortcutIntent = new Intent(context, BrowserActivity.class)
+                .setAction(Intent.ACTION_VIEW)
+                .setData(Uri.parse(url));
+        String label = TextUtils.isEmpty(title) ? url : title;
+        ShortcutInfo pinShortcutInfo = new ShortcutInfo.Builder(context, url)
+                .setShortLabel(label)
+                .setLongLabel(label)
+                .setIcon(icon)
+                .setIntent(shortcutIntent)
+                .build();
 
-            ShortcutInfo pinShortcutInfo = new ShortcutInfo.Builder(context, url)
-                    .setShortLabel(title)
-                    .setLongLabel(title)
-                    .setIcon(icon)
-                    .setIntent(shortcutIntent)
-                    .build();
-
-            shortcutManager.requestPinShortcut(pinShortcutInfo, null);
-        }
+        return shortcutManager.requestPinShortcut(pinShortcutInfo, null);
     }
 
     public static void setHighlightedText(@NonNull TextView tv, @NonNull String textToHighlight, boolean showContextSnippet) {

@@ -23,6 +23,7 @@ import android.app.Dialog;
 import android.app.DownloadManager;
 import android.app.NotificationManager;
 import android.app.SearchManager;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -200,6 +201,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private long lastPageTouch;
     private float pageTouchX, pageTouchY;
     private boolean rokidTouchpad;
+    private BroadcastReceiver downloadReceiver;
     private GestureDetector pageGestures;
     private long pendingPageKeyUp = -1;
     private int pendingPageKeyCode;
@@ -419,7 +421,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         // Standard-Werte für diesen App-Start gebündelt setzen
         SharedPreferences.Editor editor = sp.edit()
                 .putInt("restart_changed", 0)
-                .putBoolean("pdf_create", false)
                 .putString("openBackground_dialog", "show")
                 .putBoolean("http_dialog", true);
 
@@ -498,7 +499,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         dialogSearch.create();
 
         // 5. Download Receiver (Hier ist dein stabiler Snackbar-Code!)
-        final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
+        downloadReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(final Context context, final Intent intent) {
                 final String text = context.getString(R.string.app_done) + ". " + context.getString(R.string.menu_download) + "?";
@@ -855,11 +856,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (1 == sp.getInt("restart_changed", 1)) {
             triggerRebirth(context);
         }
-        if (sp.getBoolean("pdf_create", false)) {
-            sp.edit().putBoolean("pdf_create", false).apply();
-            String text = getString(R.string.app_done) + ". " + getString(R.string.menu_download) +"?";
-            CatToast.show(context, text, 1);
-        }
         final Intent intent = getIntent();
         if (null != intent && null != intent.getAction() && !intent.getAction().isEmpty()) {
             dispatchIntent(intent);
@@ -962,6 +958,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     @Override
     public void onDestroy() {
+        if (downloadReceiver != null) unregisterReceiver(downloadReceiver);
         if (voiceSearch != null) voiceSearch.close();
         closeGlassesKeyboard();
         Context appContext = getApplicationContext();
@@ -972,6 +969,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         NotificationManager nm = (NotificationManager) appContext.getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(1);
 
+        contentFrame.removeAllViews();
         BrowserContainer.clear();
 
         if (!shouldKeepTabs() || sp.getInt("restart_changed", 1) == 1) {
@@ -1715,6 +1713,27 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (connection != null) showGlassesKeyboard(editor, connection, info, submit);
     }
 
+    public void useGlassesDialogKeyboard(AlertDialog dialog, EditText... fields) {
+        dialog.setOnKeyListener((window, code, event) -> glassesKeyboard != null && glassesKeyboard.dispatch(event));
+        dialog.setOnDismissListener(window -> closeGlassesKeyboard());
+        for (int i = 0; i < fields.length; i++) {
+            EditText field = fields[i];
+            EditText next = i + 1 < fields.length ? fields[i + 1] : null;
+            Runnable open = () -> openNativeGlassesEditor(field, () -> {
+                if (next != null) next.requestFocus();
+                else dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            });
+            field.setShowSoftInputOnFocus(false);
+            field.setOnClickListener(view -> open.run());
+            field.setOnFocusChangeListener((view, focused) -> {
+                if (focused) field.post(open);
+            });
+        }
+        fields[0].requestFocus();
+        // The first field can already have focus from AlertDialog.show().
+        fields[0].performClick();
+    }
+
     public boolean showGlassesKeyboard(View editor, InputConnection connection, EditorInfo info, Runnable submit) {
         if (isFinishing() || !editor.isShown() || !editor.hasFocus()) return false;
         if (glassesKeyboard != null) return true;
@@ -1732,8 +1751,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     if (cancelDictation && voiceSearchDialog != null) voiceSearchDialog.dismiss();
                 },
                 this::refreshScreenTimeout);
-        // The address dialog is already inset to the HUD. The WebView uses the activity window.
-        int padding = editor == search_input ? 0 : hudBottomPadding();
+        int padding = editor.getRootView() == getWindow().getDecorView() ? hudBottomPadding() : 0;
         glassesMouse.setPaused(true);
         glassesKeyboard.show(padding + glassesPixels(pageEditor ? 0 : 84));
         return true;
@@ -1784,8 +1802,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 R.drawable.icon_tab, this::showTabChoices));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_bookmarks), R.drawable.icon_bookmark_added,
                 () -> showSavedPages(true)));
-        items.removeIf(item -> item.getIconResId() == R.drawable.icon_bookmark);
-        actions.add(new MenuItemOverflow(getString(R.string.menu_save_bookmark), R.drawable.icon_bookmark, true));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_history), R.drawable.icon_history,
                 () -> showSavedPages(false)));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_page_zoom_value, ninjaWebView.pageZoom()),
@@ -1970,6 +1986,69 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         configureOverflowNavigation(menu, rows, adapter);
         adapter.select(selected);
         rows.scrollToPosition(selected);
+    }
+
+    private void showDownloads() {
+        try {
+            startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS));
+            return;
+        } catch (ActivityNotFoundException ignored) {
+            // The Rokid firmware has DownloadManager but no Downloads activity.
+            showDownloadedFiles();
+        }
+    }
+
+    private void showDownloadedFiles() {
+        DownloadManager downloads = getSystemService(DownloadManager.class);
+        if (downloads == null) {
+            CatToast.show(this, R.string.rokid_no_file_viewer, 1);
+            return;
+        }
+        List<MenuItemOverflow> choices = new ArrayList<>();
+        try (Cursor cursor = downloads.query(new DownloadManager.Query()
+                .setFilterByStatus(DownloadManager.STATUS_SUCCESSFUL))) {
+            if (cursor != null) {
+                int id = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID);
+                int title = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE);
+                while (cursor.moveToNext()) {
+                    long downloadId = cursor.getLong(id);
+                    choices.add(new MenuItemOverflow(cursor.getString(title), R.drawable.icon_download, () -> {
+                        Uri file = downloads.getUriForDownloadedFile(downloadId);
+                        if (file == null) {
+                            CatToast.show(this, R.string.rokid_no_file_viewer, 1);
+                            return;
+                        }
+                        String type = downloads.getMimeTypeForDownloadedFile(downloadId);
+                        Intent open = new Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(file, type)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        if (type != null && (type.startsWith("text/") || type.equals("application/json")
+                                || type.equals("application/xml"))) {
+                            open.setClass(this, BrowserActivity.class);
+                        }
+                        try {
+                            startActivity(open);
+                        } catch (ActivityNotFoundException unavailable) {
+                            CatToast.show(this, R.string.rokid_no_file_viewer, 1);
+                        }
+                    }));
+                }
+            }
+        }
+        showChoices(getString(R.string.menu_download), choices, 0);
+    }
+
+    private void openWith(String url) {
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        if (getPackageManager().queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY).stream()
+                .noneMatch(handler -> !getPackageName().equals(handler.activityInfo.packageName))) {
+            CatToast.show(this, R.string.rokid_no_link_viewer, 1);
+            return;
+        }
+        Intent chooser = Intent.createChooser(view, getString(R.string.menu_shareOpenWith));
+        chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                new ComponentName[]{new ComponentName(this, BrowserActivity.class)});
+        startActivity(chooser);
     }
 
     private void configureDisplaySlider() {
@@ -2621,9 +2700,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 ninjaWebView.reload();
                 dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_tab_remove) {
+                dialog_overflow.cancel();
                 removeAlbum(currentAlbumController);
                 if (BrowserContainer.size() < 2) hideOverview();
-                dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_close) {
                 exitBrowser();
                 dialog_overflow.cancel();
@@ -2632,12 +2711,15 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 dialog_overflow.cancel();
                 hideOverview();
             } else if (resId == R.drawable.icon_file) {
+                dialog_overflow.dismiss();
                 PrintManager printManager = (PrintManager) getSystemService(PRINT_SERVICE);
-                if (printManager != null) {
-                    printManager.print(title, ninjaWebView.createPrintDocumentAdapter(title), new PrintAttributes.Builder().build());
-                    sp.edit().putBoolean("pdf_create", true).apply();
+                if (printManager != null && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PRINTING)) {
+                    String jobName = TextUtils.isEmpty(title) ? getString(R.string.app_name) : title;
+                    printManager.print(jobName, ninjaWebView.createPrintDocumentAdapter(jobName),
+                            new PrintAttributes.Builder().build());
+                } else {
+                    CatToast.show(this, R.string.rokid_print_unavailable, 1);
                 }
-                dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_menu_save) {
                 NinjaDownloadListener.saveAs(activity, ninjaWebView, url, null, null);
                 dialog_overflow.cancel();
@@ -2660,25 +2742,27 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 dialog_overflow.cancel();
                 hideOverview();
             } else if (resId == R.drawable.icon_share_open_with) {
-                startActivity(Intent.createChooser(new Intent(Intent.ACTION_VIEW, Uri.parse(url)), null));
                 dialog_overflow.cancel();
+                openWith(url);
                 hideOverview();
             } else if (resId == R.drawable.icon_home) {
-                HelperUtils.createShortcut(context, title, url);
                 dialog_overflow.cancel();
+                if (!HelperUtils.createShortcut(context, title, url)) {
+                    CatToast.show(this, R.string.rokid_shortcut_unavailable, 1);
+                }
                 hideOverview();
             } else if (resId == R.drawable.icon_search_site) {
                 searchOnSite();
                 dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_download) {
-                startActivity(Intent.createChooser(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS), null));
                 dialog_overflow.cancel();
+                showDownloads();
             } else if (resId == R.drawable.icon_settings) {
                 startActivity(new Intent(this, Settings_Activity.class));
                 dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_restart) {
-                triggerRebirth(context);
                 dialog_overflow.cancel();
+                confirmRestart();
             } else if (resId == R.drawable.icon_help) {
                 BrowserUnit.intentURL(this, Uri.parse("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki"));
                 dialog_overflow.cancel();
@@ -3260,9 +3344,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 }
             }));
 
-            final Dialog dialog = builder.create();
+            final AlertDialog dialog = builder.create();
             dialog.show();
             Objects.requireNonNull(dialog.getWindow()).setGravity(Gravity.BOTTOM);
+            useGlassesDialogKeyboard(dialog, dialogViewSubMenu.findViewById(R.id.textInput));
         }
     }
     private void searchOnSite() {
@@ -3395,12 +3480,21 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private void closeTabConfirmation(Runnable okAction) {
         if (!sp.getBoolean("sp_close_tab_confirm", false)) okAction.run();
-        else {
-            final Snackbar snackbar = Snackbar.make(ninjaWebView, R.string.toast_quit_TAB, Snackbar.LENGTH_SHORT);
-            HelperUtils.makeSnackbarRound(snackbar);
-            snackbar.setAction(context.getString(R.string.app_ok), (v -> okAction.run()));
-            snackbar.show();
-        }
+        else confirmMenuAction(R.string.toast_quit_TAB, R.string.menu_closeTab, R.drawable.icon_tab_remove, okAction);
+    }
+
+    private void confirmMenuAction(int title, int confirmLabel, int icon, Runnable action) {
+        showChoices(getString(title), List.of(
+                new MenuItemOverflow(getString(R.string.app_cancel), android.R.drawable.ic_menu_close_clear_cancel, () -> {}),
+                new MenuItemOverflow(getString(confirmLabel), icon, action)), 0);
+    }
+
+    private void confirmRestart() {
+        confirmMenuAction(R.string.toast_restart, R.string.menu_restart, R.drawable.icon_restart, () -> {
+            sp.edit().putInt("restart_changed", 0).putBoolean("restoreOnRestart", true).apply();
+            saveOpenedTabs();
+            recreate();
+        });
     }
     private File copyHtmlToCache(final Context context, final Uri uri) {
         try {

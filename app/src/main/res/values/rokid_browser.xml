@@ -67,6 +67,10 @@
     <string name="rokid_bookmarks">Bookmarks</string>
     <string name="rokid_history">History</string>
     <string name="rokid_empty">No entries yet</string>
+    <string name="rokid_no_file_viewer">No app can open this download</string>
+    <string name="rokid_no_link_viewer">No other app can open this link</string>
+    <string name="rokid_print_unavailable">This device has no print service for PDF export</string>
+    <string name="rokid_shortcut_unavailable">This launcher cannot pin website shortcuts</string>
     <string name="rokid_find_hint">Swipe to find · Tap to close</string>
     <string name="rokid_already_saved">Already bookmarked</string>
     <style name="RokidToolbarButton">

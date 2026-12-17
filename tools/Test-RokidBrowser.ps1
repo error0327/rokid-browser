@@ -2,6 +2,7 @@ param(
     [int]$Port = 5580,
     [switch]$UpdateScreenshots,
     [switch]$NavigationOnly,
+    [switch]$MenuOnly,
     [switch]$VoiceOnly,
     [switch]$VerifyOfflineVoice
 )
@@ -58,26 +59,27 @@ try {
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
-    if ($VerifyOfflineVoice) {
+    if ($VerifyOfflineVoice -or $MenuOnly) {
         $originalAirplaneMode = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
         if ($originalAirplaneMode -notin @('enabled', 'disabled')) {
             throw 'Could not determine the preview airplane mode state.'
         }
         & $adb -s $serial shell cmd connectivity airplane-mode disable
-        if ($LASTEXITCODE) { throw 'Could not turn off airplane mode for model download.' }
+        if ($LASTEXITCODE) { throw 'Could not turn off airplane mode for the online checks.' }
         $online = $false
         for ($attempt = 0; $attempt -lt 20; $attempt++) {
             $online = [bool](& $adb -s $serial shell dumpsys connectivity | Select-String 'Active default network: \d+')
             if ($online) { break }
             Start-Sleep -Seconds 1
         }
-        if (!$online) { throw 'The preview did not connect for the online dictation check.' }
+        if (!$online) { throw 'The preview did not connect for the online checks.' }
     }
-    $modes = if ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } else { @('Navigation', 'Smoke') }
+    $modes = if ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($MenuOnly) { @('Menu') } else { @('Navigation', 'Smoke') }
     foreach ($mode in $modes) {
         $instrumentArgs = @()
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
+        if ($mode -eq 'Menu') { $instrumentArgs += @('-e', 'menuOnly', 'true') }
         if ($mode -eq 'Voice') { $instrumentArgs += @('-e', 'voiceOnly', 'true') }
         $result = & $adb -s $serial shell am instrument -w @instrumentArgs dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
         $result | Write-Output
