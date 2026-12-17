@@ -1,146 +1,132 @@
 # Lens Navigator
 
-Lens Navigator is a standalone browser for display-equipped Rokid glasses, with touchpad navigation and a built-in keyboard. The Android build produces `Lens Navigator.apk`.
+**A standalone web browser for Rokid display glasses.** Search by voice, point at links with your head, and scroll with the touchpad. The keyboard and speech recognition run on the glasses, so you can leave your phone in your pocket.
 
-This project is based on [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_Browser) by Gaukler Faun. The original project documentation follows.
+[**Download Lens Navigator 0.1.36**](https://github.com/error0327/rokid-browser/releases/tag/v0.1.36) · [Touchpad guide](#touchpad-guide) · [Offline dictation](#offline-dictation) · [Tab recovery](#tab-recovery) · [Build from source](#build-from-source)
 
-### Licenses and source code
+![Illustration of Rokid glasses overlooking a mountain lake, with Google search and the Lens Navigator toolbar projected in green inside the right lens](wiki/lens-navigator.png)
 
-Open **Menu → Settings → About → Open-source licenses** for the credits, dated
-changes, warranty notice, [GNU AGPL v3 or later](LICENSE.md) and
-[third-party notices](THIRD_PARTY_NOTICES.md). Swipe to move between entries
-or scroll a license. Double-tap to go back. All notices work offline.
+*Illustration of the in-lens experience. The screenshots below show the app interface at 480 × 640.*
 
-Choose **Save source to Downloads** to get the matching source ZIP. You can
-also open the APK as a ZIP and extract `assets/source.zip` without installing
-it. See [build and distribution instructions](BUILDING.md). Run
-`tools/Test-RokidBrowser.ps1 -LicensesOnly` to test this flow on the emulator.
+## First search
 
-[About on the glasses](wiki/rokid_about.png) · [Open-source licenses](wiki/rokid_licenses.png)
+1. Download the **APK** from the [release assets](https://github.com/error0327/rokid-browser/releases/tag/v0.1.36) and install it on your Rokid glasses. This preview is the debug-signed build tested on the glasses. Android requires the same signing key to update an existing installation.
+2. Open **Lens Navigator**. Google appears with the address bar selected. Tap to type a URL or search phrase, or swipe forward once and tap the microphone to speak in English.
+3. Review the text and choose **Go**. With the toolbar set to auto-hide, the page opens full screen. Move your head to aim the pointer and tap to follow a link.
 
-## Controls on the glasses
+**Try this on an article.** Hold the touchpad, choose **Transparent mode**, then set **Page zoom** to **120%**. The page background goes dark and the text gets larger. Double-tap to bring back the toolbar.
 
-Lens Navigator opens Google with the address bar highlighted. The line above the toolbar shows what the touchpad does next.
+## Touchpad guide
 
-By default, a manual exit returns you to Google on the next launch. If Android ends the browser process unexpectedly, Lens Navigator tries to restore your tabs once. If the process ends again before the restored page has been visible for 30 seconds, the next launch skips the entire saved session and opens Google. This also protects against a failing background tab. You can change the two tab startup options under **Settings → Behavior/UI**.
-
-Hold to open the [grouped menu](wiki/rokid_grouped_menu.png). A solid green bar marks the selected action. Each swipe moves one action and skips section headings. Tap to choose. The right column shows the saved favorite’s domain, current tab count, page zoom, transparency, text size and website view.
-
-| What you want to do | Touchpad controls |
+| Gesture | On the glasses |
 | --- | --- |
-| Search or open a site | Tap the address bar, enter a search or URL, then choose **Go**. Swipe backward from the first group to reach **Go** quickly. |
-| Add a domain ending | Open **Tools** and tap **`.com`** or **`.co.`**. The keyboard inserts it at the cursor and stays open so you can type the country code or choose **Go**. |
-| Dictate a search | Swipe forward from the address bar to the microphone and tap. Speak, pause, review the text and choose **Go**. |
-| Dictate into a website | Open a text field. From the first keyboard group, swipe backward once to **Mic** and tap. Speak in English and pause to insert the transcript at the cursor. |
-| Download a voice model | Open **Menu → Voice model**, choose a model and select **Download**. To switch after verification, choose **Download and use**. You can cancel and resume a partial download. |
-| Use or remove a model | Choose a saved model, then **Use this model** or **Delete model**. Confirm deletion on the next screen. A partial download can also be deleted. |
-| Change the timeouts | Hold and choose **Timing settings**. **Screen timeout** can blank the browser after 5, 10, 15, 20, 30, 45, or 60 seconds. Tap or swipe to return to your page. Choose **Keep awake** for continuous display or **Device default** to use the glasses’ screen timeout. **Voice search timeout** gives you time to start speaking and caps the length of your query. |
-| Save and revisit one favorite | **Favorites &amp; bookmarks** is the first menu section. **Save as favorite** replaces the single favorite with the current web address. **Open favorite** shows its domain or **None saved**. Selecting it while already on that page reloads it. |
-| Keep multiple pages | **Save as bookmark** adds a separate entry. **Open bookmarks** lets you pick a saved page. The [Page actions](wiki/rokid_page_actions.png) section follows these shortcuts. |
-| Switch website layout | In **Menu → Default website view** or **Settings**, choose **Mobile** or **Desktop**. This reloads the current page and applies to new pages and tabs as you return to them. |
-| See through page backgrounds | Choose **Transparent mode** in the menu or Settings. On pages with JavaScript enabled, ordinary page backgrounds go black (unlit) and text turns bright. Switch it off to restore the page without reloading. Pictures, video, embedded frames and custom drawings can still contain white. |
-| Change one website | Open **Menu → Site controls** on a web page. The first change saves that host’s settings. Reload to apply changes that affect how the page loads. Remove the override in **Settings → Saved websites** to use the standard settings again. |
-| Change the defaults | Open **Settings → Standard**. Saved sites keep their own settings. The first-party cookie switch applies to the foreground tab because Android WebView shares that switch across tabs. |
-| Change the blocklist | Open **Settings → AdBlock** and choose a list or enter a custom address. A failed update keeps the previous list. Select the list again to retry. Cookie banner rejection uses a separate set of [Mozilla rules](https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/cookie-banner-rules-list/records). |
-| Clear data | In **Settings → Delete**, select the categories, then confirm. **Reset browser settings and menu** preserves bookmarks and saved website rules. **Clear on exit** repeats the selected actions on a normal exit. |
-| Change the search engine | In **Settings → Search engine**, swipe to the provider and tap. This applies to address-bar searches including reviewed dictation. The home page remains Google. |
-| Read in full screen | Choose **Full screen** on the toolbar. The head-controlled pointer appears automatically. Swipe forward to scroll down half a screen or backward to scroll up. With the toolbar set to auto-hide, searches and URLs opened with **Go** also start in full screen with the pointer ready. |
-| Return to the toolbar or exit | Double-tap in full screen to show the toolbar with **Menu** selected. Tap once to open the menu. Double-tap on the toolbar to exit the browser. |
-| Change the page size | Hold and choose **Page zoom**. Choose 75% or 50% for more content, 100% for the default, or 120% or 150% for a larger view. **Text size** adjusts only the lettering. |
-| Keep the controls on screen | Hold and choose **Keep toolbar visible**. Choose **Hide toolbar while reading** to return to full screen. |
-| Follow a link or use a form | In full screen, move your head to point and tap once to click. With the toolbar visible, choose **Mouse** first. The pointer hides while the glasses keyboard is open and returns when it closes or you choose **Go** in full screen. |
-| Leave Mouse mode | Double-tap to release the mouse and return to the toolbar. |
-| Return to a previous site | Choose the toolbar’s back arrow or hold and choose **Previous page**. **Forward** appears in the menu when available. |
-| Use the browser menu | Hold or choose the three-line button for tabs, bookmarks, history, text size, display position, find on page and other browser actions. |
-| Save and reopen a download | Choose **Save as …**, then use **Go** on the keyboard to confirm the name and extension. **Open downloads** lists completed Lens Navigator downloads on glasses without an Android Downloads screen. |
-| Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
+| Swipe forward or backward | Move one item at a time. A long swipe still moves one step. Menu headings are skipped. |
+| Tap | Choose the highlighted action, enter a character, or click with the pointer. |
+| Hold | Open the grouped browser menu while reading. The first group contains your favorite and bookmarks. |
+| Swipe while reading full screen | Move half a screen down or up, keeping some of the previous text in view. |
+| Double-tap in full screen | Bring back the toolbar with **Menu** selected. Tap once to open it. |
+| Double-tap with the toolbar visible | Release an active mouse pointer, or exit the browser when navigating the toolbar. |
 
-The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**, **Full screen**. A connected mouse can also click the page directly.
+The toolbar runs left to right from **Address** through **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**, and **Full screen**. Choose **Mouse** to point while keeping the toolbar visible. A connected mouse can also click the page directly.
 
-### Voice models
+| Favorites and tabs | Website keyboard | Voice models |
+| :---: | :---: | :---: |
+| <img src="wiki/rokid_grouped_menu.png" alt="Grouped menu with Open favorite highlighted and a tab count" width="236"> | <img src="wiki/rokid_website_dictation.png" alt="Letter groups, Tools and Mic below an active website text field" width="236"> | <img src="wiki/rokid_voice_status.png" alt="Fast English active, with Small and Turbo available for download" width="236"> |
 
-Fast English (82 MB) is the default. Whisper Small (190 MB) and Whisper Turbo (574 MB) are optional. **Active** means the model is loaded. A check mark identifies a selected model that still needs to load or download. Direct downloads show progress in percent and MB and require no microphone permission. Downloading a different model leaves the current one selected unless you choose **Download and use**. If you delete the selected model, Lens Navigator selects the smallest remaining download. If none remain, it returns to Fast English and downloads it on the next voice request. Verified models stay on the glasses across restarts and updates for offline English dictation. Lens Navigator loads the downloaded model in the background when you open the browser and reuses it across requests. A search is sent to your chosen provider when you choose **Go**.
+## Reading on a transparent display
 
-[View Timing settings on the Rokid display](wiki/rokid_timing_settings.png).
-[View mouse mode on the Rokid display](wiki/rokid_mouse_mode.png).
-[View the keyboard with the mouse pointer hidden](wiki/rokid_mouse_keyboard.png).
-[View the website keyboard with its microphone](wiki/rokid_website_dictation.png).
-[View the default website view selector](wiki/rokid_default_website_view.png).
-[Model status](wiki/rokid_voice_status.png) · [Download options](wiki/rokid_model_options.png) · [Live progress](wiki/rokid_direct_download.png) · [Saved model actions](wiki/rokid_model_actions.png)
-[View the first-use model download](wiki/rokid_model_download.png).
+- **Transparent mode** makes ordinary page backgrounds black. Those pixels stay unlit on the glasses, letting you see through the lens. Text stays bright, and icons drawn as background images keep their artwork. Fixed toolbars can shield their controls from scrolling text. Toggle the mode off to restore the page without reloading it.
+- **Page zoom** changes the whole layout at 50%, 75%, 100%, 120% or 150%. **Text size** changes the lettering separately. If a site hides a feature on mobile, try [Default website view → Desktop](wiki/rokid_default_website_view.png).
+- **Display position** moves the page and toolbar together. Swipe up or down, tap to save, hold to center, or use Back to cancel. Full screen uses the entire display.
+- **Keep toolbar visible** puts the controls within reach. **Hide toolbar while reading** gives the space back to the page. In [Timing settings](wiki/rokid_timing_settings.png), choose a screen timeout, **Keep awake**, or **Device default**.
 
-See the [menu and display verification plan](tasks/menu-audit.md) for the zoom measurements, device checks and limitations.
+Transparent mode needs JavaScript. Images, videos, embedded frames and custom drawings can still contain bright areas.
 
-## Build
+## Offline dictation
 
-Initialize the Whisper source with `git submodule update --init --recursive`. Build with Gradle, Android SDK 37, NDK 28.2.13676358, and CMake 3.22.1. The app verifies the pinned model on download, either from the menu or at first microphone use.
+Open **Menu → Voice model** while connected to Wi-Fi. Choose **Download and use**, then wait for the model to show **Active**. Once downloaded, the model can transcribe English on the glasses without a network connection. Loading web pages and sending a search still require a connection.
 
-The emulator verifier is `tools/Test-RokidBrowser.ps1`. Use `-FavoritesOnly` to save a website, quit and open the favorite in a fresh process under a temporary test package. Use `-SettingsAudit` for the [isolated settings checks](tasks/menu-audit.md), including destructive tests against temporary data. Use `-ModelsOnly` to test downloading, canceling, resuming and deleting Fast English in a temporary app package on the shared emulator. Run the normal build again afterward for the standard package. Use `-MenuOnly` to check browser menu actions with a local page and download. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VoiceOnly -VerifyOfflineVoice` to exercise model setup and repeat dictation after restarting the app in airplane mode.
+| Speech model | Download | When to choose it |
+| --- | ---: | --- |
+| Fast English | 82 MB | The default and the quickest option for short queries on the tested glasses |
+| Whisper Small | 190 MB | A larger model to try if you have room on the device |
+| Whisper Turbo | 574 MB | The largest option, with longer processing times on the glasses |
 
-## FOSS Browser upstream
+**Search by voice.** Choose the toolbar microphone, speak, pause, and review the transcript. The browser sends the query to your selected search provider when you choose **Go**. Adjust **Voice search timeout** in **Timing settings**.
 
-<p align="center">
-<img src="https://codeberg.org/Gaukler_Faun/FOSS_Browser/raw/branch/master/fastlane/metadata/android/en-US/images/featuresGraphic.png" alt="FOSS Browser" width="600"/>
-</p>
+**Fill in a form.** Point at a text field and tap. Swipe backward from the first keyboard group to **Mic**. Dictation inserts text at the cursor. For manual entry, use the letter groups or open **Tools** for symbols and the `.com` and `.co.` shortcuts. The pointer hides while you type.
 
-<p align="center">
-<a href="https://translate.codeberg.org/engage/foss-browser/">
-<img src="https://translate.codeberg.org/widgets/foss-browser/-/strings/287x66-white.png" alt="Übersetzungsstatus" />
-</a></p>
+<details>
+<summary>Manage downloads and switch models</summary>
 
+Choose **Download** to save another model without switching. You can cancel and resume a partial download. The browser verifies the file and keeps it across restarts. A check mark shows the selected model while **Active** confirms that it has loaded.
 
-__[README](https://codeberg.org/Gaukler_Faun/FOSS_Browser/src/branch/master/README.md)__ | __[WIKI](https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki)__ | __[FAQs](https://codeberg.org/Gaukler_Faun/FOSS_Browser/src/branch/master/FAQs.md)__ | __[Releases](https://codeberg.org/Gaukler_Faun/FOSS_Browser/releases)__ | __[Changelog](https://codeberg.org/Gaukler_Faun/FOSS_Browser/src/branch/master/CHANGELOG.md)__ | __[ISSUES](https://codeberg.org/Gaukler_Faun/FOSS_Browser/issues)__ | __[Privacy](https://codeberg.org/Gaukler_Faun/FOSS_Browser/src/branch/master/PRIVACY.md)__ | __[License](https://codeberg.org/Gaukler_Faun/FOSS_Browser/src/branch/master/LICENSE.md)__ | __[Code of conduct](https://codeberg.org/Gaukler_Faun/FOSS_Browser/src/branch/master/CODE_OF_CONDUCT.md)__ | __[Help translating](https://translate.codeberg.org/projects/foss-browser/)__
+To switch, select **Use this model**. **Delete model** asks for confirmation. If you delete the selected model, Lens Navigator selects the smallest remaining download. With no models left, the next voice request downloads Fast English.
 
+[Download choices](wiki/rokid_model_options.png) · [Progress and file size](wiki/rokid_direct_download.png) · [Saved model actions](wiki/rokid_model_actions.png)
 
+</details>
 
-> **FOSS Browser** is a lightweight, privacy-focused Android browser built on the Android WebView component. It prioritizes data protection, granular per-site control, and effortless one-handed usability—without the bloat of heavy custom rendering engines.
+## Tabs, favorites and downloads
 
+**Save as favorite** keeps one site at the top of the menu. **Open favorite** shows its domain and reloads the site if you are already there. Use **Save as bookmark** for a collection of pages.
 
+Under [Page actions](wiki/rokid_page_actions.png), you can open a foreground or background tab, switch tabs, close the current one, or choose **Search on site** to find text. Swipe through matches and tap to close the search. **History**, **Previous page** and **Forward** help you retrace your steps.
 
-### Privacy & Security
+Use **Share link** or **Copy to clipboard** to reuse an address. Choose **Save as …** and confirm the filename with **Go**. **Open downloads** lists completed browser downloads even on glasses without a separate Downloads app.
 
-FOSS Browser lets you configure a global **Standard Profile** and save custom rule sets for individual domains - allowing you to toggle JavaScript, cookies, AdBlock, fingerprint protection, and hardware permissions on a per-site basis.
+## Tab recovery
 
-**Key Privacy Features:**
-* **Built-in AdBlock:** Automatically updates in the background using curated hosts lists (such as [Steven Black](https://github.com/StevenBlack/hosts) and HaGeZi) or your own custom blocklist URLs.
-* **Cookie & Banner Control:** Block third-party cookies, automatically reject cookie consent banners, and hide intrusive "Install our app" prompts.
-* **Anti-Tracking:** Strip tracking parameters (e.g., `?utm_...`, `?fbclid=...`) from URLs and enable browser fingerprint protection.
-* **Data Control:** Automatically wipe browsing data (history, cookies, cache, DOM storage) on app exit, and optionally disable Android Autofill.
-* **Search Freedom:** Choose from privacy-friendly search engines or define custom search URLs and automatic URL redirects.
-* **Zero Telemetry:** FOSS Browser does not collect or share any user data. Read the full [Privacy Policy](/Gaukler_Faun/FOSS_Browser/src/branch/master/PRIVACY.md).
+Two independent switches in **Settings → Behavior/UI** control startup. By default, **Reload last opened tabs** is off and **Restore tabs, when Lens Navigator gets killed by the system** is on.
 
----
+| What happened | What opens next with the defaults |
+| --- | --- |
+| You used **Quit** or double-tapped to exit | Google |
+| Android ended the browser process unexpectedly | The saved tabs, with the last active page in front |
+| The process ended again during recovery | Google alone. The browser discards the saved session, including background tabs that might have caused the failure. |
 
-### UI & One-Handed Handling
+Recovery gets one attempt. The browser resets that limit 30 seconds after the foreground page first appears. A later interruption can then restore tabs again. Recovery saves page addresses. Unsaved form entries, playback time and scroll position may be lost.
 
-Designed with **Material You**, FOSS Browser seamlessly adapts to your system's Day/Night theme and Android 12+ dynamic wallpaper colors. All controls are placed at the bottom of the screen for comfortable one-handed navigation.
+## Site settings and privacy
 
-**Additional Highlights:**
-* **Smart Toolbar:** Auto-hides while scrolling and can be manually hidden with a long-press.
-* **Keep Screen On:** Prevent the display from dimming while reading articles or listening to web streams.
-* **Background Tabs:** Open links from external apps silently in background tabs.
-* **Session Management:** Automatically restore open tabs after system restarts, and even enable a playful **Cat Mode** 😺.
+- **Settings → Search engine** changes the provider for typed and dictated searches. The home page stays Google.
+- **Settings → Standard** sets the defaults for JavaScript, cookies, history, images, tracking protection and site permissions. **Menu → Site controls** overrides them for one host. Reload the page after changing loading rules. Remove exceptions in **Settings → Saved websites**.
+- **Settings → AdBlock** lets you choose a blocklist or enter a custom address. A failed update keeps the previous list. Cookie banner rejection uses separate [Mozilla rules](https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/cookie-banner-rules-list/records).
+- **Settings → Delete** lets you choose which data to clear. **Clear on exit** applies your selections on a normal exit. Resetting browser settings and the menu preserves bookmarks and site rules.
 
----
+## Build from source
 
-### Bookmark Filters
+Lens Navigator uses Android WebView and runs on the glasses. The APK requires Android 10 or later. The [release](https://github.com/error0327/rokid-browser/releases/tag/v0.1.36) includes a matching source ZIP with the pinned Whisper and ggml sources. Use that ZIP for a self-contained checkout, or clone with submodules.
 
-Organize large bookmark collections using color-coded filters with custom names (e.g., *News*, *Work*, *Shopping*). **Long-press** the bookmark icon in the toolbar for instant access to your filtered favorites.
+```sh
+git clone --recurse-submodules https://github.com/error0327/rokid-browser.git
+cd rokid-browser
+./gradlew :app:assembleDebug
+```
 
----
+On Windows, run `gradlew.bat :app:assembleDebug`. The output is `app/build/outputs/apk/debug/Lens Navigator.apk`.
 
-### Custom Gestures
+[Build requirements and distribution](BUILDING.md) · [Hardware and emulator checks](tasks/menu-audit.md) · [Test script](tools/Test-RokidBrowser.ps1)
 
-Control the browser without reaching for menus by assigning nearly 20 different actions to **4-way swipe gestures** and **long-press shortcuts** on the toolbar buttons (such as switching tabs, reloading, navigating back/forward, or opening bookmarks).
+<details>
+<summary>Run the glasses checks from PowerShell</summary>
 
----
+The test script uses the saved `Rokid_Starter_Preview` emulator. The settings, favorites and model checks run under an isolated package. Rebuild the standard APK after running those tests.
 
-### Local Backups
+```powershell
+.\tools\Test-RokidBrowser.ps1 -MenuOnly
+.\tools\Test-RokidBrowser.ps1 -FavoritesOnly
+.\tools\Test-RokidBrowser.ps1 -SettingsAudit
+.\tools\Test-RokidBrowser.ps1 -ModelsOnly
+.\tools\Test-RokidBrowser.ps1 -VoiceOnly -VerifyOfflineVoice
+.\tools\Test-RokidBrowser.ps1 -LicensesOnly
+.\gradlew.bat :app:assembleDebug
+```
 
-Export and restore all your bookmarks, browsing history, saved domain profiles, and app preferences locally - making it easy to migrate your setup to a new device or fresh installation.
+</details>
 
----
+## Credits and license
 
+Lens Navigator adapts [FOSS Browser](https://codeberg.org/Gaukler_Faun/FOSS_Browser) by Gaukler Faun and contributors for Rokid glasses. Offline speech recognition uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp). See the [GNU AGPL v3 or later](LICENSE.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-[<img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="50"/>](https://f-droid.org/packages/de.baumann.browser/)
-[<img src="https://www.paypalobjects.com/de_DE/DE/i/btn/btn_donateCC_LG.gif" alt="Donate" height="50"/>](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=NP6TGYDYP9SHY)
+On the glasses, open **Menu → Settings → About → Open-source licenses** for the [offline notices](wiki/rokid_licenses.png), dated changes and warranty information. Choose **Save source to Downloads** to export the matching source. The same ZIP is inside the APK at `assets/source.zip`.
