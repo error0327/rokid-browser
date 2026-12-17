@@ -4,9 +4,9 @@
 
 [**Download Lens Navigator 0.1.36**](https://github.com/error0327/rokid-browser/releases/tag/v0.1.36) · [Touchpad guide](#touchpad-guide) · [Offline dictation](#offline-dictation) · [Tab recovery](#tab-recovery) · [Build from source](#build-from-source)
 
-![Illustration of Rokid glasses overlooking a mountain lake, with Google search and the Lens Navigator toolbar projected in green inside the right lens](wiki/lens-navigator.png)
+![Lens Navigator showing CNN Science with the browser toolbar on the left and the head-controlled pointer in full screen on the right](wiki/lens-navigator.png)
 
-*Illustration of the in-lens experience. The screenshots below show the app interface at 480 × 640.*
+*These screenshots were captured on Rokid glasses and converted to shades of green to approximate the view through the lenses.*
 
 ## First search
 
