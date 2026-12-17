@@ -284,38 +284,61 @@ public class NinjaWebView extends WebView implements AlbumController {
               if (document.__lensSheet) return;
               const sheet = new CSSStyleSheet();
               sheet.replaceSync(`
-                :root { color-scheme: dark !important; background: black !important }
+                /* Let WebView keep its normal darkening of dark SVG artwork. */
+                :root { background: black !important }
                 :root body, :root body *, :root body *::before, :root body *::after {
                   background-color: transparent !important;
                   color: white !important;
                   text-shadow: none !important;
                   box-shadow: none !important;
                 }
-                :root body :is(dialog,[role=dialog],[role=menu],select,option) { background-color: black !important }
-                :root body :is(input,textarea,button,select) { outline: 1px solid #aaa !important }
+                :root body :is(dialog,[role=dialog],[role=menu],select,option,[data-lens-bar]) { background-color: black !important }
+                :root body :is(input,textarea,select) { outline: 1px solid #aaa !important }
                 :root body :focus { outline: 2px solid white !important }
                 :root body a { text-decoration: underline !important }
-                /* Text controls can paint a white gradient over a cleared background. */
-                :root body :is(a,button,[role=button]):not(:empty),
-                :root body :is(input,select,textarea),
                 :root body [data-lens-gradient] { background-image: none !important }
               `);
               document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
               document.__lensSheet = sheet;
-              // Some pages draw gradients on a wrapper around the link. Keep
-              // photographic backgrounds and icons that use url() intact.
-              const clearGradients = () => {
+              // A comment count can sit inside a button painted with an SVG.
+              // Only remove gradients without artwork, even on text controls.
+              const styleBackgrounds = nodes => {
                 if (document.__lensSheet !== sheet || !document.body) return;
-                const nodes = document.body.getElementsByTagName('*');
                 const gradients = [];
+                const bars = [];
                 for (let i = 0; i < Math.min(nodes.length, 3000); i++) {
-                  if (getComputedStyle(nodes[i]).backgroundImage.includes('gradient(')) gradients.push(nodes[i]);
+                  const node = nodes[i];
+                  const style = getComputedStyle(node);
+                  const image = style.backgroundImage;
+                  if (image.includes('gradient(') && !image.includes('url(')) gradients.push(node);
+                  // Keep scrolling text from showing through fixed toolbar icons.
+                  if ((style.position === 'sticky' || style.position === 'fixed') &&
+                      node.querySelector('button,a,[role=button]') && node.offsetHeight <= innerHeight / 3) {
+                    bars.push(node);
+                  }
                 }
                 gradients.forEach(node => node.setAttribute('data-lens-gradient', ''));
+                bars.forEach(node => node.setAttribute('data-lens-bar', ''));
+              };
+              const start = () => {
+                if (document.__lensSheet !== sheet || !document.body) return;
+                styleBackgrounds(document.body.getElementsByTagName('*'));
+                const observer = new MutationObserver(records => {
+                  const controls = [];
+                  const selector = 'a,button,input,select,textarea,[role=button]';
+                  for (const record of records) for (const node of record.addedNodes) {
+                    if (node.nodeType !== 1) continue;
+                    if (node.matches(selector)) controls.push(node);
+                    node.querySelectorAll(selector).forEach(child => controls.push(child));
+                  }
+                  styleBackgrounds(controls);
+                });
+                observer.observe(document.body, {childList: true, subtree: true});
+                document.__lensObserver = observer;
               };
               if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', clearGradients, {once: true});
-              } else clearGradients();
+                document.addEventListener('DOMContentLoaded', start, {once: true});
+              } else start();
             })()
             """;
 
@@ -334,7 +357,10 @@ public class NinjaWebView extends WebView implements AlbumController {
                 if (document.__lensSheet) {
                   document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== document.__lensSheet);
                   delete document.__lensSheet;
+                  document.__lensObserver?.disconnect();
+                  delete document.__lensObserver;
                   document.querySelectorAll('[data-lens-gradient]').forEach(node => node.removeAttribute('data-lens-gradient'));
+                  document.querySelectorAll('[data-lens-bar]').forEach(node => node.removeAttribute('data-lens-bar'));
                 }
                 """, null);
     }

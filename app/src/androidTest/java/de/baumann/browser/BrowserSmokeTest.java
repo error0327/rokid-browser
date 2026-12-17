@@ -544,24 +544,43 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void verifyTransparentMode(Activity activity, NinjaWebView web) throws Exception {
-        evaluate(web, "document.documentElement.style.colorScheme='dark'; document.body.style.background='white'");
-        evaluate(web, "document.body.insertAdjacentHTML('beforeend','<div id=panel>Sign in</div>');"
-                + "document.getElementById('panel').style.background='linear-gradient(white, #eee)'");
+        evaluate(web, """
+                document.body.style.background = 'white';
+                document.body.insertAdjacentHTML('beforeend', `
+                  <div id="panel" style="background:linear-gradient(white,#eee)">Sign in</div>
+                  <header id="actions" style="position:fixed;top:0;height:32px;background:white">
+                    <button aria-label="Share"></button><button>71</button><a href="#">Chat</a>
+                  </header>`);
+                for (const item of document.querySelectorAll('#actions > *')) {
+                  item.style.backgroundImage = 'url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E")';
+                }
+                """);
+        String artwork = """
+                [getComputedStyle(document.documentElement).colorScheme,
+                 ...Array.from(document.querySelectorAll('#actions > *'), item =>
+                   [getComputedStyle(item).backgroundImage, getComputedStyle(item).outlineStyle])]
+                """;
+        String normal = evaluate(web, artwork);
+        if (!normal.contains("data:image/svg+xml")) throw new AssertionError("Missing icon fixture");
         chooseMenuAction(activity, activity.getString(R.string.rokid_transparent) + "\n" + activity.getString(R.string.rokid_transparent_off));
         expect("gradient wrapper cleared", () -> "true".equals(evaluate(web,
                 "getComputedStyle(document.getElementById('panel')).backgroundImage==='none'")));
+        assertEquals("toolbar artwork, outlines and page color scheme preserved", normal, evaluate(web, artwork));
+        assertEquals("fixed controls shielded from scrolling text", "\"rgb(0, 0, 0)\"", evaluate(web,
+                "getComputedStyle(document.getElementById('actions')).backgroundColor"));
         evaluate(web, "document.body.insertAdjacentHTML('beforeend','<section style=background:white;position:fixed;inset:0>Test</section>')");
         expect("dynamic white background cleared", () -> "true".equals(evaluate(web,
                 "getComputedStyle(document.querySelector('section')).backgroundColor==='rgba(0, 0, 0, 0)'")));
-        assertEquals("gradient behind a link removed", "true", evaluate(web, """
+        evaluate(web, """
                 (() => {
                   const link = document.createElement('a');
                   link.textContent = 'Sign in';
                   link.style.background = 'linear-gradient(white, #eee)';
                   document.querySelector('section').appendChild(link);
-                  return getComputedStyle(link).backgroundImage === 'none';
                 })()
-                """));
+                """);
+        expect("gradient behind a new link removed", () -> "true".equals(evaluate(web,
+                "getComputedStyle(document.querySelector('section a')).backgroundImage === 'none'")));
         SystemClock.sleep(500);
         android.graphics.Bitmap shot = getUiAutomation().takeScreenshot();
         int pixel = shot.getPixel(90, 290);
@@ -570,7 +589,10 @@ public final class BrowserSmokeTest extends Instrumentation {
         chooseMenuAction(activity, activity.getString(R.string.rokid_transparent) + "\n" + activity.getString(R.string.rokid_transparent_on));
         expect("white background restored", () -> "true".equals(evaluate(web,
                 "getComputedStyle(document.querySelector('section')).backgroundColor==='rgb(255, 255, 255)'")));
-        evaluate(web, "document.querySelector('section').remove();document.getElementById('panel').remove();document.body.style.background=''");
+        assertEquals("toolbar and gradient overrides removed", "true", evaluate(web,
+                "!document.querySelector('[data-lens-bar],[data-lens-gradient]') && !document.__lensObserver"));
+        evaluate(web, "document.querySelector('section').remove();document.getElementById('panel').remove();"
+                + "document.getElementById('actions').remove();document.body.style.background=''");
     }
 
     private static final String TEST_URL = "https://fixture.invalid/";
