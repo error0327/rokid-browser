@@ -26,6 +26,15 @@ import androidx.recyclerview.widget.RecyclerView;
 import de.baumann.browser.activity.AboutActivity;
 import de.baumann.browser.activity.BrowserActivity;
 import de.baumann.browser.activity.Settings_Activity;
+import de.baumann.browser.activity.Settings_Clear;
+import de.baumann.browser.activity.Settings_Profile;
+import de.baumann.browser.activity.Settings_ProfileList;
+import de.baumann.browser.activity.Settings_Menu;
+import de.baumann.browser.browser.AdBlock;
+import de.baumann.browser.browser.ProfileList;
+import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.ListPreference;
+import androidx.preference.PreferenceManager;
 import de.baumann.browser.browser.BrowserContainer;
 import de.baumann.browser.browser.NinjaWebViewClient;
 import de.baumann.browser.database.Record;
@@ -58,7 +67,9 @@ public final class BrowserSmokeTest extends Instrumentation {
     private boolean modelsOnly;
     private boolean licensesOnly;
     private boolean hardwareMenu;
+    private String audit;
     private boolean renderingOnly;
+    private boolean alternateSearch;
     private boolean settingsOnly;
     private boolean offlineVoiceOnly;
     private boolean voiceOnly;
@@ -76,17 +87,36 @@ public final class BrowserSmokeTest extends Instrumentation {
         menuOnly = arguments != null && "true".equals(arguments.getString("menuOnly"));
         licensesOnly = arguments != null && "true".equals(arguments.getString("licensesOnly"));
         settingsOnly = arguments != null && "true".equals(arguments.getString("settingsOnly"));
+        alternateSearch = arguments != null && "true".equals(arguments.getString("alternateSearch"));
         renderingOnly = arguments != null && "true".equals(arguments.getString("renderingOnly"));
         hardwareMenu = arguments != null && "true".equals(arguments.getString("hardwareMenu"));
         offlineVoiceOnly = arguments != null && "true".equals(arguments.getString("offlineVoiceOnly"));
         voiceOnly = arguments != null && "true".equals(arguments.getString("voiceOnly"));
         speakerVoiceOnly = arguments != null && "true".equals(arguments.getString("speakerVoiceOnly"));
         speakerClip = arguments == null ? null : arguments.getString("speakerClip");
+        audit = arguments == null ? null : arguments.getString("audit");
         start();
     }
 
     @Override
     public void onStart() {
+        if (audit != null) {
+            Bundle result = new Bundle();
+            try {
+                assertEquals("isolated settings audit", "dev.rokid.browser.modeltest", getTargetContext().getPackageName());
+                switch (audit) {
+                    case "profiles", "timers", "clear", "filters", "seed", "restore", "reopen", "customize" -> auditSettings();
+                    case "SMALL", "TURBO", "FAST", "microphone" -> auditAudio();
+                    default -> throw new AssertionError("Unknown audit " + audit);
+                }
+                result.putString("stream", "\nPASS: " + audit + "\n");
+                finish(Activity.RESULT_OK, result);
+            } catch (Throwable failure) {
+                result.putString("stream", "\nFAIL: " + audit + " " + android.util.Log.getStackTraceString(failure) + "\n");
+                finish(Activity.RESULT_CANCELED, result);
+            }
+            return;
+        }
         if (licensesOnly) {
             Bundle result = new Bundle();
             try {
@@ -393,11 +423,19 @@ public final class BrowserSmokeTest extends Instrumentation {
                     .putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false).commit();
             Activity activity = startActivitySync(browserLaunchIntent());
             NinjaWebView web = launchWebView(activity);
-            for (String url : new String[]{"https://www.google.com/search?q=android", "https://example.com/"}) {
+            String search = alternateSearch ? "https://html.duckduckgo.com/html/?q=android"
+                    : "https://www.google.com/search?q=android";
+            for (String url : new String[]{"https://example.com/", search}) {
                 runOnMainSync(() -> web.loadUrl(url));
-                expect("load " + url, 20000, () -> url.equals(evaluate(web, "location.href").replace("\"", ""))
+                expect("load " + url, 30000, () -> url.equals(currentUrl(web)) && finishedLoading(web)
+                        && url.equals(evaluate(web, "location.href").replace("\"", ""))
                         && "true".equals(evaluate(web, "document.readyState==='complete' && document.body.innerText.length>10")));
                 log.append(url).append(" ").append(evaluate(web, "document.title")).append(" ");
+                if (url.equals(search)) {
+                    String selector = alternateSearch ? ".result__a" : "h3";
+                    expect("actual search results", () -> "true".equals(evaluate(web,
+                            "document.querySelectorAll('" + selector + "').length > 1")));
+                }
                 verifyZoomSteps(activity, web, false, log);
                 changeLayout(activity, web, true);
                 verifyZoomSteps(activity, web, true, log);
@@ -446,7 +484,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         chooseMenuAction(activity, activity.getString(R.string.rokid_default_website_view));
         chooseOpenMenuAction(activity, activity.getString(desktop ? R.string.rokid_website_view_desktop : R.string.rokid_website_view_mobile));
         assertWebsiteUserAgent(web, desktop ? "Windows NT" : "Android");
-        expect("reload", 15000, () -> "true".equals(evaluate(web, "document.readyState==='complete' && document.body.innerText.length>10")));
+        expect("reload", 30000, () -> finishedLoading(web) && "true".equals(evaluate(web, "document.readyState==='complete' && document.body.innerText.length>10")));
     }
 
     private void verifyGroupedMenu(Activity activity) throws Exception {
@@ -531,6 +569,364 @@ public final class BrowserSmokeTest extends Instrumentation {
         expect("white background restored", () -> "true".equals(evaluate(web,
                 "getComputedStyle(document.querySelector('section')).backgroundColor==='rgb(255, 255, 255)'")));
         evaluate(web, "document.querySelector('section').remove();document.getElementById('panel').remove();document.body.style.background=''");
+    }
+
+    private static final String TEST_URL = "https://fixture.invalid/";
+    private static final String[] PROFILE_KEYS = {"javascript", "javascriptPopUp", "drm", "night",
+            "dom", "cookies", "cookiesThirdParty", "deny_cookie_banners", "adBlock", "tracking",
+            "fingerPrintProtection", "saveHistory", "location", "camera", "microphone", "saveData", "images"};
+
+    private <T extends Activity> T openScreen(Activity parent, Class<T> type) throws Exception {
+        ActivityMonitor monitor = addMonitor(type.getName(), null, false);
+        runOnMainSync(() -> parent.startActivity(new Intent(parent, type)));
+        return awaitScreen(type, monitor);
+    }
+
+    private <T extends Activity> T awaitScreen(Class<T> type, ActivityMonitor monitor) throws Exception {
+        T screen = type.cast(waitForMonitorWithTimeout(monitor, 5000));
+        removeMonitor(monitor);
+        if (screen == null) throw new AssertionError("Missing " + type);
+        expect("Focus on " + type, screen::hasWindowFocus);
+        return screen;
+    }
+
+    private PreferenceFragmentCompat rows(androidx.appcompat.app.AppCompatActivity activity) {
+        return (PreferenceFragmentCompat) activity.getSupportFragmentManager().findFragmentById(R.id.content_frame);
+    }
+
+    private void auditSettings() throws Exception {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getTargetContext());
+        if (!"restore".equals(audit) && !"reopen".equals(audit)) {
+            prefs.edit().putString("glasses_voice_model", "FAST").putBoolean("sp_screenOn", true)
+                    .putBoolean("wasClosedCleanly", true).putBoolean("sp_reloadTabs", false)
+                    .putBoolean("sp_restoreTabs", true).remove("openTabs").putString("profile", "profileStandard").commit();
+        }
+        BrowserActivity browser = (BrowserActivity) startActivitySync(browserLaunchIntent());
+        expect("browser focus", browser::hasWindowFocus);
+        runOnMainSync(() -> browser.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+        NinjaWebView web = launchWebView(browser);
+        switch (audit) {
+            case "timers" -> {
+                String previous = "10 seconds";
+                for (int seconds : new int[]{5, 15, 20, 10}) {
+                    chooseMenuAction(browser, "Timing settings");
+                    chooseOpenMenuAction(browser, "Voice search timeout\n" + previous);
+                    previous = seconds + " seconds";
+                    chooseOpenMenuAction(browser, previous);
+                    assertEquals("voice timer", seconds, prefs.getInt("glasses_voice_timeout_seconds", 0));
+                }
+                previous = "Keep awake";
+                for (int seconds : new int[]{0, 5, 10, 15, 20, 30, 45, 60, -1}) {
+                    chooseMenuAction(browser, "Timing settings");
+                    chooseOpenMenuAction(browser, "Screen timeout\n" + previous);
+                    previous = switch (seconds) {
+                        case -1 -> "Keep awake";
+                        case 0 -> "Device default";
+                        case 60 -> "1 minute";
+                        default -> seconds + " seconds";
+                    };
+                    chooseOpenMenuAction(browser, previous);
+                    assertEquals("screen duration", Math.max(0, seconds), prefs.getInt("glasses_screen_awake_seconds", -1));
+                    assertScreenAwake(browser, seconds != 0, "timer " + seconds);
+                }
+                verifyTimingSettings(browser, prefs);
+            }
+            case "profiles" -> auditProfiles(browser, web, prefs);
+            case "clear" -> auditClear(browser, prefs);
+            case "filters" -> auditFilters(browser, web, prefs);
+            case "customize" -> {
+                Settings_Menu menu = openScreen(browser, Settings_Menu.class);
+                RecyclerView list = menu.findViewById(R.id.recyclerViewSettings);
+                expect("editable menu", () -> list.findViewHolderForAdapterPosition(0) != null);
+                var first = de.baumann.browser.unit.MenuHelper.loadMenuList(menu).get(0);
+                runOnMainSync(() -> list.findViewHolderForAdapterPosition(0).itemView
+                        .findViewById(R.id.item_CardViewItem).performClick());
+                press(KeyEvent.KEYCODE_BACK);
+                expect("customization saved", browser::hasWindowFocus);
+                var saved = de.baumann.browser.unit.MenuHelper.loadMenuList(browser);
+                assertEquals("row toggled", !first.isSelected(), saved.get(0).isSelected());
+                for (var entry : saved) entry.setSelected(false);
+                de.baumann.browser.unit.MenuHelper.saveMenuList(browser, saved);
+                ActivityMonitor monitor = addMonitor(Settings_Activity.class.getName(), null, false);
+                chooseMenuAction(browser, browser.getString(R.string.setting_label));
+                var settings = awaitScreen(Settings_Activity.class, monitor);
+                var engine = (ListPreference) rows(settings).findPreference("sp_search_engine");
+                String[] hosts = {"www.google.com", "startpage.com", "startpage.com", "duckduckgo.com",
+                        "searx.be", "www.qwant.com", "www.ecosia.org", "www.mojeek.com"};
+                assertEquals("engine count", hosts.length, engine.getEntryValues().length);
+                for (int i = 0; i < hosts.length; i++) {
+                    int index = i;
+                    runOnMainSync(() -> engine.setValueIndex(index));
+                    String query = "tea & #mint";
+                    Uri search = Uri.parse(BrowserUnit.queryWrapper(browser, query));
+                    assertEquals("engine " + i, hosts[i], search.getHost());
+                    assertEquals("escaped query", query, search.getQueryParameter(i == 1 || i == 2 ? "query" : "q"));
+                }
+                runOnMainSync(() -> engine.setValueIndex(0));
+                browser.getSharedPreferences(Settings_Menu.PREF_NAME, 0).edit().clear().commit();
+                de.baumann.browser.unit.MenuHelper.loadMenuList(browser);
+            }
+            case "seed" -> {
+                runOnMainSync(() -> {
+                    web.stopLoading();
+                    web.setAlbumTitle("Test", TEST_URL);
+                    browser.saveOpenedTabs();
+                });
+                prefs.edit().commit();
+                assertEquals("saved tab", TEST_URL, new org.json.JSONArray(prefs.getString("openTabs", "[]")).get(0));
+            }
+            case "restore", "reopen" -> {
+                SystemClock.sleep(500);
+                assertEquals("restored current tab", TEST_URL, web.getAlbumUrl());
+                prefs.edit().putBoolean("sp_reloadTabs", "restore".equals(audit)).commit();
+                runOnMainSync(browser::finish);
+                expect("clean finish", browser::isDestroyed);
+                assertEquals("clean exit and reload preference", "restore".equals(audit), prefs.contains("openTabs"));
+            }
+        }
+    }
+
+    private void auditProfiles(BrowserActivity browser, NinjaWebView web, SharedPreferences prefs) throws Exception {
+        runOnMainSync(() -> {
+            web.stopLoading();
+            web.loadDataWithBaseURL(TEST_URL, "<title>Test</title>Page", "text/html", "utf-8", TEST_URL);
+        });
+        expect("site test document", 15000, () -> TEST_URL.equals(currentUrl(web)));
+        runOnMainSync(() -> web.setAlbumTitle("Test", TEST_URL));
+        var screen = openScreen(browser, Settings_Profile.class);
+        var fragment = rows(screen);
+        for (boolean enabled : new boolean[]{false, true}) {
+            for (String name : PROFILE_KEYS) {
+                String key = "profileStandard_" + name;
+                if (prefs.getBoolean(key, !enabled) != enabled) {
+                    runOnMainSync(() -> fragment.findPreference(key).performClick());
+                }
+                assertEquals(key, enabled, prefs.getBoolean(key, !enabled));
+            }
+            runOnMainSync(() -> {
+                web.initPreferences(TEST_URL);
+                var settings = web.getSettings();
+                var cookies = android.webkit.CookieManager.getInstance();
+                web.applyCustomSelectionStyle();
+                assertEquals("JS", enabled, settings.getJavaScriptEnabled());
+                var granted = new AtomicReference<Boolean>();
+                web.getWebChromeClient().onPermissionRequest(new android.webkit.PermissionRequest() {
+                    @Override public Uri getOrigin() { return Uri.parse(TEST_URL); }
+                    @Override public String[] getResources() { return new String[]{RESOURCE_PROTECTED_MEDIA_ID}; }
+                    @Override public void grant(String[] resources) { granted.set(true); }
+                    @Override public void deny() { granted.set(false); }
+                });
+                assertEquals("protected media", enabled, granted.get());
+                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING)) {
+                    assertEquals("night", enabled, androidx.webkit.WebSettingsCompat.isAlgorithmicDarkeningAllowed(settings));
+                } else if (android.os.Build.VERSION.SDK_INT < 33) {
+                    assertEquals("legacy night", enabled, settings.getForceDark() == android.webkit.WebSettings.FORCE_DARK_ON);
+                }
+                assertEquals("popups", enabled, settings.getJavaScriptCanOpenWindowsAutomatically());
+                assertEquals("storage", enabled, settings.getDomStorageEnabled());
+                assertEquals("images", enabled, !settings.getBlockNetworkImage());
+                assertEquals("cookie policy", enabled, cookies.acceptCookie());
+                assertEquals("third party", enabled, cookies.acceptThirdPartyCookies(web));
+                assertEquals("save data", enabled, web.getRequestHeaders().containsKey("Save-Data"));
+                assertEquals("media", enabled, settings.getMediaPlaybackRequiresUserGesture());
+                assertEquals("location", enabled, web.location);
+                assertEquals("microphone", enabled, web.micro);
+                assertEquals("camera", enabled, web.camera);
+                assertEquals("history", enabled, web.isHistory());
+                assertEquals("ad blocking", enabled, web.isAdBlock());
+                assertEquals("fingerprints", enabled, web.isFingerPrintProtection());
+                String tagged = TEST_URL + "?utm_source=test";
+                assertEquals("tracking", !enabled, de.baumann.browser.unit.TrackingUtils.cleanIfEnabled(web, tagged).contains("utm_source"));
+            });
+        }
+        press(KeyEvent.KEYCODE_BACK);
+        ActivityMonitor monitor = addMonitor(Settings_Profile.class.getName(), null, false);
+        chooseMenuAction(browser, browser.getString(R.string.rokid_site_controls));
+        Settings_Profile site = awaitScreen(Settings_Profile.class, monitor);
+        var sites = new ProfileList(browser);
+        assertEquals("opening does not save a site", false, sites.isWhite(TEST_URL));
+        for (String name : PROFILE_KEYS) {
+            runOnMainSync(() -> rows(site).findPreference("profileStandard_" + name).performClick());
+            assertEquals("site override " + name, false, prefs.getBoolean("fixture.invalid_" + name, true));
+            assertEquals("standard unchanged " + name, true, prefs.getBoolean("profileStandard_" + name, false));
+        }
+        press(KeyEvent.KEYCODE_BACK);
+        expect("site settings applied", () -> browser.hasWindowFocus() && !web.javaScript && !web.isAdBlock());
+        assertEquals("site profile", "fixture.invalid", web.siteProfile());
+        Settings_ProfileList saved = openScreen(browser, Settings_ProfileList.class);
+        RecyclerView list = saved.findViewById(R.id.recyclerViewSettings);
+        expect("saved row", () -> list.findViewHolderForAdapterPosition(0) != null);
+        runOnMainSync(() -> list.findViewHolderForAdapterPosition(0).itemView
+                .findViewById(R.id.item_CardViewItem).performClick());
+        confirmDeletion(saved, true);
+        assertEquals("deleted site", false, sites.isWhite(TEST_URL));
+        press(KeyEvent.KEYCODE_BACK);
+        expect("browser after removing site", browser::hasWindowFocus);
+        sites.saveOverride("second.invalid", "_tracking", false);
+        var allSites = openScreen(browser, Settings_ProfileList.class);
+        runOnMainSync(() -> allSites.onOptionsItemSelected(new android.widget.PopupMenu(allSites, allSites.findViewById(R.id.recyclerViewSettings))
+                .getMenu().add(0, R.id.menu_delete_list, 0, "Delete")));
+        confirmDeletion(allSites, true);
+        for (String name : PROFILE_KEYS) {
+            assertEquals("no leaked override", false, prefs.contains("fixture.invalid_" + name));
+            assertEquals("standard kept " + name, true, prefs.getBoolean("profileStandard_" + name, false));
+            prefs.edit().remove("profileStandard_" + name).apply();
+        }
+        assertEquals("tracking removed", false, prefs.contains("second.invalid_tracking"));
+        PreferenceManager.setDefaultValues(browser, R.xml.preference_profile_standard, true);
+    }
+
+    private void confirmDeletion(Activity parent, boolean accept) throws Exception {
+        expect("confirmation", () -> !parent.hasWindowFocus());
+        if (accept) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        expect("dismiss confirmation", () -> parent.isFinishing() || parent.hasWindowFocus());
+    }
+
+    private void auditClear(BrowserActivity browser, SharedPreferences prefs) throws Exception {
+        var db = new RecordAction(browser);
+        db.open(true);
+        db.addHistory(new Record("Fixture", TEST_URL, System.currentTimeMillis(), 0));
+        db.addBookmark(new Record("Fixture", TEST_URL, System.currentTimeMillis(), 0));
+        var sites = new ProfileList(browser);
+        sites.saveOverride("fixture.invalid", "_tracking", true);
+        var cookies = android.webkit.CookieManager.getInstance();
+        cookies.setCookie(TEST_URL, "fixture=yes");
+        var origins = android.webkit.GeolocationPermissions.getInstance();
+        origins.allow(TEST_URL);
+        prefs.edit().putString("sp_fontSize", "150").commit();
+        var screen = openScreen(browser, Settings_Clear.class);
+        var fragment = rows(screen);
+        View clear = screen.findViewById(R.id.btn_clear_now);
+        assertEquals("history seeded", true, db.listHistory(browser).stream().anyMatch(row -> TEST_URL.equals(row.getUrl())));
+        assertEquals("cookie seeded", true, cookies.getCookie(TEST_URL) != null);
+        for (String name : new String[]{"history", "cookies", "other", "cache", "settings", "database"}) {
+            String key = "delete_" + name;
+            var current = fragment;
+            var parent = screen;
+            runOnMainSync(() -> current.findPreference(key).performClick());
+            runOnMainSync(clear::performClick);
+            if ("history".equals(name)) {
+                confirmDeletion(screen, false);
+                assertEquals("cancel kept history", true, db.listHistory(browser).stream().anyMatch(row -> TEST_URL.equals(row.getUrl())));
+                runOnMainSync(clear::performClick);
+            }
+            confirmDeletion(screen, true);
+            assertEquals("history cleared", false, db.listHistory(browser).stream().anyMatch(row -> TEST_URL.equals(row.getUrl())));
+            if ("cookies".equals(name)) expect("cookies cleared", () -> cookies.getCookie(TEST_URL) == null);
+            if ("other".equals(name)) {
+                AtomicReference<Boolean> allowed = new AtomicReference<>();
+                runOnMainSync(() -> origins.getAllowed(TEST_URL, allowed::set));
+                expect("site permissions cleared", () -> Boolean.FALSE.equals(allowed.get()));
+            }
+            if ("settings".equals(name)) {
+                expect("reset closes screen", parent::isFinishing);
+                assertEquals("reset font", false, prefs.contains("sp_fontSize"));
+                assertEquals("saved site kept", true, prefs.getBoolean("fixture.invalid_tracking", false));
+                screen = openScreen(browser, Settings_Clear.class);
+                fragment = rows(screen);
+                clear = screen.findViewById(R.id.btn_clear_now);
+            } else runOnMainSync(() -> current.findPreference(key).performClick());
+            assertEquals("database isolation", !"database".equals(name),
+                    db.listBookmark(browser, false, 0).stream().anyMatch(row -> TEST_URL.equals(row.getUrl())));
+        }
+        assertEquals("site cleared", false, sites.isWhite(TEST_URL));
+        db.addHistory(new Record("Fixture", TEST_URL, System.currentTimeMillis(), 0));
+        var finalRows = fragment;
+        runOnMainSync(() -> {
+            finalRows.findPreference("delete_history").performClick();
+            finalRows.findPreference("auto_delete_exit").performClick();
+        });
+        press(KeyEvent.KEYCODE_BACK);
+        expect("back before exit", browser::hasWindowFocus);
+        assertEquals("history before exit", true, db.listHistory(browser).stream().anyMatch(row -> TEST_URL.equals(row.getUrl())));
+        runOnMainSync(browser::finish);
+        expect("auto delete on finish", browser::isDestroyed);
+        assertEquals("history after exit", 0, db.listHistory(browser).size());
+        db.close();
+        prefs.edit().remove("delete_history").remove("auto_delete_exit").commit();
+    }
+
+    private void auditFilters(Activity browser, NinjaWebView web, SharedPreferences prefs) throws Exception {
+        var screen = openScreen(browser, Settings_Activity.class);
+        var list = (ListPreference) rows(screen).findPreference("ab_hosts");
+        var blocker = new AdBlock(browser);
+        var file = new java.io.File(browser.getFilesDir(), "hosts.txt");
+        for (int i = 0; i < 3; i++) {
+            int index = i;
+            runOnMainSync(() -> list.setValueIndex(index));
+            expect("active list " + i, 60000, () -> AdBlock.isCurrent(prefs) && file.length() > 0);
+            try (var lines = java.nio.file.Files.lines(file.toPath())) {
+                String domain = lines.filter(line -> !line.startsWith("#")).findFirst().orElseThrow();
+                assertEquals("blocking " + domain, true, blocker.isAd("https://sub." + domain + "/x"));
+            }
+        }
+        runOnMainSync(() -> list.callChangeListener("custom"));
+        expect("custom URL opens", () -> !screen.hasWindowFocus());
+        press(KeyEvent.KEYCODE_BACK);
+        SystemClock.sleep(250);
+        if (!screen.hasWindowFocus()) press(KeyEvent.KEYCODE_BACK);
+        expect("custom URL cancellation", screen::hasWindowFocus);
+        for (String sample : new String[]{"||ads.fixture.invalid^\n127.0.0.1\tbanner.fixture.invalid\n", "<html>Error</html>"}) {
+            try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+                server.setSoTimeout(6000);
+                String url = "http://127.0.0.1:" + server.getLocalPort() + "/list";
+                runOnMainSync(() -> list.setValue(url));
+                try (var socket = server.accept()) {
+                    var request = new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream()));
+                    for (String line; (line = request.readLine()) != null && !line.isEmpty();) { }
+                    String payload = "HTTP/1.1 200 OK\r\nContent-Length: " + sample.length()
+                            + "\r\nConnection: close\r\n\r\n" + sample;
+                    socket.getOutputStream().write(payload.getBytes(StandardCharsets.US_ASCII));
+                }
+                if (sample.startsWith("<")) {
+                    expect("bad list reported", () -> screen.getString(R.string.rokid_list_failed).equals(list.getSummary()));
+                } else expect("custom list applied", () -> AdBlock.isCurrent(prefs));
+                assertEquals("host file", true, blocker.isAd("https://banner.fixture.invalid/"));
+                assertEquals("adblock syntax", true, blocker.isAd("https://ads.fixture.invalid/"));
+                assertEquals("unrelated host", false, blocker.isAd(TEST_URL));
+            }
+        }
+        runOnMainSync(() -> list.setValueIndex(0));
+        expect("restored default list", 60000, () -> AdBlock.isCurrent(prefs));
+        press(KeyEvent.KEYCODE_BACK);
+        de.baumann.browser.browser.BannerBlock.init(browser);
+        expect("rules file", 20000, () -> new java.io.File(browser.getFilesDir(), "banners.txt").length() > 0);
+        runOnMainSync(() -> web.loadDataWithBaseURL(TEST_URL,
+                "<button id='onetrust-reject-all-handler' onclick='document.title=\"Rejected\"'>Reject all</button>",
+                "text/html", "utf-8", TEST_URL));
+        expect("cookie rejection", () -> "\"Rejected\"".equals(evaluate(web, "document.title")));
+    }
+
+    private void auditAudio() throws Exception {
+        boolean live = "microphone".equals(audit);
+        var model = live ? WhisperModel.Variant.FAST : WhisperModel.Variant.valueOf(audit);
+        var done = new CountDownLatch(1);
+        var result = new AtomicReference<>("");
+        // Open and immediately cancel the live recorder. Only fixture audio is transcribed.
+        try (var speech = live ? new OfflineVoiceSearch(getTargetContext()) :
+                SpeechFixture.createRecorder(getTargetContext(), java.util.Arrays.copyOf(speechSamples(), 64000))) {
+            runOnMainSync(() -> speech.start(model, 10, new OfflineVoiceSearch.Listener() {
+                @Override public void onModelProgress(long bytes, long total) {}
+                @Override public void onModelError() { result.set("download failed"); done.countDown(); }
+                @Override public void onError() { result.set("audio error"); done.countDown(); }
+                @Override public void onListening(boolean fallback) {
+                    if (live || fallback) {
+                        speech.cancel();
+                        result.set(fallback ? "unexpected fallback" : "ready");
+                        done.countDown();
+                    }
+                }
+                @Override public void onTranscribing() {}
+                @Override public void onResult(String transcript) { result.set(transcript); done.countDown(); }
+            }));
+            if (!done.await(160, TimeUnit.SECONDS)) throw new AssertionError("Voice timeout");
+            if (live) assertEquals("recorder ready", "ready", result.get());
+            else if (!result.get().toLowerCase(java.util.Locale.ROOT).contains("fellow america")) {
+                throw new AssertionError("Fixture failed: " + result.get());
+            }
+            assertEquals("loaded chosen model", true, speech.isLoaded(model));
+        }
     }
 
     private void runModelChecks() {
@@ -651,8 +1047,9 @@ public final class BrowserSmokeTest extends Instrumentation {
             expect("favorite reopened", () -> loads.get() >= 3);
             chooseMenuAction(activity, activity.getString(R.string.menu_reload));
             expect("reload requested the page", () -> loads.get() >= 4);
-            if (!hardwareMenu) {
-                ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+            ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+            if (!hardwareMenu || !clipboard.hasPrimaryClip()) {
+                android.util.Log.i("LensAudit", "Testing clipboard");
                 var savedClip = new AtomicReference<android.content.ClipData>();
                 runOnMainSync(() -> savedClip.set(clipboard.getPrimaryClip()));
                 try {
@@ -1880,8 +2277,11 @@ public final class BrowserSmokeTest extends Instrumentation {
             sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
             waitForIdleSync();
         }
+        List<String> visited = new ArrayList<>();
         for (int i = 0; i < adapter.getItemCount(); i++) {
+            expect("selected row " + i + " while finding " + title, () -> selectedMenuText(rows, adapter) != null);
             String label = selectedMenuText(rows, adapter);
+            visited.add(label);
             if (title.equals(label) || (label != null && label.startsWith(title + "\n"))) {
                 press(KeyEvent.KEYCODE_DPAD_CENTER);
                 return;
@@ -1889,7 +2289,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
             waitForIdleSync();
         }
-        throw new AssertionError("Missing menu action " + title);
+        throw new AssertionError("Missing menu action " + title + " in " + visited);
     }
 
     private void openDisplayPosition(Activity activity, boolean verifySwipes) throws Exception {
@@ -2333,6 +2733,13 @@ public final class BrowserSmokeTest extends Instrumentation {
         assertEquals("search opens selected engine", expected.getHost(), target.getHost());
         assertEquals("opens results path", expected.getPath(), target.getPath());
         assertEquals("search reaches engine unchanged", query, target.getQueryParameter(parameter));
+    }
+
+    // A callback queued on the old document can be dropped during a navigation.
+    private boolean finishedLoading(NinjaWebView web) {
+        AtomicReference<Boolean> ready = new AtomicReference<>(false);
+        runOnMainSync(() -> ready.set(web.getProgress() == 100));
+        return ready.get();
     }
 
     private String currentUrl(NinjaWebView web) {

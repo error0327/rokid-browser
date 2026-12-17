@@ -29,6 +29,16 @@
             android:layout_below="@+id/view3"
             android:background="?attr/colorOutlineVariant"/>
 
+        <TextView
+            android:id="@+id/sites_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@id/scrollDividerTop"
+            android:padding="24dp"
+            android:gravity="center"
+            android:visibility="gone"
+            android:text="@string/rokid_sites_empty" />
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recyclerViewSettings"
             android:layout_width="match_parent"

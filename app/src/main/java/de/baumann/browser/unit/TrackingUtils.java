@@ -53,7 +53,7 @@ public class TrackingUtils {
         if (listStandard.isWhite(url)) {
             profile = HelperUtils.domain(url);
         }
-        return !sp.getBoolean(profile + "_tracking", true);
+        return !sp.getBoolean(profile + "_tracking", false);
     }
 
     // Für loadUrl / shouldOverrideUrlLoading -> Snackbar mit Undo

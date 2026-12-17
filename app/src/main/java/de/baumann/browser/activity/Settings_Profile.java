@@ -19,6 +19,8 @@ import de.baumann.browser.unit.HelperUtils;
 
 public class Settings_Profile extends GlassesSettingsActivity {
 
+    public static final String DOMAIN = "site_domain";
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -30,6 +32,8 @@ public class Settings_Profile extends GlassesSettingsActivity {
         setSupportActionBar(toolbar);
         Objects.requireNonNull(getSupportActionBar()).setDisplayHomeAsUpEnabled(true);
 
+        String domain = getIntent().getStringExtra(DOMAIN);
+        if (domain != null) setTitle(domain);
         FrameLayout content_frame = findViewById(R.id.content_frame);
         View scrollDividerTop = findViewById(R.id.scrollDividerTop);
         View scrollDividerBottom = findViewById(R.id.scrollDividerBottom);

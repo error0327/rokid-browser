@@ -10,12 +10,10 @@ import android.view.View;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.widget.Toolbar;
-import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.widget.NestedScrollView;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.snackbar.Snackbar;
 
 import java.util.Objects;
 
@@ -49,27 +47,30 @@ public class Settings_Clear extends GlassesSettingsActivity {
         prefs = PreferenceManager.getDefaultSharedPreferences(this);
         MaterialButton btnClearNow = findViewById(R.id.btn_clear_now);
         btnClearNow.setOnClickListener(v -> {
-            CoordinatorLayout root = findViewById(R.id.root);
-            Snackbar snackbarBottom = Snackbar.make(root, R.string.hint_database, Snackbar.LENGTH_SHORT);
-            HelperUtils.makeSnackbarRound(snackbarBottom);
-            snackbarBottom.setAction(this.getString(R.string.app_ok), r -> {
-
+            boolean reset = prefs.getBoolean("delete_settings", false);
+            if (!reset && !prefs.getBoolean("delete_cache", false) && !prefs.getBoolean("delete_cookies", false)
+                    && !prefs.getBoolean("delete_database", false) && !prefs.getBoolean("delete_other", false)
+                    && !prefs.getBoolean("delete_history", false)) {
+                android.widget.Toast.makeText(this, R.string.rokid_pick_data, android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            confirmDelete(getString(R.string.rokid_delete_selected), () -> {
                 DeleteUtils.executeDeletion(
                         this,
                         prefs.getBoolean("delete_cache", false),
                         prefs.getBoolean("delete_cookies", false),
                         prefs.getBoolean("delete_database", false),
-                        prefs.getBoolean("delete_settings", false),
+                        reset,
                         prefs.getBoolean("delete_other", false),
                         prefs.getBoolean("delete_history", false)
                 );
 
-                if (prefs.getBoolean("delete_settings", false)) {
+                android.widget.Toast.makeText(this, R.string.app_done, android.widget.Toast.LENGTH_SHORT).show();
+                if (reset) {
+                    setResult(RESULT_OK);
                     finish();
                 }
             });
-
-            snackbarBottom.show();
         });
 
         // OPTIMIERUNG: commit() reicht aus, da es sich um das initiale Laden im onCreate handelt

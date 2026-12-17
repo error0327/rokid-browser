@@ -102,8 +102,8 @@ public class NinjaWebViewClient extends WebViewClient {
         super.onPageStarted(view, url, favicon);
 
         ninjaWebView.resetFavicon();
-        String profile = NinjaWebView.getProfile();
-        if (sp.getBoolean(profile + "_deny_cookie_banners", false)) {
+        String profile = ninjaWebView.siteProfile();
+        if (sp.getBoolean(profile + "_deny_cookie_banners", true)) {
             String script = BannerBlock.getBannerBlockScriptPageStarted();
             view.evaluateJavascript(script, null);
         }
@@ -138,8 +138,8 @@ public class NinjaWebViewClient extends WebViewClient {
             }
         }
 
-        String profile = NinjaWebView.getProfile();
-        if (sp.getBoolean(profile + "_deny_cookie_banners", false)) {
+        String profile = ninjaWebView.siteProfile();
+        if (sp.getBoolean(profile + "_deny_cookie_banners", true)) {
             String script = BannerBlock.getBannerBlockScriptPageFinished();
             view.evaluateJavascript(script, null);
         }
@@ -177,6 +177,7 @@ public class NinjaWebViewClient extends WebViewClient {
                     ninjaWebView.loadUrl(cleanUrl);
                     return true;
                 }
+                ninjaWebView.initPreferences(url);
             }
             // Unveränderte Links lädt die WebView direkt selbst
             return false;

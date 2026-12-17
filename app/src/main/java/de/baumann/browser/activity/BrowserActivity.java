@@ -98,7 +98,6 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
-import androidx.webkit.WebViewFeature;
 
 import com.google.android.material.badge.BadgeDrawable;
 import com.google.android.material.badge.BadgeUtils;
@@ -429,6 +428,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }
         });
 
+        // Filters must see their defaults even on the very first launch.
+        androidx.preference.PreferenceManager.setDefaultValues(context, R.xml.preference_profile_standard, true);
         BannerBlock.init(context);
         new AdBlock(context);
         setTheme(R.style.LensBrowser);
@@ -551,6 +552,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 for (String url : savedTabs) {
                     addAlbum(appName, url, BrowserContainer.size() < 1);
                 }
+                // A cold launcher intent must not replace the restored foreground tab.
+                if (Intent.ACTION_MAIN.equals(getIntent().getAction())) getIntent().setAction("");
             }
 
             sp.edit()
@@ -569,7 +572,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private boolean shouldKeepTabs() {
-        return ((sp.getBoolean("sp_restoreTabs", false) && wasKilledBySystem)
+        return ((sp.getBoolean("sp_restoreTabs", true) && wasKilledBySystem)
                 || sp.getBoolean("sp_reloadTabs", false)
                 || sp.getBoolean("restoreOnRestart", false));
     }
@@ -868,7 +871,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         super.onResume();
         dismissIdleScreen();
         refreshScreenTimeout();
-        if (1 == sp.getInt("restart_changed", 1)) {
+        int savedOffset = sp.getInt("glasses_display_offset", 0);
+        if (!adjustingDisplay && savedOffset != displayOffset) setDisplayOffset(savedOffset);
+        if (1 == sp.getInt("restart_changed", 0)) {
             triggerRebirth(context);
         }
         final Intent intent = getIntent();
@@ -898,6 +903,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         screenHandler.removeCallbacks(enterDisplayIdle);
         dismissIdleScreen();
         setScreenAwake(false);
+        if (!isFinishing() && !isChangingConfigurations()) saveOpenedTabs();
         super.onStop();
     }
 
@@ -977,9 +983,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (voiceSearch != null) voiceSearch.close();
         closeGlassesKeyboard();
         Context appContext = getApplicationContext();
-        DeleteUtils.checkAndExecuteAutoDelete(appContext);
+        if (isFinishing()) DeleteUtils.checkAndExecuteAutoDelete(appContext);
 
-        sp.edit().putBoolean("wasClosedCleanly", true).apply();
+        if (isFinishing()) sp.edit().putBoolean("wasClosedCleanly", true).apply();
 
         NotificationManager nm = (NotificationManager) appContext.getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(1);
@@ -987,7 +993,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         contentFrame.removeAllViews();
         BrowserContainer.clear();
 
-        if (!shouldKeepTabs() || sp.getInt("restart_changed", 1) == 1) {
+        if (isFinishing() && !sp.getBoolean("sp_reloadTabs", false)) {
             sp.edit().remove("openTabs").apply();
         }
         super.onDestroy();
@@ -1870,8 +1876,15 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         actions.add(new MenuItemOverflow(getString(R.string.rokid_voice_model),
                 R.drawable.icon_microphone, this::showVoiceModelChoices));
 
+        String host = HelperUtils.domain(ninjaWebView.getAlbumUrl());
+        if (!TextUtils.isEmpty(host) && host.contains(".")) {
+            actions.add(new MenuItemOverflow(getString(R.string.rokid_site_controls),
+                    R.drawable.icon_profile_standard, () -> startActivity(new Intent(this, Settings_Profile.class)
+                    .putExtra(Settings_Profile.DOMAIN, host))).inSection(R.string.rokid_group_page));
+        }
+
         // Keep the custom order and start a section at each change of category.
-        int previous = 0;
+        int previous = actions.get(actions.size() - 1).getSection();
         for (MenuItemOverflow item : items) {
             int group = switch (item.getTitle()) {
                 case "menu_share_link", "menu_shareClipboard", "dialog_postOnWebsite", "menu_save_bookmark",
@@ -2849,6 +2862,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 case "menu_delete", "menu_delete_entry", "menu_edit" -> true;
                 default -> false;
             });
+            if (selectedItemsList.stream().noneMatch(item -> "setting_label".equals(item.getTitle()))) {
+                selectedItemsList.add(new MenuItemOverflow("setting_label", R.drawable.icon_settings, true));
+            }
             addPageActions(selectedItemsList);
         }
 
@@ -3084,7 +3100,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         // 4. Standard-Icon-Status ermitteln
         int iconRes = R.drawable.icon_close;
-        if (sp.getBoolean("sp_standard_restart", true)) iconRes = R.drawable.icon_restart;
+        if (sp.getBoolean("sp_standard_restart", false)) iconRes = R.drawable.icon_restart;
         else if (sp.getBoolean("sp_standard_always", true)) iconRes = R.drawable.icon_check;
         icon_standard.setImageResource(iconRes);
 
@@ -3120,7 +3136,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         checkbox_screenOn.setOnClickListener(v -> {
             sp.edit().putBoolean("sp_screenOn", checkbox_screenOn.isChecked()).remove(SCREEN_AWAKE_SECONDS).apply();
             dialogFastToggle.cancel();
-            triggerRebirth(context);
+            refreshScreenTimeout();
         });
 
         final CheckBox checkbox_links = dialogView.findViewById(R.id.checkbox_links);
@@ -3152,7 +3168,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         setupProfileCheckbox(checkbox_image, "_images", false, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_java, "_javascript", false, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_javaPopUp, "_javascriptPopUp", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_cookies, "_cookies", false, profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_cookies, "_cookies", true, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_cookiesThirdParty, "_cookiesThirdParty", false, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_location, "_location", false, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_mic, "_microphone", false, profile, url, buttonProfile);
@@ -3160,21 +3176,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         setupProfileCheckbox(checkbox_dom, "_dom", false, profile, url, buttonProfile);
 
         setupProfileCheckbox(checkbox_cookiesBanner, "_deny_cookie_banners", true, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_fingerPrint, "_fingerPrintProtection", true, profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_fingerPrint, "_fingerPrintProtection", false, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_adBlock, "_adBlock", true, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_tracking, "_tracking", true, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_saveData, "_saveData", true, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_history, "_saveHistory", true, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_drm, "_drm", true, profile, url, buttonProfile);
 
-        // 8. Night Mode Layout Logik
-        final RelativeLayout layout_nightView = dialogView.findViewById(R.id.layout_nightView);
-        final int nightModeFlags = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        layout_nightView.setVisibility((Configuration.UI_MODE_NIGHT_YES == nightModeFlags) && !"2".equals(sp.getString("sp_theme", "1")) ? VISIBLE : GONE);
-
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            setupProfileCheckbox(checkbox_nightView, "_night", true, profile, url, buttonProfile);
-        }
+        setupProfileCheckbox(checkbox_nightView, "_night", true, profile, url, buttonProfile);
 
         // 9. Speicher-Button (ib_save)
         ib_save.setOnClickListener(v -> {
@@ -3214,15 +3223,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         ib_delete.setOnClickListener(view -> {
             final String domain = HelperUtils.domain(url);
             listStandard.removeDomain(domain);
-
-            sp.edit()
-                    .remove(domain + "_saveData").remove(domain + "_images").remove(domain + "_adBlock")
-                    .remove(domain + "_tracking").remove(domain + "_location").remove(domain + "_fingerPrintProtection")
-                    .remove(domain + "_cookies").remove(domain + "_cookiesThirdParty").remove(domain + "_deny_cookie_banners")
-                    .remove(domain + "_javascript").remove(domain + "_javascriptPopUp").remove(domain + "_saveHistory")
-                    .remove(domain + "_camera").remove(domain + "_microphone").remove(domain + "_dom")
-                    .remove(domain + "_night").remove(domain + "_desktop").remove(domain + "_drm")
-                    .apply();
 
             if (sp.getBoolean("sp_standard_always", true)) {
                 sp.edit().putString("profile", "profileStandard").apply();
@@ -3418,7 +3418,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     public void saveOpenedTabs() {
-        if (!shouldKeepTabs()) {
+        // Save during this session so an unexpected process death can be recovered.
+        // Whether to restore is decided on the next launch.
+        if (!sp.getBoolean("sp_restoreTabs", true) && !shouldKeepTabs()) {
             sp.edit().remove("openTabs").apply();
             return;
         }
@@ -3993,7 +3995,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     .putString("setting_gesture_overViewButton", "18")
                     .putBoolean("sp_autofill", true)
                     .apply();
-            newWebView.setProfileDefaultValues();
+            newWebView.addDefaultBookmark();
 
         }
 

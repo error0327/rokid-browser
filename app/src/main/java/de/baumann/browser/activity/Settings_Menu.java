@@ -50,6 +50,7 @@ public class Settings_Menu extends GlassesSettingsActivity {
         HelperUtils.setupDialogDividers(recyclerView, scrollDividerTop, scrollDividerBottom);
 
         masterList = MenuHelper.loadMenuList(this);
+        masterList.removeIf(item -> !editable(item));
 
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
         adapter = new AdapterMenuSettings(masterList);
@@ -97,10 +98,20 @@ public class Settings_Menu extends GlassesSettingsActivity {
         return true;
     }
 
+    private static boolean editable(MenuItemOverflow item) {
+        return switch (item.getTitle()) {
+            case "setting_label", "menu_delete", "menu_delete_entry", "menu_edit" -> false;
+            default -> true;
+        };
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
-        MenuHelper.saveMenuList(this, masterList);
+        var saved = MenuHelper.loadMenuList(this);
+        var visible = masterList.iterator();
+        saved.replaceAll(item -> editable(item) ? visible.next() : item);
+        MenuHelper.saveMenuList(this, saved);
     }
 
     @Override

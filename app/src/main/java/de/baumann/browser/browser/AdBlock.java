@@ -9,16 +9,12 @@ import android.util.Log;
 
 import androidx.preference.PreferenceManager;
 
-import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.StringReader;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -42,11 +38,11 @@ public class AdBlock {
     private static final java.util.concurrent.atomic.AtomicBoolean updating = new java.util.concurrent.atomic.AtomicBoolean();
 
     @SuppressLint("ConstantLocale")
-    private static final Locale locale = Locale.getDefault();
+    private static final Locale locale = Locale.ROOT;
     private static final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     public interface OnHostsUpdatedListener {
-        void onHostsUpdated();
+        void onHostsUpdated(boolean success);
     }
 
     public AdBlock(Context context) {
@@ -77,11 +73,12 @@ public class AdBlock {
         }
 
         Calendar time = Calendar.getInstance();
-        int days = sp.getBoolean("sp_savedata", false) ? -7 : -1;
+        int days = sp.getBoolean("profileStandard_saveData", true) ? -7 : -1;
         time.add(Calendar.DAY_OF_YEAR, days);
 
+        if (file.exists() && hosts.isEmpty() && !isLoading) loadHosts(appContext);
         Date lastModified = new Date(file.lastModified());
-        if ((lastModified.before(time.getTime()) || file.length() == 0) && updating.compareAndSet(false, true)) {
+        if ((lastModified.before(time.getTime()) || file.length() == 0 || !isCurrent(sp)) && updating.compareAndSet(false, true)) {
             executor.execute(() -> {
                 try {
                     downloadHosts(appContext, null);
@@ -91,9 +88,10 @@ public class AdBlock {
             });
         }
 
-        if (file.exists() && hosts.isEmpty() && !isLoading) {
-            loadHosts(appContext);
-        }
+    }
+
+    public static boolean isCurrent(SharedPreferences sp) {
+        return sp.getString("ab_hosts", DEFAULT_HOSTS_URL).equals(sp.getString("ab_active_url", ""));
     }
 
     public static String getHostsDate(Context context) {
@@ -102,7 +100,7 @@ public class AdBlock {
 
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
             String line;
-            while ((line = reader.readLine()) != null) {
+            for (int i = 0; i < 16 && (line = reader.readLine()) != null; i++) {
                 if (line.contains("Date:")) {
                     return line.substring(line.indexOf("Date:") + 5).trim();
                 } else if (line.contains("Last modified:")) {
@@ -127,98 +125,76 @@ public class AdBlock {
             }
 
             Set<String> localHosts = new HashSet<>();
-            try (FileInputStream fis = new FileInputStream(file)) {
-                byte[] bytes = new byte[(int) file.length()];
-                int read = fis.read(bytes);
-                if (read != -1) {
-                    String dataString = new String(bytes, StandardCharsets.UTF_8);
-                    try (BufferedReader reader = new BufferedReader(new StringReader(dataString))) {
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            line = line.trim();
-                            if (line.startsWith("#") || line.isEmpty() || line.equals("localhost")) {
-                                continue;
-                            }
-                            localHosts.add(line.toLowerCase(locale));
-                        }
-                    }
-                    hosts = localHosts;
-                    Log.d(TAG, "AdBlock hosts loaded. Total domains: " + hosts.size());
+            try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (DOMAIN.matcher(line).matches()) localHosts.add(line);
                 }
+                hosts = localHosts;
             } catch (IOException e) {
-                Log.w(TAG, "Error loading banner hosts", e);
+                Log.w(TAG, "Error loading ad block hosts", e);
             } finally {
                 isLoading = false;
             }
         });
     }
 
-    private void downloadHosts(final Context context, final OnHostsUpdatedListener listener) {
+    private static final java.util.regex.Pattern DOMAIN =
+            java.util.regex.Pattern.compile("[a-z0-9_-]+(?:\\.[a-z0-9_-]+)+");
+
+    private static void downloadHosts(Context context, OnHostsUpdatedListener listener) {
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
         String hostURL = sp.getString("ab_hosts", DEFAULT_HOSTS_URL);
-
-        File tempFile = new File(context.getFilesDir(), "temp.txt");
+        File pending = new File(context.getFilesDir(), FILE_NAME + ".tmp");
         File outFile = new File(context.getFilesDir(), FILE_NAME);
-
+        boolean success = false;
         try {
             URL url = new URL(hostURL);
+            if (!url.getProtocol().equals("https") && !url.getProtocol().equals("http")) {
+                throw new IOException("Unsupported blocklist URL");
+            }
             URLConnection connection = url.openConnection();
             connection.setConnectTimeout(10000);
-            connection.setReadTimeout(10000);
-
+            connection.setReadTimeout(15000);
+            Set<String> next = new HashSet<>();
             try (InputStream is = connection.getInputStream();
-                 BufferedInputStream inStream = new BufferedInputStream(is, 1024 * 8);
-                 FileOutputStream outStream = new FileOutputStream(tempFile)) {
-
-                byte[] buff = new byte[1024 * 8];
-                int len;
-                while ((len = inStream.read(buff)) != -1) {
-                    outStream.write(buff, 0, len);
-                }
-                outStream.flush();
-            }
-
-            try (BufferedReader reader = new BufferedReader(new FileReader(tempFile));
-                 FileWriter out = new FileWriter(outFile)) {
-
+                 BufferedReader reader = new BufferedReader(new java.io.InputStreamReader(is, StandardCharsets.UTF_8));
+                 java.io.BufferedWriter out = new java.io.BufferedWriter(new FileWriter(pending))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     line = line.trim();
-
                     if (line.contains("Date:") || line.contains("Last modified:")) {
-                        out.write(line + "\n");
+                        out.write("# " + line + "\n");
                         continue;
                     }
-                    if (line.startsWith("#") || line.startsWith("!") || line.startsWith("[") || line.isEmpty()) {
-                        continue;
-                    }
-                    int commentIdx = line.indexOf('#');
-                    if (commentIdx != -1) {
-                        line = line.substring(0, commentIdx).trim();
-                    }
-                    if (line.startsWith("0.0.0.0 ")) {
+                    int comment = line.indexOf('#');
+                    if (comment >= 0) line = line.substring(0, comment).trim();
+                    if (line.startsWith("0.0.0.0 ") || line.startsWith("0.0.0.0\t")) {
                         line = line.substring(8).trim();
-                    } else if (line.startsWith("127.0.0.1 ")) {
+                    } else if (line.startsWith("127.0.0.1 ") || line.startsWith("127.0.0.1\t")) {
                         line = line.substring(10).trim();
                     } else if (line.startsWith("||") && line.endsWith("^")) {
-                        line = line.substring(2, line.length() - 1).trim();
+                        line = line.substring(2, line.length() - 1);
                     }
-                    if (!line.isEmpty() && !line.equals("localhost")) {
-                        out.write(line.toLowerCase(locale) + "\n");
+                    line = line.toLowerCase(locale);
+                    if (line.length() <= 253 && DOMAIN.matcher(line).matches() && next.add(line)) {
+                        out.write(line + "\n");
                     }
                 }
             }
-
-            loadHosts(context);
-
-            if (listener != null) {
-                new Handler(Looper.getMainLooper()).post(listener::onHostsUpdated);
-            }
+            if (next.isEmpty()) throw new IOException("No domains in blocklist");
+            if (!hostURL.equals(sp.getString("ab_hosts", DEFAULT_HOSTS_URL))) return;
+            java.nio.file.Files.move(pending.toPath(), outFile.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            hosts = next;
+            sp.edit().putString("ab_active_url", hostURL).apply();
+            success = true;
         } catch (IOException e) {
             Log.w(TAG, "Error updating AdBlock hosts", e);
         } finally {
-            if (tempFile.exists()) {
-                tempFile.delete();
+            pending.delete();
+            if (listener != null && hostURL.equals(sp.getString("ab_hosts", DEFAULT_HOSTS_URL))) {
+                boolean updated = success;
+                new Handler(Looper.getMainLooper()).post(() -> listener.onHostsUpdated(updated));
             }
         }
     }
@@ -245,11 +221,7 @@ public class AdBlock {
         return domain;
     }
 
-    public void triggerHostsDownload(Context context) {
-        triggerHostsDownload(context, null);
-    }
-
-    public void triggerHostsDownload(Context context, OnHostsUpdatedListener listener) {
+    public static void triggerHostsDownload(Context context, OnHostsUpdatedListener listener) {
         Context appContext = context.getApplicationContext();
         executor.execute(() -> downloadHosts(appContext, listener));
     }

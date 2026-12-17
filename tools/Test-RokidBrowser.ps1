@@ -4,7 +4,9 @@ param(
     [switch]$NavigationOnly,
     [switch]$MenuOnly,
     [switch]$ModelsOnly,
+    [switch]$SettingsAudit,
     [switch]$RenderingOnly,
+    [switch]$AlternateSearch,
     [switch]$SettingsOnly,
     [switch]$LicensesOnly,
     [switch]$VoiceOnly,
@@ -38,6 +40,7 @@ function Confirm-Preview {
 
 $modelPackage = 'dev.rokid.browser.modeltest'
 $removeModelTest = $false
+$isolated = $ModelsOnly -or $SettingsAudit
 if ($ModelsOnly) {
     $screenshots = @('rokid_direct_download.png', 'rokid_model_actions.png')
     $screenshotDir = "/sdcard/Android/data/$modelPackage/files"
@@ -49,7 +52,7 @@ Push-Location $repo
 try {
     $env:ANDROID_HOME = $sdk
     $gradleArgs = @(':app:assembleDebug', ':app:assembleDebugAndroidTest', '--console=plain')
-    if ($ModelsOnly) { $gradleArgs += '-PisolatedModelTest' }
+    if ($isolated) { $gradleArgs += '-PisolatedModelTest' }
     & .\gradlew.bat @gradleArgs
     if ($LASTEXITCODE) { throw 'Build failed' }
 
@@ -72,10 +75,12 @@ try {
     if ($users -notmatch 'UserInfo\{0:' -or $users -match 'UserInfo\{[1-9]') {
         throw 'Expected a single owner profile on the Rokid preview.'
     }
-    $package = if ($ModelsOnly) { $modelPackage } else { 'dev.rokid.browser' }
+    $profile = (& $adb -s $serial shell dumpsys user) -join ' '
+    if ($profile -notmatch 'android.os.usertype.full.SYSTEM|isPrimary=true|FLAG_PRIMARY') { throw 'No personal user' }
+    $package = if ($isolated) { $modelPackage } else { 'dev.rokid.browser' }
     $meta = Get-Content app/build/outputs/apk/debug/output-metadata.json -Raw | ConvertFrom-Json
     if ($meta.applicationId -ne $package) { throw "Unexpected app package for $package" }
-    if ($ModelsOnly) {
+    if ($isolated) {
         $existing = & $adb -s $serial shell pm list packages --user 0 $modelPackage
         if ($LASTEXITCODE -or $existing) { throw "Expected a fresh $modelPackage test install." }
         $removeModelTest = $true
@@ -84,7 +89,7 @@ try {
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install --user 0 -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
-    if ($VerifyOfflineVoice -or $MenuOnly -or $RenderingOnly -or $ModelsOnly) {
+    if ($VerifyOfflineVoice -or $MenuOnly -or $RenderingOnly -or $isolated) {
         $originalAirplaneMode = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
         if ($originalAirplaneMode -notin @('enabled', 'disabled')) {
             throw 'Could not determine the preview airplane mode state.'
@@ -93,19 +98,32 @@ try {
         if ($LASTEXITCODE) { throw 'Could not turn off airplane mode for the online checks.' }
         $enabledWifi = [bool](& $adb -s $serial shell cmd wifi status | Select-String 'Wifi is disabled')
         if ($enabledWifi) { & $adb -s $serial shell svc wifi enable }
+        # A cold boot can report connected Wi-Fi before installing the IPv4 route.
+        if (!$enabledWifi -and !(& $adb -s $serial shell ip route get 10.0.2.2 2>$null | Select-String 'dev ')) {
+            try {
+                & $adb -s $serial shell svc wifi disable
+                Start-Sleep -Seconds 2
+            } finally {
+                & $adb -s $serial shell svc wifi enable
+            }
+        }
         $online = $false
         for ($attempt = 0; $attempt -lt 20; $attempt++) {
             $online = [bool](& $adb -s $serial shell dumpsys connectivity | Select-String 'Active default network: \d+')
-            if ($online) { break }
+            if ($online -and (& $adb -s $serial shell ip route get 10.0.2.2 2>$null | Select-String 'dev ')) { break }
+            $online = $false
             Start-Sleep -Seconds 1
         }
         if (!$online) { throw 'The preview did not connect for the online checks.' }
     }
-    $modes = if ($ModelsOnly) { @('Models') } elseif ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($RenderingOnly) { @('Rendering') } elseif ($SettingsOnly) { @('Settings') } elseif ($MenuOnly) { @('Settings', 'Menu') } else { @('Navigation', 'Smoke') }
+    $modes = if ($SettingsAudit) { @('profiles', 'customize', 'clear', 'seed', 'restore', 'reopen', 'filters', 'timers') } elseif ($ModelsOnly) { @('Models') } elseif ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($RenderingOnly) { @('Rendering') } elseif ($SettingsOnly) { @('Settings') } elseif ($MenuOnly) { @('Settings', 'Menu') } else { @('Navigation', 'Smoke') }
+    $failedModes = @()
     foreach ($mode in $modes) {
         $instrumentArgs = @()
+        if ($SettingsAudit) { $instrumentArgs += @('-e', 'audit', $mode) }
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
+        if ($mode -eq 'Rendering' -and $AlternateSearch) { $instrumentArgs += @('-e', 'alternateSearch', 'true') }
         if ($mode -eq 'Rendering') { $instrumentArgs += @('-e', 'renderingOnly', 'true') }
         if ($mode -eq 'Settings') { $instrumentArgs += @('-e', 'settingsOnly', 'true') }
         if ($mode -eq 'Models') { $instrumentArgs += @('-e', 'modelsOnly', 'true') }
@@ -120,9 +138,11 @@ try {
                 & $adb -s $serial logcat -d -t 60 -s LensSpeech:I
                 & $adb -s $serial logcat -d -b crash -t 65
             }
-            throw "Browser $mode test failed"
+            if (!$SettingsAudit) { throw "Browser $mode test failed" }
+            $failedModes += $mode
         }
     }
+    if ($failedModes) { throw "Failed browser audits $failedModes" }
     if ($VerifyOfflineVoice) {
         & $adb -s $serial shell cmd connectivity airplane-mode enable
         if ($LASTEXITCODE) { throw 'Could not enable airplane mode on the preview.' }

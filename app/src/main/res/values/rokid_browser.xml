@@ -4,7 +4,7 @@
     <string name="rokid_about_version">%1$s · %2$s</string>
     <string name="rokid_about_description">A web browser for Rokid glasses, based on FOSS Browser 25 by Gaukler Faun.</string>
     <string name="rokid_license_summary">You may use, modify and redistribute Lens Navigator under GNU AGPL v3 or later. It comes without warranty.</string>
-    <string name="rokid_copyright">FOSS Browser © 2026 Gaukler Faun and contributors.\nRokid changes © 2026 Lens Navigator contributors, 6–17 December 2026. Updated zoom, website layouts, transparent mode, voice model management, grouped menus and settings on 17 December 2026.</string>
+    <string name="rokid_copyright">FOSS Browser © 2026 Gaukler Faun and contributors.\nRokid changes © 2026 Lens Navigator contributors, 6–17 December 2026. Updated zoom, website layouts, transparent mode, voice model management, grouped menus, site preferences, filters, deletion and tab restoration on 17 December 2026.</string>
     <string name="rokid_source_summary">This APK includes the matching source and build instructions in assets/source.zip.</string>
     <string name="rokid_source_save">Save source to Downloads</string>
     <string name="rokid_source_saved">Source saved to Downloads</string>
@@ -140,4 +140,17 @@
         <item name="android:textColorPrimary">#70FF8A</item>
         <item name="android:textColorSecondary">#B5DAB9</item>
     </style>
+    <string name="rokid_list_pending">%1$s • Not loaded</string>
+    <string name="rokid_list_url">Enter a full HTTPS or HTTP address</string>
+    <string name="rokid_list_downloading">Downloading list…</string>
+    <string name="rokid_list_failed">Update failed. Any previous list is still in use. Select again to retry.</string>
+    <string name="rokid_reset_settings">Reset browser settings and menu</string>
+    <string name="rokid_delete_database">Bookmarks, history and saved site settings</string>
+    <string name="rokid_site_data">Site storage and permissions</string>
+    <string name="rokid_delete_selected">Delete the selected data now?</string>
+    <string name="rokid_pick_data">Select data to delete first</string>
+    <string name="rokid_delete_site">Remove saved settings for %1$s?</string>
+    <string name="rokid_delete_sites">Remove all saved site settings?</string>
+    <string name="rokid_sites_empty">No saved sites. Use Site controls on a page to save settings for that site.</string>
+    <string name="rokid_site_controls">Site controls</string>
 </resources>

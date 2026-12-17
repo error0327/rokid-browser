@@ -240,7 +240,7 @@ public class NinjaWebChromeClient extends WebChromeClient {
         // 1. DRM-Prüfung
         if (resources.contains(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) {
             SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(ninjaWebView.getContext());
-            String profile = sp.getString("profile", "profileStandard");
+            String profile = ninjaWebView.siteProfile();
             if (sp.getBoolean(profile + "_drm", true)) {
                 request.grant(new String[]{PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID});
             } else {

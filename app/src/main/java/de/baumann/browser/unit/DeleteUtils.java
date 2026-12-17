@@ -10,136 +10,47 @@ import android.webkit.WebViewDatabase;
 
 import androidx.preference.PreferenceManager;
 
-import java.io.File;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Objects;
+import de.baumann.browser.activity.Settings_Menu;
+import de.baumann.browser.browser.ProfileList;
 
 public class DeleteUtils {
 
     public static void executeDeletion(Context context, boolean cache, boolean cookies,
                                        boolean database, boolean settings, boolean otherWebview, boolean history) {
 
-        File webviewDir = new File(context.getFilesDir().getParent(), "app_webview/Default");
-
         if (cache) {
-            new WebView(context).clearCache(true);
-            deleteDir(context.getCacheDir());
-            deleteDir(context.getExternalCacheDir());
+            WebView view = new WebView(context);
+            view.clearCache(true);
+            view.destroy();
         }
-
         if (cookies) {
-            CookieManager cookieManager = CookieManager.getInstance();
-            SharedPreferences sharedPrefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
-            Map<String, ?> allEntries = sharedPrefs.getAll();
-            Map<String, String> savedCookies = new HashMap<>();
-
-            for (Map.Entry<String, ?> entry : allEntries.entrySet()) {
-                String key = entry.getKey();
-                if (key.endsWith("_cookies") && entry.getValue() instanceof Boolean && (Boolean) entry.getValue()) {
-                    String domainProfile = key.substring(0, key.lastIndexOf("_cookies"));
-
-                    // Globale Profile und leere Keys überspringen!
-                    if (domainProfile.equals("profileStandard")
-                            || domainProfile.equals("profileChanged")
-                            || !domainProfile.contains(".")) {
-                        continue;
-                    }
-
-                    String url = domainProfile.startsWith("http") ? domainProfile : "https://" + domainProfile;
-                    String cookieStr = cookieManager.getCookie(url);
-                    if (cookieStr != null && !cookieStr.isEmpty()) {
-                        savedCookies.put(domainProfile, cookieStr);
-                    }
-                }
-            }
-
-            // WICHTIG: Erst im Callback wiederherstellen, NACHDEM Android fertig gelöscht hat!
-            cookieManager.removeAllCookies(removed -> {
-                for (Map.Entry<String, String> entry : savedCookies.entrySet()) {
-                    String domain = entry.getKey().replaceFirst("^https?://", "");
-                    String url = "https://" + domain;
-                    String[] individualCookies = entry.getValue().split(";");
-
-                    for (String cookie : individualCookies) {
-                        String trimmed = cookie.trim();
-                        if (!trimmed.isEmpty()) {
-                            // Mit domain= und path=/ setzen, damit auch Subdomains (www.) angemeldet bleiben
-                            cookieManager.setCookie(url, trimmed + "; domain=." + domain + "; path=/; Secure");
-                        }
-                    }
-                }
-                cookieManager.flush();
-            });
+            CookieManager manager = CookieManager.getInstance();
+            manager.removeAllCookies(removed -> manager.flush());
         }
-
-
         if (database) {
-            WebStorage.getInstance().deleteAllData();
-            if (webviewDir.exists()) {
-                deleteDir(new File(webviewDir, "databases"));
-                deleteDir(new File(webviewDir, "IndexedDB"));
-            }
-
-            String[] databases = context.databaseList();
-            for (String db : databases) {
-                // Verhindert das Löschen von System- und Preference-Datenbanken
-                if (!db.contains("prefs") && !db.contains("webview")) {
-                    context.deleteDatabase(db);
-                }
-            }
+            BrowserUnit.clearBookmark(context);
+            new ProfileList(context).clearDomains();
         }
-
+        if (database || history) BrowserUnit.clearHistory(context);
         if (otherWebview) {
-            WebViewDatabase webViewDb = WebViewDatabase.getInstance(context);
-            webViewDb.clearHttpAuthUsernamePassword();
+            WebStorage.getInstance().deleteAllData();
+            WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword();
             android.webkit.GeolocationPermissions.getInstance().clearAll();
-
-            if (webviewDir.exists()) {
-                deleteDir(new File(webviewDir, "Local Storage"));
-                deleteDir(new File(webviewDir, "Session Storage"));
-                deleteDir(new File(webviewDir, "blob_storage"));
-                deleteDir(new File(webviewDir, "Service Worker"));
-                deleteDir(new File(webviewDir, "VideoDecodeStats"));
-                deleteDir(new File(webviewDir, "Web Data"));
-                deleteDir(new File(webviewDir, "Web Data-journal"));
-            }
         }
-
         if (settings) {
-            // Alle SharedPreferences-Dateien leeren, außer die Konfiguration des Löschmenüs selbst
-            File sharedPrefsDir = new File(context.getFilesDir().getParent(), "shared_prefs");
-            if (sharedPrefsDir.exists() && sharedPrefsDir.isDirectory()) {
-                for (String file : Objects.requireNonNull(sharedPrefsDir.list())) {
-                    if (!file.equals("clear_data_settings.xml")) {
-                        context.getSharedPreferences(file.replace(".xml", ""), Context.MODE_PRIVATE)
-                                .edit().clear().apply();
-                    }
-                }
+            ProfileList sites = new ProfileList(context);
+            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+            SharedPreferences.Editor editor = prefs.edit();
+            for (String key : prefs.getAll().keySet()) {
+                if (!sites.isSitePreference(key) && !key.equals("saved_key_ok")) editor.remove(key);
             }
-        }
-
-        if (history) {
-            BrowserUnit.clearHistory(context);
+            editor.apply();
+            context.getSharedPreferences(Settings_Menu.PREF_NAME, Context.MODE_PRIVATE).edit().clear().apply();
+            MenuHelper.loadMenuList(context);
+            PreferenceManager.setDefaultValues(context, de.baumann.browser.R.xml.preference_profile_standard, true);
         }
     }
 
-    // Hilfsmethode zum rekursiven Löschen von Dateien und Ordnerstrukturen
-    private static boolean deleteDir(File dir) {
-        if (dir != null && dir.isDirectory()) {
-            String[] children = dir.list();
-            assert children != null;
-            for (String child : children) {
-                if (!deleteDir(new File(dir, child))) return false;
-            }
-            return dir.delete();
-        } else if (dir != null && dir.isFile()) {
-            return dir.delete();
-        }
-        return false;
-    }
-
-    // Prüft beim App-Beenden, ob der Auto-Delete aktiv ist und führt ihn aus
     public static void checkAndExecuteAutoDelete(Context context) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         if (prefs.getBoolean("auto_delete_exit", false)) {
@@ -152,7 +63,7 @@ public class DeleteUtils {
                     prefs.getBoolean("delete_other", false),
                     prefs.getBoolean("delete_history", false)
             );
-            Log.d("Autodelete", "Data cleared on start");
+            Log.d("Autodelete", "Data cleared on exit");
         }
     }
 }

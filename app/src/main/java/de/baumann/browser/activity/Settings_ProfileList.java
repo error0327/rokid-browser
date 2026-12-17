@@ -1,22 +1,15 @@
 package de.baumann.browser.activity;
 
-import static android.content.ContentValues.TAG;
-
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.widget.Toolbar;
-import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
-import com.google.android.material.snackbar.Snackbar;
 
 import java.util.List;
 import java.util.Objects;
@@ -28,7 +21,6 @@ import de.baumann.browser.database.RecordUnit;
 import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.HelperUtils;
 import de.baumann.browser.view.AdapterProfileList;
-import de.baumann.browser.view.CatToast;
 
 public class Settings_ProfileList extends GlassesSettingsActivity {
 
@@ -37,14 +29,6 @@ public class Settings_ProfileList extends GlassesSettingsActivity {
     private AdapterProfileList adapter;
 
     // Konstante für die Preference-Suffixe vermeidet doppelten Code
-    private static final String[] PREF_SUFFIXES = {
-            "_saveData", "_images", "_adBlock", "_trackingULS", "_location",
-            "_fingerPrintProtection", "_cookies", "_cookiesThirdParty",
-            "_deny_cookie_banners", "_javascript", "_javascriptPopUp",
-            "_saveHistory", "_camera", "_microphone", "_dom", "_night",
-            "_drm", "_desktop"
-    };
-
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -72,38 +56,19 @@ public class Settings_ProfileList extends GlassesSettingsActivity {
         action.close();
 
         adapter = new AdapterProfileList(list);
-        adapter.setOnDeleteClickListener((view, position, domain) -> {
-            Snackbar snackbarDelete = Snackbar.make(view, R.string.hint_database, Snackbar.LENGTH_SHORT);
-            HelperUtils.makeSnackbarRound(snackbarDelete);
-
-            snackbarDelete.setAction(getString(R.string.app_ok), v2 -> {
-                try {
-                    // 1. Aus der Datenbank entfernen
+        adapter.setOnDeleteClickListener((view, position, domain) ->
+                confirmDelete(getString(R.string.rokid_delete_site, domain), () -> {
                     listStandard.removeDomain(domain);
-
-                    // 2. Aktuellen Index prüfen und aus Liste entfernen
-                    int currentIndex = list.indexOf(domain);
-                    if (currentIndex != -1) {
-                        list.remove(currentIndex);
-                        adapter.notifyItemRemoved(currentIndex);
-                    }
-
-                    // 3. SharedPreferences kompakt in einer Schleife löschen
-                    SharedPreferences.Editor editor = PreferenceManager.getDefaultSharedPreferences(this).edit();
-                    for (String suffix : PREF_SUFFIXES) {
-                        editor.remove(domain + suffix);
-                    }
-                    editor.apply();
-
-                    CatToast.show(Settings_ProfileList.this, R.string.app_done, 1);
-                } catch (Exception e) {
-                    Log.i(TAG, "deleteEntry: " + e);
-                }
-            });
-            snackbarDelete.show();
-        });
-
+                    list.remove(position);
+                    adapter.notifyItemRemoved(position);
+                    updateEmptyState();
+                }));
         recyclerView.setAdapter(adapter);
+        updateEmptyState();
+    }
+
+    private void updateEmptyState() {
+        findViewById(R.id.sites_empty).setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     @Override
@@ -120,43 +85,13 @@ public class Settings_ProfileList extends GlassesSettingsActivity {
             Uri webpage = Uri.parse("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Saved-websites");
             BrowserUnit.intentURL(this, webpage);
         } else if (menuItem.getItemId() == R.id.menu_delete_list) {
-            View rootView = findViewById(R.id.rootView);
-            Snackbar snackbarDelete = Snackbar.make(rootView, R.string.hint_database, Snackbar.LENGTH_SHORT);
-            HelperUtils.makeSnackbarRound(snackbarDelete);
-            snackbarDelete.setAction(getString(R.string.app_ok), v2 -> {
-                try {
-                    // 1. SharedPreferences bereinigen
-                    SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
-                    SharedPreferences.Editor editor = sp.edit();
-
-                    for (String key : sp.getAll().keySet()) {
-                        if (key != null && key.startsWith("default")) {
-                            continue;
-                        }
-                        for (String suffix : PREF_SUFFIXES) {
-                            if (key != null && key.endsWith(suffix)) {
-                                editor.remove(key);
-                                break;
-                            }
-                        }
-                    }
-                    editor.apply();
-
-                    // 2. Datenbank leeren
-                    listStandard.clearDomains();
-
-                    // 3. Lokale Liste leeren & UI aktualisieren
-                    int oldSize = list.size();
-                    list.clear();
-                    if (adapter != null) {
-                        adapter.notifyItemRangeRemoved(0, oldSize);
-                    }
-                    CatToast.show(this, R.string.app_done, 1);
-                } catch (Exception e) {
-                    Log.i(TAG, "clearAllFromMenu: " + e);
-                }
+            if (!list.isEmpty()) confirmDelete(getString(R.string.rokid_delete_sites), () -> {
+                listStandard.clearDomains();
+                int count = list.size();
+                list.clear();
+                adapter.notifyItemRangeRemoved(0, count);
+                updateEmptyState();
             });
-            snackbarDelete.show();
             return true;
         }
         return true;

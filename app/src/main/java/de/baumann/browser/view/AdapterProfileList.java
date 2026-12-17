@@ -52,6 +52,10 @@ public class AdapterProfileList extends RecyclerView.Adapter<AdapterProfileList.
         // Favicon laden
         FaviconHelper.setFavicon(holder.itemView.getContext(), holder.itemView, domain, R.id.icon_start);
 
+        View row = holder.itemView.findViewById(R.id.item_CardViewItem);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> holder.deleteEntry.performClick());
+        holder.deleteEntry.setFocusable(false);
         holder.deleteEntry.setOnClickListener(v -> {
             if (deleteListener != null) {
                 int currentPos = holder.getBindingAdapterPosition();

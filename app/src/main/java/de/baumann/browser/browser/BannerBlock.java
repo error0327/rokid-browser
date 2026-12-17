@@ -26,7 +26,7 @@ public final class BannerBlock {
 
     private static final String TAG = "BannerBlock";
     private static final String FILE_NAME = "banners.txt";
-    private static final String RULES_URL = "https://githubusercontent.com";
+    private static final String RULES_URL = "https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/cookie-banner-rules-list/records";
     private static final int BUFFER_SIZE = 8192;
     private static final long ONE_DAY_MS = 24 * 60 * 60 * 1000L;
     private static final long THREE_DAYS_MS = 3 * ONE_DAY_MS;
@@ -55,22 +55,10 @@ public final class BannerBlock {
             return;
         }
 
-        long now = System.currentTimeMillis();
-        long lastCheckTime = sp.getLong("banner_last_check_time", 0);
-
-        if (now - lastCheckTime >= ONE_DAY_MS) {
-            File file = new File(appContext.getFilesDir(), FILE_NAME);
-            boolean shouldDownload = !file.exists()
-                    || (now - file.lastModified() > THREE_DAYS_MS && sp.getBoolean("profileStandard_adBlock", true));
-
-            if (shouldDownload) {
-                downloadBanners(appContext);
-                sp.edit().putLong("banner_last_check_time", now).apply();
-            }
-        }
-
-        if (configString.isEmpty()) {
-            loadHosts(appContext);
+        File file = new File(appContext.getFilesDir(), FILE_NAME);
+        if (configString.isEmpty()) loadHosts(appContext);
+        if (System.currentTimeMillis() - file.lastModified() > THREE_DAYS_MS) {
+            downloadBanners(appContext);
         }
     }
 
@@ -95,10 +83,12 @@ public final class BannerBlock {
         });
     }
 
-    public static void downloadBanners(final Context appContext) {
+    public static void downloadBanners(Context context) {
+        Context appContext = context.getApplicationContext();
         if (!isDownloading.compareAndSet(false, true)) return;
 
         executor.execute(() -> {
+            File pending = new File(appContext.getFilesDir(), FILE_NAME + ".tmp");
             try {
                 Log.d(TAG, "Downloading Mozilla cookie banner rules...");
                 URLConnection ucon = new URL(RULES_URL).openConnection();
@@ -108,7 +98,7 @@ public final class BannerBlock {
                 File bannerFile = new File(appContext.getFilesDir(), FILE_NAME);
                 try (InputStream is = ucon.getInputStream();
                      BufferedInputStream inStream = new BufferedInputStream(is, BUFFER_SIZE);
-                     FileOutputStream outStream = new FileOutputStream(bannerFile)) {
+                     FileOutputStream outStream = new FileOutputStream(pending)) {
                     byte[] buff = new byte[BUFFER_SIZE];
                     int len;
                     while ((len = inStream.read(buff)) != -1) {
@@ -116,11 +106,16 @@ public final class BannerBlock {
                     }
                     outStream.flush();
                 }
-                loadHosts(appContext);
+                String json = new String(Files.readAllBytes(pending.toPath()), StandardCharsets.UTF_8);
+                JSONArray data = new JSONObject(json).getJSONArray("data");
+                if (data.length() == 0) throw new java.io.IOException("Empty banner rules");
+                Files.move(pending.toPath(), bannerFile.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                configString = data.toString();
                 Log.i(TAG, "Mozilla cookie banner rules updated on storage.");
             } catch (Exception e) {
                 Log.w(TAG, "Error updating Mozilla cookie banner rules", e);
             } finally {
+                pending.delete();
                 isDownloading.set(false);
             }
         });

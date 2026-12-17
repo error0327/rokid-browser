@@ -25,6 +25,12 @@ import de.baumann.browser.view.NinjaWebView;
 
 public class Fragment_settings extends BasePreferenceFragment implements SharedPreferences.OnSharedPreferenceChangeListener {
 
+    private final androidx.activity.result.ActivityResultLauncher<Intent> clearData =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        // Rebuild cached checkbox and list values after a settings reset.
+                        if (result.getResultCode() == android.app.Activity.RESULT_OK) requireActivity().recreate();
+                    });
     private Preference sp_ad_block;
     private SharedPreferences sp;
 
@@ -60,6 +66,7 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
                     showCustomHostsDialog();
                     return false;
                 }
+                if (newValue.equals(sp.getString("ab_hosts", ""))) refreshHosts();
                 return true;
             });
         }
@@ -71,7 +78,11 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
         backup.setVisible(hasDocumentPicker(Intent.ACTION_CREATE_DOCUMENT)
                 && hasDocumentPicker(Intent.ACTION_OPEN_DOCUMENT));
         setClick("settings_data", Settings_Backup.class);
-        setClick("settings_clear", Settings_Clear.class);
+        Preference clear = Objects.requireNonNull(findPreference("settings_clear"));
+        clear.setOnPreferenceClickListener(row -> {
+            clearData.launch(new Intent(requireContext(), Settings_Clear.class));
+            return true;
+        });
         setClick("edit_standard", Settings_ProfileList.class);
     }
 
@@ -108,7 +119,8 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
         if (sp_ad_block instanceof ListPreference listPref) {
             CharSequence entry = listPref.getEntry();
             String label = (entry != null) ? entry.toString() : sp.getString("ab_hosts", "");
-            sp_ad_block.setSummary(prefix + label);
+            sp_ad_block.setSummary(AdBlock.isCurrent(sp) ? prefix + label
+                    : getString(R.string.rokid_list_pending, label));
         } else if (sp_ad_block != null) {
             sp_ad_block.setSummary(date);
         }
@@ -118,54 +130,75 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
         Context context = requireContext();
         String currentUrl = sp.getString("ab_hosts", "");
 
-        // 1. XML-Layout laden
         View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_edit_text, null);
         TextInputEditText input = dialogView.findViewById(R.id.textInput);
 
-        // 2. Eingabefeld konfigurieren
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setSingleLine(true);
         if (currentUrl.startsWith("http")) {
             input.setText(currentUrl);
-            input.setSelection(currentUrl.length()); // Setzt den Cursor ans Ende der URL
+            input.setSelection(currentUrl.length());
         }
 
-        // 3. Dialog mit dem geladenen View anzeigen
-        new MaterialAlertDialogBuilder(context)
+        input.setShowSoftInputOnFocus(false);
+        var dialog = new MaterialAlertDialogBuilder(context, R.style.RokidDialog)
                 .setTitle(sp_ad_block.getTitle())
                 .setView(dialogView)
-                .setPositiveButton(R.string.app_ok, (dialog, which) -> {
-                    if (input.getText() != null) {
-                        String customUrl = input.getText().toString().trim();
-                        if (customUrl.startsWith("http://") || customUrl.startsWith("https://")) {
-                            if (sp_ad_block instanceof ListPreference listPref) {
-                                listPref.setValue(customUrl);
-                            } else {
-                                sp.edit().putString("ab_hosts", customUrl).apply();
-                            }
-                            updateAdBlockSummary();
-                        }
-                    }
-                })
+                .setPositiveButton(R.string.app_ok, null)
                 .setNegativeButton(R.string.app_cancel, null)
                 .show();
+        dialog.getWindow().setGravity(android.view.Gravity.TOP);
+        var ok = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+        ok.setOnClickListener(v -> {
+            String url = String.valueOf(input.getText()).trim();
+            android.net.Uri uri = android.net.Uri.parse(url);
+            if (!("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
+                    || android.text.TextUtils.isEmpty(uri.getHost()) || url.contains(" ")) {
+                input.setError(getString(R.string.rokid_list_url));
+                input.post(input::performClick);
+                return;
+            }
+            if (url.equals(sp.getString("ab_hosts", ""))) refreshHosts();
+            else ((ListPreference) sp_ad_block).setValue(url);
+            dialog.dismiss();
+        });
+        input.requestFocus();
+        Runnable showKeyboard = () -> {
+            if (!dialog.isShowing()) return;
+            var info = new android.view.inputmethod.EditorInfo();
+            var connection = input.onCreateInputConnection(info);
+            if (connection == null) return;
+            var keyboard = new de.baumann.browser.view.GlassesKeyboard(input, connection, info,
+                    () -> dialog.isShowing() && input.hasFocus(), ok::performClick, null, () -> dialog.setOnKeyListener(null), () -> {});
+            dialog.setOnKeyListener((window, key, event) -> keyboard.dispatch(event));
+            dialog.setOnDismissListener(window -> keyboard.dismiss());
+            keyboard.show(0);
+        };
+        input.setOnClickListener(view -> showKeyboard.run());
+        input.post(showKeyboard);
+    }
+
+    private void refreshHosts() {
+        sp_ad_block.setSummary(R.string.rokid_list_downloading);
+        AdBlock.triggerHostsDownload(requireContext(), success -> {
+            if (!isAdded()) return;
+            if (success) updateAdBlockSummary();
+            else sp_ad_block.setSummary(R.string.rokid_list_failed);
+        });
     }
 
     @Override
     public void onSharedPreferenceChanged(final SharedPreferences sharedPreferences, String key) {
         if (key == null) return;
 
-        if ("ab_hosts".equals(key)) {
-            Context context = getActivity();
-            if (context != null) {
-                new AdBlock(context).triggerHostsDownload(context, this::updateAdBlockSummary);
-            }
-        }
+        if ("ab_hosts".equals(key) && isAdded()) refreshHosts();
+        if ("ab_active_url".equals(key)) updateAdBlockSummary();
     }
 
     @Override
     public void onResume() {
         super.onResume();
+        updateAdBlockSummary();
         Preference websiteView = findPreference("rokid_default_website_view");
         if (websiteView != null) websiteView.setSummary(defaultWebsiteViewLabel());
         Objects.requireNonNull(getPreferenceScreen().getSharedPreferences()).registerOnSharedPreferenceChangeListener(this);
