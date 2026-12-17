@@ -22,6 +22,8 @@ it. See [build and distribution instructions](BUILDING.md). Run
 
 Lens Navigator opens Google with the address bar highlighted. The line above the toolbar shows what the touchpad does next.
 
+By default, a manual exit returns you to Google on the next launch. If Android ends the browser process unexpectedly, Lens Navigator tries to restore your tabs once. If the process ends again before the restored page has been visible for 30 seconds, the next launch skips the entire saved session and opens Google. This also protects against a failing background tab. You can change the two tab startup options under **Settings → Behavior/UI**.
+
 Hold to open the [grouped menu](wiki/rokid_grouped_menu.png). A solid green bar marks the selected action. Each swipe moves one action and skips section headings. Tap to choose. The right column shows the saved favorite’s domain, current tab count, page zoom, transparency, text size and website view.
 
 | What you want to do | Touchpad controls |

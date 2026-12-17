@@ -250,6 +250,15 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private long newIcon;
     private long filterBy;
     private boolean filter;
+    private static final String RECOVERY_PENDING = "tabRecoveryPending";
+    private static final long RECOVERY_STABLE_MS = 30_000L;
+    private static boolean browserCreatedInProcess;
+    private boolean restoredOnLaunch;
+    private final Runnable finishRecovery = () -> {
+        if (!isFinishing() && !isDestroyed()) {
+            sp.edit().remove(RECOVERY_PENDING).apply();
+        }
+    };
     private boolean wasKilledBySystem;
 
     @SuppressLint("StaticFieldLeak")
@@ -533,27 +542,31 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         initOverview();
         hideSearch();
 
-        // Nur bei einem echten Neustart der Activity prüfen (nicht bei Bildschirmrotation)
-        if (savedInstanceState == null) {
-            // An explicit exit records a clean close before removing the task.
+        // Android can supply saved state when rebuilding a task in a new process.
+        // Skip the exit check only for recreation within the same process.
+        if (savedInstanceState == null || !browserCreatedInProcess) {
+            browserCreatedInProcess = true;
             wasKilledBySystem = !sp.getBoolean("wasClosedCleanly", true);
-            // Für die jetzige Sitzung auf 'false' setzen.
-            // Killt das System die App gleich, bleibt es 'false'.
             sp.edit().putBoolean("wasClosedCleanly", false).apply();
         }
 
-        // 7. Tabs aus den SharedPreferences wiederherstellen (dein bestehender Code bleibt gleich!)
-        if (shouldKeepTabs()) {
+        // An existing task can carry the old VIEW intent as well as the saved tabs.
+        // New external links are delivered separately through onNewIntent.
+        if (wasKilledBySystem && savedInstanceState != null) getIntent().setAction("");
+        if (wasKilledBySystem && sp.getBoolean(RECOVERY_PENDING, false)) {
+            // A second process death during recovery: don't start any of the
+            // suspect tabs, including background tabs, on this launch or the next.
+            sp.edit().remove(RECOVERY_PENDING).remove("openTabs").remove("restoreOnRestart").commit();
+        } else if (shouldKeepTabs()) {
             final String saveDefaultProfile = sp.getString("profile", "profileStandard");
             final List<String> savedTabs = loadOpenedTabs();
 
-            if (!savedTabs.isEmpty()) {
+            if (!savedTabs.isEmpty() && beginTabRestore()) {
+                restoredOnLaunch = true;
                 final String appName = getString(R.string.app_name);
                 for (String url : savedTabs) {
                     addAlbum(appName, url, BrowserContainer.size() < 1);
                 }
-                // A cold launcher intent must not replace the restored foreground tab.
-                if (Intent.ACTION_MAIN.equals(getIntent().getAction())) getIntent().setAction("");
             }
 
             sp.edit()
@@ -569,6 +582,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 handleGlassesBack();
             }
         });
+    }
+
+    private boolean beginTabRestore() {
+        if (!wasKilledBySystem) return true;
+        // Persist the guard before the first WebView can load a failing page.
+        // If storage is unavailable, skip automatic recovery.
+        return sp.edit().putBoolean(RECOVERY_PENDING, true).commit();
     }
 
     private boolean shouldKeepTabs() {
@@ -877,6 +897,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             triggerRebirth(context);
         }
         final Intent intent = getIntent();
+        // A singleTask relaunch may deliver MAIN again between onCreate and onResume.
+        if (restoredOnLaunch && intent != null && Intent.ACTION_MAIN.equals(intent.getAction())) {
+            intent.setAction("");
+        }
+        restoredOnLaunch = false;
         if (null != intent && null != intent.getAction() && !intent.getAction().isEmpty()) {
             dispatchIntent(intent);
             intent.setAction("");
@@ -979,13 +1004,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     @Override
     public void onDestroy() {
+        screenHandler.removeCallbacks(finishRecovery);
         if (downloadReceiver != null) unregisterReceiver(downloadReceiver);
         if (voiceSearch != null) voiceSearch.close();
         closeGlassesKeyboard();
         Context appContext = getApplicationContext();
         if (isFinishing()) DeleteUtils.checkAndExecuteAutoDelete(appContext);
 
-        if (isFinishing()) sp.edit().putBoolean("wasClosedCleanly", true).apply();
+        if (isFinishing()) sp.edit().putBoolean("wasClosedCleanly", true).remove(RECOVERY_PENDING).apply();
 
         NotificationManager nm = (NotificationManager) appContext.getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(1);
@@ -1811,6 +1837,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     public void pageStarted() {
         closeGlassesKeyboard();
+    }
+
+    public void pageVisible(NinjaWebView page) {
+        if (page == currentAlbumController && sp.getBoolean(RECOVERY_PENDING, false)
+                && !screenHandler.hasCallbacks(finishRecovery)) {
+            screenHandler.postDelayed(finishRecovery, RECOVERY_STABLE_MS);
+        }
     }
 
     private void holdBrowserControls() {
@@ -3475,7 +3508,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         closeGlassesKeyboard();
         // Rokid can terminate the process as soon as the task is removed,
         // before onDestroy or an asynchronous preference write can run.
-        SharedPreferences.Editor exit = sp.edit().putBoolean("wasClosedCleanly", true);
+        SharedPreferences.Editor exit = sp.edit().putBoolean("wasClosedCleanly", true).remove(RECOVERY_PENDING);
         if (!sp.getBoolean("sp_reloadTabs", false)) exit.remove("openTabs");
         exit.commit();
         finishAndRemoveTask();

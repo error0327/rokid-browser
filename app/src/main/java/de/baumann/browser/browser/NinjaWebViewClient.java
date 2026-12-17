@@ -152,6 +152,10 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageCommitVisible(WebView view, String url) {
         super.onPageCommitVisible(view, url);
+        if (!hasError && !"about:blank".equals(url) && ninjaWebView.isForeground()
+                && HelperUtils.getActivity(context) instanceof de.baumann.browser.activity.BrowserActivity activity) {
+            activity.pageVisible(ninjaWebView);
+        }
         // Older WebViews can still be running the previous document at onPageStarted.
         TrackingUtils.DrmWorkaround.injectFallback(view, url);
         if (view instanceof NinjaWebView) {
