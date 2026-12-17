@@ -268,6 +268,21 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     // ==========================================
     private PermissionCallback activeCallback;
 
+    private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() != RESULT_OK || result.getData() == null || ninjaWebView == null) return;
+                String key = result.getData().getStringExtra(Settings_Activity.ACTION_KEY);
+                if (key == null) return;
+                switch (key) {
+                    case "rokid_display_position" -> beginDisplayAdjustment();
+                    case "rokid_default_website_view" -> showWebsiteViewChoices();
+                    case "rokid_page_zoom" -> showPageZoom();
+                    case "rokid_voice_model" -> showVoiceModelChoices();
+                    case "rokid_timing_settings" -> showTimingSettings();
+                    case "sp_fontSize" -> showTextSizes();
+                }
+            });
+
     private final ActivityResultLauncher<String> locationLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), isGranted -> handleSystemResult(isGranted, "Standort"));
 
@@ -1557,7 +1572,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         ((TextView) findViewById(R.id.appbar_URL)).setText(term);
         hideSearch();
         selectBrowserTarget(browserTarget == BrowserTarget.FULL_PAGE ? BrowserTarget.FULL_PAGE : BrowserTarget.SCROLL);
-        String url = BrowserUnit.isURL(term) ? BrowserUnit.queryWrapper(this, term) : BrowserUnit.googleSearchUrl(term);
+        String url = BrowserUnit.queryWrapper(this, term);
         ninjaWebView.loadUrl(url);
     }
 
@@ -1806,6 +1821,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 () -> showSavedPages(false)));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_page_zoom_value, ninjaWebView.pageZoom()),
                 R.drawable.icon_web, this::showPageZoom));
+        boolean transparent = sp.getBoolean(NinjaWebView.TRANSPARENT, false);
+        actions.add(new MenuItemOverflow(getString(transparent ? R.string.rokid_transparent_on : R.string.rokid_transparent_off),
+                R.drawable.icon_night, () -> {
+                    sp.edit().putBoolean(NinjaWebView.TRANSPARENT, !transparent).apply();
+                    ninjaWebView.applyTransparency();
+                }));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_font, ninjaWebView.getSettings().getTextZoom()),
                 R.drawable.icon_font, this::showTextSizes));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_display_position),
@@ -1920,7 +1941,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         WhisperModel.Variant current = WhisperModel.selected(sp);
         List<MenuItemOverflow> choices = new ArrayList<>();
         for (WhisperModel.Variant model : WhisperModel.Variant.values()) {
-            choices.add(new MenuItemOverflow(getString(model.label), R.drawable.icon_microphone, () -> {
+            String status = WhisperModel.status(this, model, model == current, voiceSearch.isLoaded(model));
+            choices.add(new MenuItemOverflow(getString(model.label) + "\n" + status, R.drawable.icon_microphone, () -> {
+                if (!WhisperModel.isDownloaded(this, model)) {
+                    CatToast.show(this, R.string.rokid_model_on_use, 1);
+                }
                 WhisperModel.select(sp, model);
                 if (model != current) {
                     voiceSearch.stop();
@@ -1929,6 +1954,19 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }));
         }
         showChoices(getString(R.string.rokid_voice_model), choices, current.ordinal());
+        // Returning from Settings starts a fresh warm-up. Update the row in place
+        // without stealing the selection if the wearer has already moved on.
+        AlertDialog picker = dialog_overflow;
+        voiceSearch.afterPendingWork(() -> {
+            if (!picker.isShowing() || !voiceSearch.isLoaded(current)) return;
+            int index = current.ordinal();
+            String label = getString(current.label) + "\n" + WhisperModel.status(this, current, true, true);
+            MenuItemOverflow item = choices.get(index);
+            if (label.equals(item.getTitle())) return;
+            choices.set(index, new MenuItemOverflow(label, item.getIconResId(), item.getAction()));
+            RecyclerView rows = picker.findViewById(R.id.recyclerView);
+            rows.getAdapter().notifyItemChanged(index);
+        });
     }
 
     private void showWebsiteViewChoices() {
@@ -2024,7 +2062,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         if (type != null && (type.startsWith("text/") || type.equals("application/json")
                                 || type.equals("application/xml"))) {
-                            open.setClass(this, BrowserActivity.class);
+                            // Open local text in this tab stack without a second activity launch.
+                            dispatchIntent(open);
+                            return;
                         }
                         try {
                             startActivity(open);
@@ -2511,7 +2551,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case "menu_save_pdf" -> R.drawable.icon_file;
             case "menu_save_as" -> R.drawable.icon_menu_save;
             case "menu_shareOpenWith" -> R.drawable.icon_share_open_with;
-            case "menu_sc" -> R.drawable.icon_home;
             case "menu_download" -> R.drawable.icon_download;
             case "menu_quit" -> R.drawable.icon_close;
             case "setting_label" -> R.drawable.icon_settings;
@@ -2658,6 +2697,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }
         });
 
+        // Existing installations may have saved these actions in their menu JSON.
+        selectedItemsList.removeIf(item -> "menu_sc".equals(item.getTitle())
+                || ("menu_save_pdf".equals(item.getTitle())
+                && !getPackageManager().hasSystemFeature(PackageManager.FEATURE_PRINTING)));
         for (final MenuItemOverflow item : selectedItemsList) {
             // Nutzt jetzt die sprachsicheren XML-Ressourcen-Keys statt übersetzter Texte
             final int iconRes = getIconByResourceKey(item.getTitle());
@@ -2745,12 +2788,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 dialog_overflow.cancel();
                 openWith(url);
                 hideOverview();
-            } else if (resId == R.drawable.icon_home) {
-                dialog_overflow.cancel();
-                if (!HelperUtils.createShortcut(context, title, url)) {
-                    CatToast.show(this, R.string.rokid_shortcut_unavailable, 1);
-                }
-                hideOverview();
             } else if (resId == R.drawable.icon_search_site) {
                 searchOnSite();
                 dialog_overflow.cancel();
@@ -2758,7 +2795,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 dialog_overflow.cancel();
                 showDownloads();
             } else if (resId == R.drawable.icon_settings) {
-                startActivity(new Intent(this, Settings_Activity.class));
+                settingsLauncher.launch(new Intent(this, Settings_Activity.class));
                 dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_restart) {
                 dialog_overflow.cancel();
@@ -2972,7 +3009,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         final CheckBox checkbox_camera = dialogView.findViewById(R.id.checkbox_camera);
         final CheckBox checkbox_mic = dialogView.findViewById(R.id.checkbox_mic);
         final CheckBox checkbox_dom = dialogView.findViewById(R.id.checkbox_dom);
-        final CheckBox checkbox_desktop = dialogView.findViewById(R.id.checkbox_desktop);
         final CheckBox checkbox_nightView = dialogView.findViewById(R.id.checkbox_nightView);
         final CheckBox checkbox_saveData = dialogView.findViewById(R.id.checkbox_saveData);
         final CheckBox checkbox_location = dialogView.findViewById(R.id.checkbox_location);
@@ -2987,8 +3023,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         setupProfileCheckbox(checkbox_mic, "_microphone", false, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_camera, "_camera", false, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_dom, "_dom", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_desktop, "_desktop", sp.getBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false),
-                profile, url, buttonProfile);
 
         setupProfileCheckbox(checkbox_cookiesBanner, "_deny_cookie_banners", true, profile, url, buttonProfile);
         setupProfileCheckbox(checkbox_fingerPrint, "_fingerPrintProtection", true, profile, url, buttonProfile);
@@ -3030,7 +3064,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     .putBoolean(domain + "_microphone", checkbox_mic.isChecked())
                     .putBoolean(domain + "_dom", checkbox_dom.isChecked())
                     .putBoolean(domain + "_night", checkbox_nightView.isChecked())
-                    .putBoolean(domain + "_desktop", checkbox_desktop.isChecked())
                     .putBoolean(domain + "_drm", checkbox_drm.isChecked())
                     .apply();
 
@@ -3073,7 +3106,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         dialogView.findViewById(R.id.ib_settings).setOnClickListener(view -> {
             if (null != ninjaWebView) {
                 dialogFastToggle.cancel();
-                startActivity(new Intent(this, Settings_Activity.class));
+                settingsLauncher.launch(new Intent(this, Settings_Activity.class));
             }
         });
 
@@ -3450,7 +3483,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 break;
             case "25":
                 final Intent settings = new Intent(context, Settings_Activity.class);
-                startActivity(settings);
+                settingsLauncher.launch(settings);
                 break;
             case "26":
                 exitBrowser();
@@ -3623,7 +3656,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     final String escapedContent = formattedContent.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
                     final String htmlWrapper = "<html><head>"
                             + "<meta name='viewport' content='width=device-width, initial-scale=1.0'>"
-                            + "<title>" + fileName + "</title>"
+                            + "<title>" + TextUtils.htmlEncode(fileName) + "</title>"
                             + "<style>"
                             + "  body { margin: 0; padding: 15px; background: #fafafa; font-family: sans-serif; color: #333; }"
                             + "  .file-info { background: #eaeaea; padding: 10px; border-radius: 5px; font-size: 12px; margin-bottom: 15px; border-left: 4px solid #007bb6; word-break: break-all; }"
@@ -3631,22 +3664,23 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                             + "  pre, code { font-family: monospace !important; font-size: 13px !important; white-space: pre-wrap !important; word-wrap: break-word !important; }"
                             + "</style></head><body>"
                             + "<div class='file-info'>"
-                            + "  <b>Datei:</b> " + fileName + "<br/>"
-                            + "  <b>Pfad:</b> " + displayPath
+                            + "  <b>File</b> " + TextUtils.htmlEncode(fileName) + "<br/>"
+                            + "  <b>Path</b> " + TextUtils.htmlEncode(displayPath)
                             + "</div>"
                             + "<pre class='" + langClass + "'><code class='" + langClass + "'>"
                             + escapedContent
                             + "</code></pre>"
                             + "</body></html>";
 
-                    addAlbum(fileName, virtualFileUrl, true);
+                    // Only render the escaped preview. Loading the content URI first can
+                    // race the generated document or trigger a second download.
+                    addAlbum(fileName, "about:blank", true);
                     ninjaWebView.getSettings().setDefaultTextEncodingName("utf-8");
                     ninjaWebView.loadDataWithBaseURL(virtualFileUrl, htmlWrapper, "text/html", "UTF-8", null);
                 }
             } else {
                 getIntent().setAction("");
-                addAlbum(null, Objects.requireNonNull(getIntent().getData()).toString(), true);
-                BrowserUnit.openInBackground(activity, ninjaWebView);
+                CatToast.show(this, R.string.rokid_no_file_viewer, 1);
             }
         } else if ("postLink".equals(action)) {
             if (1 > BrowserContainer.size()) {
@@ -3671,8 +3705,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         } else if (1 > BrowserContainer.size()) {
             addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "about:blank"), true);
         }
-
-        if (sp.getBoolean("start_overview", false)) showOverview();
     }
 
     private void openGoogleHome() {

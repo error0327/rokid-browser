@@ -7,7 +7,6 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import androidx.activity.EdgeToEdge;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 
 import java.util.Objects;
@@ -17,13 +16,13 @@ import de.baumann.browser.fragment.Fragment_settings_Backup;
 import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.HelperUtils;
 
-public class Settings_Backup extends AppCompatActivity {
+public class Settings_Backup extends GlassesSettingsActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        HelperUtils.initTheme(this);
+        setTheme(R.style.LensBrowser);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_settings);
 

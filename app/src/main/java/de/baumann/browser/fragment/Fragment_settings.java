@@ -1,20 +1,15 @@
 package de.baumann.browser.fragment;
 
-import static android.content.ContentValues.TAG;
-
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.InputType;
-import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 
-import androidx.preference.EditTextPreference;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
-import androidx.preference.PreferenceGroup;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -39,22 +34,23 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
         Context context = requireContext();
         sp = PreferenceManager.getDefaultSharedPreferences(context);
 
-        initSummary(getPreferenceScreen());
-        updateStartTabIcon("start_tab", sp);
-        Preference websiteView = findPreference("rokid_default_website_view");
-        websiteView.setSummary(defaultWebsiteViewLabel());
-        websiteView.setOnPreferenceClickListener(preference -> {
-            String[] views = {getString(R.string.rokid_website_view_mobile), getString(R.string.rokid_website_view_desktop)};
-            new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.rokid_default_website_view)
-                    .setSingleChoiceItems(views, desktopByDefault() ? 1 : 0, (dialog, choice) -> {
-                        sp.edit().putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, choice == 1).apply();
-                        preference.setSummary(defaultWebsiteViewLabel());
-                        dialog.dismiss();
-                    })
-                    .show();
-            return true;
-        });
+        // Return to the same glasses controls the page menu uses.
+        for (String key : new String[]{"rokid_default_website_view", "rokid_display_position",
+                "rokid_page_zoom", "sp_fontSize", "rokid_voice_model", "rokid_timing_settings"}) {
+            Preference row = Objects.requireNonNull(findPreference(key));
+            row.setOnPreferenceClickListener(pref -> {
+                requireActivity().setResult(android.app.Activity.RESULT_OK,
+                        new Intent().putExtra(Settings_Activity.ACTION_KEY, key));
+                requireActivity().finish();
+                return true;
+            });
+        }
+        Preference zoom = Objects.requireNonNull(findPreference("rokid_page_zoom"));
+        zoom.setSummary(sp.getInt(NinjaWebView.PAGE_ZOOM, 100) + "%");
+        Preference font = Objects.requireNonNull(findPreference("sp_fontSize"));
+        font.setSummary(sp.getString("sp_fontSize", "100") + "%");
+        Preference model = Objects.requireNonNull(findPreference("rokid_voice_model"));
+        model.setSummary(de.baumann.browser.unit.WhisperModel.selected(sp).label);
 
         sp_ad_block = findPreference("ab_hosts");
         if (sp_ad_block instanceof ListPreference listPref) {
@@ -71,11 +67,21 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
         setClick("rokid_about", AboutActivity.class);
         setClick("settings_profile", Settings_Profile.class);
         setClick("settings_menu", Settings_Menu.class);
-        setClick("settings_filter", Settings_Filter.class);
+        Preference backup = Objects.requireNonNull(findPreference("settings_data"));
+        backup.setVisible(hasDocumentPicker(Intent.ACTION_CREATE_DOCUMENT)
+                && hasDocumentPicker(Intent.ACTION_OPEN_DOCUMENT));
         setClick("settings_data", Settings_Backup.class);
-        setClick("settings_gesture", Settings_Gesture.class);
         setClick("settings_clear", Settings_Clear.class);
         setClick("edit_standard", Settings_ProfileList.class);
+    }
+
+    private boolean hasDocumentPicker(String action) {
+        var manager = requireContext().getPackageManager();
+        for (String type : new String[]{"application/zip", "text/html"}) {
+            Intent intent = new Intent(action).addCategory(Intent.CATEGORY_OPENABLE).setType(type);
+            if (intent.resolveActivity(manager) == null) return false;
+        }
+        return true;
     }
 
     private boolean desktopByDefault() {
@@ -92,61 +98,6 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
             startActivity(new Intent(getActivity(), cls));
             return false;
         });
-    }
-
-    private void initSummary(Preference p) {
-        if (p instanceof PreferenceGroup pGrp) {
-            for (int i = 0; i < pGrp.getPreferenceCount(); i++) {
-                initSummary(pGrp.getPreference(i));
-            }
-        } else {
-            try { updatePrefSummary(p); }
-            catch (Exception e) { Log.i(TAG, "Settings:" + e); }
-        }
-    }
-
-    private void updatePrefSummary(Preference p) {
-        if (p == null) return;
-
-        if (p instanceof EditTextPreference) {
-            p.setSummaryProvider(pref -> {
-                String text = ((EditTextPreference) pref).getText();
-                if ("urlForPosting".equals(pref.getKey()) && (text == null || text.trim().isEmpty())) {
-                    return getString(R.string.dialog_postOnWebsiteHint);
-                }
-                return (text == null || text.trim().isEmpty()) ? getString(R.string.toast_input_empty) : text;
-            });
-        }
-
-        if (p instanceof ListPreference listPref) {
-            if (p.getSummaryProvider() == null) p.setSummary(listPref.getEntry());
-
-            if ("ab_hosts".equals(p.getKey())) {
-                updateAdBlockSummary();
-            }
-        }
-
-        ListPreference theme = findPreference("sp_theme");
-        if (theme != null) theme.setEnabled(sp.getBoolean("useDynamicColor", false));
-
-        ListPreference sp_search_engine = findPreference("sp_search_engine");
-        if (sp_search_engine != null) {
-            sp_search_engine.setEnabled(!sp.getBoolean("searchEngineSwitch", false));
-        }
-    }
-
-    private void updateStartTabIcon(String key, SharedPreferences sharedPreferences) {
-        if (!"start_tab".equals(key)) return;
-
-        Preference myPref = findPreference(key);
-        if (myPref != null) {
-            int iconRes = switch (sharedPreferences.getString(key, "3")) {
-                case "4" -> R.drawable.icon_history;
-                case "5" -> R.drawable.icon_tab;
-                default  -> R.drawable.icon_bookmark;
-            };
-            myPref.setIcon(iconRes);
-        }
     }
 
     private void updateAdBlockSummary() {
@@ -203,20 +154,6 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
     @Override
     public void onSharedPreferenceChanged(final SharedPreferences sharedPreferences, String key) {
         if (key == null) return;
-
-        updatePrefSummary(findPreference(key));
-        updateStartTabIcon(key, sharedPreferences);
-
-        if ("sp_theme".equals(key) || "useDynamicColor".equals(key)) {
-            sp.edit().putInt("restart_changed", 1).apply();
-        }
-
-        if ("searchEngineSwitch".equals(key)) {
-            ListPreference searchPref = findPreference("sp_search_engine");
-            if (searchPref != null) {
-                searchPref.setEnabled(!sharedPreferences.getBoolean(key, false));
-            }
-        }
 
         if ("ab_hosts".equals(key)) {
             Context context = getActivity();

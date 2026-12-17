@@ -3,6 +3,8 @@ param(
     [switch]$UpdateScreenshots,
     [switch]$NavigationOnly,
     [switch]$MenuOnly,
+    [switch]$RenderingOnly,
+    [switch]$SettingsOnly,
     [switch]$LicensesOnly,
     [switch]$VoiceOnly,
     [switch]$VerifyOfflineVoice
@@ -35,6 +37,7 @@ function Confirm-Preview {
 
 $started = $null
 $originalAirplaneMode = $null
+$enabledWifi = $false
 Push-Location $repo
 try {
     $env:ANDROID_HOME = $sdk
@@ -65,13 +68,15 @@ try {
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install --user 0 -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
-    if ($VerifyOfflineVoice -or $MenuOnly) {
+    if ($VerifyOfflineVoice -or $MenuOnly -or $RenderingOnly) {
         $originalAirplaneMode = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
         if ($originalAirplaneMode -notin @('enabled', 'disabled')) {
             throw 'Could not determine the preview airplane mode state.'
         }
         & $adb -s $serial shell cmd connectivity airplane-mode disable
         if ($LASTEXITCODE) { throw 'Could not turn off airplane mode for the online checks.' }
+        $enabledWifi = [bool](& $adb -s $serial shell cmd wifi status | Select-String 'Wifi is disabled')
+        if ($enabledWifi) { & $adb -s $serial shell svc wifi enable }
         $online = $false
         for ($attempt = 0; $attempt -lt 20; $attempt++) {
             $online = [bool](& $adb -s $serial shell dumpsys connectivity | Select-String 'Active default network: \d+')
@@ -80,11 +85,13 @@ try {
         }
         if (!$online) { throw 'The preview did not connect for the online checks.' }
     }
-    $modes = if ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($MenuOnly) { @('Menu') } else { @('Navigation', 'Smoke') }
+    $modes = if ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($RenderingOnly) { @('Rendering') } elseif ($SettingsOnly) { @('Settings') } elseif ($MenuOnly) { @('Settings', 'Menu') } else { @('Navigation', 'Smoke') }
     foreach ($mode in $modes) {
         $instrumentArgs = @()
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
+        if ($mode -eq 'Rendering') { $instrumentArgs += @('-e', 'renderingOnly', 'true') }
+        if ($mode -eq 'Settings') { $instrumentArgs += @('-e', 'settingsOnly', 'true') }
         if ($mode -eq 'Menu') { $instrumentArgs += @('-e', 'menuOnly', 'true') }
         if ($mode -eq 'Voice') { $instrumentArgs += @('-e', 'voiceOnly', 'true') }
         if ($mode -eq 'Licenses') { $instrumentArgs += @('-e', 'licensesOnly', 'true') }
@@ -109,7 +116,7 @@ try {
             Start-Sleep -Seconds 1
         }
         if (!$offline) { throw 'The preview still has a default network.' }
-        $result = & $adb -s $serial shell am instrument -w -e offlineVoiceOnly true dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
+        $result = & $adb -s $serial shell am instrument --user 0 -w -e offlineVoiceOnly true dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
         $result | Write-Output
         if ($LASTEXITCODE -or -not ($result -match '^PASS:')) { throw 'Offline voice check failed.' }
     }
@@ -129,6 +136,7 @@ try {
 } finally {
     if ($started) {
         if (Confirm-Preview) {
+            if ($enabledWifi) { & $adb -s $serial shell svc wifi disable }
             if ($originalAirplaneMode -in @('enabled', 'disabled')) {
                 $restoreAirplane = if ($originalAirplaneMode -eq 'enabled') { 'enable' } else { 'disable' }
                 & $adb -s $serial shell cmd connectivity airplane-mode $restoreAirplane
@@ -137,13 +145,20 @@ try {
                 $cleanup = if ($LicensesOnly) { $screenshots } else { $screenshots + $downloadScreenshot }
                 foreach ($name in $cleanup) { & $adb -s $serial shell rm -f "$screenshotDir/$name" }
             }
-            & $adb -s $serial emu kill
+            $otherApp = & $adb -s $serial shell dumpsys activity processes |
+                Select-String 'ActiveInstrumentation\{' | Where-Object { $_ -notmatch 'dev\.rokid\.browser\.test/' }
+            if ($otherApp) {
+                Write-Output "Leaving $avd running for another instrumentation session."
+                $started = $null
+            } else {
+                & $adb -s $serial emu kill
+            }
         }
-        for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        for ($attempt = 0; $started -and $attempt -lt 30; $attempt++) {
             if (!(Get-PreviewProcesses)) { break }
             Start-Sleep -Seconds 1
         }
-        if (Get-PreviewProcesses) {
+        if (!$started) { Write-Output "Shared preview still in use." } elseif (Get-PreviewProcesses) {
             Write-Warning "The $avd process is still running. Inspect serial $serial before using it again."
         } else {
             Write-Output "$avd stopped. Its saved disk was preserved."

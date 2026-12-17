@@ -11,7 +11,6 @@ import android.view.MenuItem;
 import android.view.View;
 
 import androidx.activity.EdgeToEdge;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -31,7 +30,7 @@ import de.baumann.browser.unit.HelperUtils;
 import de.baumann.browser.view.AdapterProfileList;
 import de.baumann.browser.view.CatToast;
 
-public class Settings_ProfileList extends AppCompatActivity {
+public class Settings_ProfileList extends GlassesSettingsActivity {
 
     private List<String> list;
     private ProfileList listStandard;
@@ -49,7 +48,7 @@ public class Settings_ProfileList extends AppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        HelperUtils.initTheme(this);
+        setTheme(R.style.LensBrowser);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_settings_menu);
 

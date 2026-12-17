@@ -28,12 +28,6 @@
             android:key="profileStandard_night"
             android:title="@string/menu_nightView" />
 
-        <CheckBoxPreference
-            android:defaultValue="false"
-            android:icon="@drawable/icon_desktop"
-            android:key="profileStandard_desktop"
-            android:title="@string/menu_desktopView" />
-
     </PreferenceCategory>
 
     <!-- 4. Cookies & site data -->

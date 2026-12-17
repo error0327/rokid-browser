@@ -28,9 +28,11 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Add a domain ending | Open **Tools** and tap **`.com`** or **`.co.`**. The keyboard inserts it at the cursor and stays open so you can type the country code or choose **Go**. |
 | Dictate a search | Swipe forward from the address bar to the microphone and tap. Speak, pause, review the text and choose **Go**. |
 | Dictate into a website | Open a text field. From the first keyboard group, swipe backward once to **Mic** and tap. Speak in English and pause to insert the transcript at the cursor. |
-| Choose a voice model | Hold to open the browser menu, then choose **Voice model**. **Fast English** is the default. **Whisper Small** and **Whisper Turbo** are also available. |
+| Choose a voice model | Hold to open the browser menu, then choose **Voice model**. **Fast English** is the default. **Active** means the model is loaded, and a check mark indicates a selected model that is still loading or needs downloading. The second line shows whether each model is downloaded, partial or missing. Missing models download when first used. |
 | Change the timeouts | Hold and choose **Timing settings**. **Screen timeout** can blank the browser after 5, 10, 15, 20, 30, 45, or 60 seconds. Tap or swipe to return to your page. Choose **Keep awake** for continuous display or **Device default** to use the glasses’ screen timeout. **Voice search timeout** gives you time to start speaking and caps the length of your query. |
-| Set the default website view | In **Settings → Default website view**, choose **Mobile** or **Desktop**. The same selector is available directly from the glasses menu. |
+| Switch website layout | In **Menu → Default website view** or **Settings**, choose **Mobile** or **Desktop**. This reloads the current page and applies to new pages and tabs as you return to them. |
+| See through page backgrounds | Choose **Transparent mode** in the menu or Settings. On pages with JavaScript enabled, ordinary page backgrounds go black (unlit) and text turns bright. Switch it off to restore the page without reloading. Pictures, video, embedded frames and custom drawings can still contain white. |
+| Change the search engine | In **Settings → Search engine**, swipe to the provider and tap. This applies to address-bar searches including reviewed dictation. The home page remains Google. |
 | Read in full screen | Choose **Full screen** on the toolbar. The head-controlled pointer appears automatically. Swipe forward to scroll down half a screen or backward to scroll up. With the toolbar set to auto-hide, searches and URLs opened with **Go** also start in full screen with the pointer ready. |
 | Return to the toolbar or exit | Double-tap in full screen to show the toolbar with **Menu** selected. Tap once to open the menu. Double-tap on the toolbar to exit the browser. |
 | Change the page size | Hold and choose **Page zoom**. Choose 75% or 50% for more content, 100% for the default, or 120% or 150% for a larger view. **Text size** adjusts only the lettering. |
@@ -42,14 +44,17 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Save and reopen a download | Choose **Save as …**, then use **Go** on the keyboard to confirm the name and extension. **Open downloads** lists completed Lens Navigator downloads on glasses without an Android Downloads screen. |
 | Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
 
-The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**, **Full screen**. A connected mouse can also click the page directly. The first time you use a voice model, Lens Navigator shows the download progress. Fast English uses an 82 MB Whisper Base English model. Downloads of Whisper Small (190 MB) and Whisper Turbo (574 MB) from earlier versions are available in the voice model menu. Verified models stay on the glasses across restarts and updates for offline English dictation. Lens Navigator loads the downloaded model in the background when you open the browser and reuses it across requests. A search is sent to Google when you choose **Go**.
+The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**, **Full screen**. A connected mouse can also click the page directly. The first time you use a voice model, Lens Navigator shows the download progress. Fast English uses an 82 MB Whisper Base English model. Downloads of Whisper Small (190 MB) and Whisper Turbo (574 MB) from earlier versions are available in the voice model menu. Verified models stay on the glasses across restarts and updates for offline English dictation. Lens Navigator loads the downloaded model in the background when you open the browser and reuses it across requests. A search is sent to your chosen provider when you choose **Go**.
 
 [View Timing settings on the Rokid display](wiki/rokid_timing_settings.png).
 [View mouse mode on the Rokid display](wiki/rokid_mouse_mode.png).
 [View the keyboard with the mouse pointer hidden](wiki/rokid_mouse_keyboard.png).
 [View the website keyboard with its microphone](wiki/rokid_website_dictation.png).
 [View the default website view selector](wiki/rokid_default_website_view.png).
+[View the model status on the glasses](wiki/rokid_voice_status.png).
 [View the first-use model download](wiki/rokid_model_download.png).
+
+See the [menu and display verification plan](tasks/menu-audit.md) for the zoom measurements, device checks and limitations.
 
 ## Build
 

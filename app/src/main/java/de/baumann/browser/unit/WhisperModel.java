@@ -77,6 +77,21 @@ public final class WhisperModel {
         preferences.edit().putString(PREFERENCE, variant.name()).apply();
     }
 
+    public static boolean isDownloaded(Context context, Variant variant) {
+        return new WhisperModel(context, variant).installed() != null;
+    }
+
+    public static String status(Context context, Variant variant, boolean selected, boolean loaded) {
+        WhisperModel model = new WhisperModel(context, variant);
+        boolean saved = model.installed() != null;
+        if (selected && saved && loaded) return context.getString(R.string.rokid_model_active);
+        long bytes = model.partial.length();
+        String state = saved ? context.getString(R.string.rokid_model_saved)
+                : bytes > 0 ? context.getString(R.string.rokid_model_partial, 100 * bytes / variant.sizeBytes)
+                : context.getString(R.string.rokid_model_missing);
+        return selected ? context.getString(R.string.rokid_model_selected, state) : state;
+    }
+
     File installed() {
         // Only a verified file is ever published at this path.
         return model.isFile() && model.length() == variant.sizeBytes ? model : null;

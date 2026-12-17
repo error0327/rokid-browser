@@ -96,37 +96,18 @@ public class BrowserUnit {
             return query;
         } else {
             SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
-            String customSearchEngine = sp.getString("sp_search_engine_custom", "");
-            String customSearches = sp.getString("sp_search_customSearches", "");
-            //Override UserAgent if own UserAgent is defined
-            if (!sp.contains("searchEngineSwitch")) {
-                //if new switch_text_preference has never been used initialize the switch
-                if (customSearchEngine.isEmpty()) {
-                    sp.edit().putBoolean("searchEngineSwitch", false).apply();
-                } else {
-                    sp.edit().putBoolean("searchEngineSwitch", true).apply();
-                }
-            }
-
-            String legacyQuery = query.replace("&", "%26").replace("#", "");
-            if (!customSearches.isEmpty()) {
-                return customSearches + legacyQuery;
-            } else if (sp.getBoolean("searchEngineSwitch", false)) {
-                //if new switch_text_preference has never been used initialize the switch
-                return customSearchEngine + legacyQuery;
-            } else {
-                final int i = Integer.parseInt(Objects.requireNonNull(sp.getString("sp_search_engine", "0")));
-                return switch (i) {
-                    case 0 -> googleSearchUrl(query);
-                    case 11 -> "https://startpage.com/do/search?query=" + legacyQuery;
-                    case 1 -> "https://startpage.com/do/search?lui=deu&language=deutsch&query=" + legacyQuery;
-                    case 4 -> "https://duckduckgo.com/?q=" + legacyQuery;
-                    case 6 -> "https://searx.be/?q=" + legacyQuery;
-                    case 7 -> "https://www.qwant.com/?q=" + legacyQuery;
-                    case 8 -> "https://www.ecosia.org/search?q=" + legacyQuery;
-                    default -> "https://www.mojeek.com/search?q=" + legacyQuery;
-                };
-            }
+            String encodedQuery = Uri.encode(query);
+            int engine = Integer.parseInt(Objects.requireNonNull(sp.getString("sp_search_engine", "0")));
+            return switch (engine) {
+                case 11 -> "https://startpage.com/do/search?query=" + encodedQuery;
+                case 1 -> "https://startpage.com/do/search?lui=deu&language=deutsch&query=" + encodedQuery;
+                case 4 -> "https://duckduckgo.com/?q=" + encodedQuery;
+                case 6 -> "https://searx.be/?q=" + encodedQuery;
+                case 7 -> "https://www.qwant.com/?q=" + encodedQuery;
+                case 8 -> "https://www.ecosia.org/search?q=" + encodedQuery;
+                case 10 -> "https://www.mojeek.com/search?q=" + encodedQuery;
+                default -> googleSearchUrl(query);
+            };
         }
     }
 

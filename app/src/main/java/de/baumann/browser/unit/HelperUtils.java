@@ -26,8 +26,6 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.ShortcutInfo;
-import android.content.pm.ShortcutManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -40,7 +38,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.text.Spannable;
 import android.text.SpannableString;
@@ -164,41 +161,6 @@ public class HelperUtils {
         } catch (Exception e) {
             return "";
         }
-    }
-
-    public static boolean createShortcut(Context context, String title, String url) {
-        if (context == null || TextUtils.isEmpty(url)) return false;
-
-        ShortcutManager shortcutManager = context.getSystemService(ShortcutManager.class);
-        if (shortcutManager == null || !shortcutManager.isRequestPinShortcutSupported()) return false;
-
-        Icon icon = null;
-        try (FaviconHelper faviconHelper = new FaviconHelper(context)) {
-            Bitmap favicon = faviconHelper.getFavicon(url);
-            if (favicon != null && !favicon.isRecycled()) {
-                icon = Icon.createWithBitmap(favicon);
-            }
-        } catch (Exception e) {
-            Log.e("FOSS Browser", "Shortcut-Icon Fehler: " + e.getMessage());
-        }
-
-        if (icon == null) {
-            int appIconResId = context.getApplicationInfo().icon;
-            icon = Icon.createWithResource(context, appIconResId != 0 ? appIconResId : android.R.drawable.sym_def_app_icon);
-        }
-
-        Intent shortcutIntent = new Intent(context, BrowserActivity.class)
-                .setAction(Intent.ACTION_VIEW)
-                .setData(Uri.parse(url));
-        String label = TextUtils.isEmpty(title) ? url : title;
-        ShortcutInfo pinShortcutInfo = new ShortcutInfo.Builder(context, url)
-                .setShortLabel(label)
-                .setLongLabel(label)
-                .setIcon(icon)
-                .setIntent(shortcutIntent)
-                .build();
-
-        return shortcutManager.requestPinShortcut(pinShortcutInfo, null);
     }
 
     public static void setHighlightedText(@NonNull TextView tv, @NonNull String textToHighlight, boolean showContextSnippet) {

@@ -49,7 +49,6 @@ public class MenuHelper {
         MENU_REGISTRY.put("menu_save_pdf", new MenuMeta(R.string.menu_save_pdf, R.drawable.icon_file));
         MENU_REGISTRY.put("menu_save_as", new MenuMeta(R.string.menu_save_as, R.drawable.icon_menu_save));
         MENU_REGISTRY.put("menu_shareOpenWith", new MenuMeta(R.string.menu_shareOpenWith, R.drawable.icon_share_open_with));
-        MENU_REGISTRY.put("menu_sc", new MenuMeta(R.string.menu_sc, R.drawable.icon_home));
         MENU_REGISTRY.put("menu_download", new MenuMeta(R.string.menu_download, R.drawable.icon_download));
         MENU_REGISTRY.put("setting_label", new MenuMeta(R.string.setting_label, R.drawable.icon_settings));
         MENU_REGISTRY.put("menu_restart", new MenuMeta(R.string.menu_restart, R.drawable.icon_restart));
@@ -112,6 +111,9 @@ public class MenuHelper {
             saveMenuList(context, list);
         }
 
+        if (!context.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
+            list.removeIf(item -> "menu_save_pdf".equals(item.getTitle()));
+        }
         return list;
     }
 

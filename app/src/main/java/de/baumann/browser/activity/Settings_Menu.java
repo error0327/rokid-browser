@@ -7,7 +7,6 @@ import android.view.View;
 
 import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -24,7 +23,7 @@ import de.baumann.browser.unit.MenuHelper;
 import de.baumann.browser.view.AdapterMenuSettings;
 import de.baumann.browser.view.MenuItemOverflow;
 
-public class Settings_Menu extends AppCompatActivity {
+public class Settings_Menu extends GlassesSettingsActivity {
 
     private List<MenuItemOverflow> masterList;
     private AdapterMenuSettings adapter;
@@ -35,7 +34,7 @@ public class Settings_Menu extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        HelperUtils.initTheme(this);
+        setTheme(R.style.LensBrowser);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_settings_menu);
 

@@ -112,6 +112,7 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
+        if (sp.getBoolean(NinjaWebView.TRANSPARENT, false)) ninjaWebView.applyTransparency();
         ninjaWebView.fitWideDocument();
 
         if (ninjaWebView.isForeground()) ninjaWebView.invalidate();
@@ -151,6 +152,7 @@ public class NinjaWebViewClient extends WebViewClient {
     public void onPageCommitVisible(WebView view, String url) {
         super.onPageCommitVisible(view, url);
         if (view instanceof NinjaWebView) {
+            if (sp.getBoolean(NinjaWebView.TRANSPARENT, false)) ninjaWebView.applyTransparency();
             ((NinjaWebView) view).applyCustomSelectionStyle();
         }
     }

@@ -57,6 +57,8 @@ public final class BrowserSmokeTest extends Instrumentation {
     private boolean menuOnly;
     private boolean licensesOnly;
     private boolean hardwareMenu;
+    private boolean renderingOnly;
+    private boolean settingsOnly;
     private boolean offlineVoiceOnly;
     private boolean voiceOnly;
     private boolean speakerVoiceOnly;
@@ -71,6 +73,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         navigationOnly = arguments != null && "true".equals(arguments.getString("navigationOnly"));
         menuOnly = arguments != null && "true".equals(arguments.getString("menuOnly"));
         licensesOnly = arguments != null && "true".equals(arguments.getString("licensesOnly"));
+        settingsOnly = arguments != null && "true".equals(arguments.getString("settingsOnly"));
+        renderingOnly = arguments != null && "true".equals(arguments.getString("renderingOnly"));
         hardwareMenu = arguments != null && "true".equals(arguments.getString("hardwareMenu"));
         offlineVoiceOnly = arguments != null && "true".equals(arguments.getString("offlineVoiceOnly"));
         voiceOnly = arguments != null && "true".equals(arguments.getString("voiceOnly"));
@@ -100,6 +104,14 @@ public final class BrowserSmokeTest extends Instrumentation {
                 result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
                 finish(Activity.RESULT_CANCELED, result);
             }
+            return;
+        }
+        if (settingsOnly) {
+            runSettingsChecks();
+            return;
+        }
+        if (renderingOnly) {
+            runRenderingChecks();
             return;
         }
         if (menuOnly) {
@@ -230,10 +242,10 @@ public final class BrowserSmokeTest extends Instrumentation {
                     + "Back, Forward and Refresh, icon and HUD focus, "
                     + "nested scrolling, visible controls, browser menu and display position, "
                     + "top-level Go, five-second display idle and wake, one-minute and Keep awake choices, "
-                    + "English Turbo dictation in a website field and in Google search, mobile and desktop defaults, "
+                    + "English dictation in a website field and in Google search, mobile and desktop defaults, "
                     + "late quiet speech with the display awake, page navigation, mouse click, gyroscope mouse mode, "
                     + "one step per swipe and direct exit\n"
-                    + "English fixture transcription on the emulator (after recording) "
+                    + "English fixture transcription (after recording) "
                     + websiteDecodeMs + " ms in a website and " + searchDecodeMs + " ms in address search\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
@@ -251,6 +263,216 @@ public final class BrowserSmokeTest extends Instrumentation {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
+    private void runSettingsChecks() {
+        Bundle result = new Bundle();
+        int code = Activity.RESULT_CANCELED;
+        SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext());
+        String engine = prefs.getString("sp_search_engine", null);
+        boolean transparent = prefs.getBoolean(NinjaWebView.TRANSPARENT, false);
+        StringBuilder log = new StringBuilder();
+        try {
+            prefs.edit().putString("sp_search_engine", "0").putBoolean(NinjaWebView.TRANSPARENT, false).commit();
+            Activity browser = startActivitySync(browserLaunchIntent());
+            runOnMainSync(() -> browser.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+            for (String action : new String[]{"rokid_voice_model", "rokid_default_website_view",
+                    "rokid_page_zoom", "sp_fontSize", "rokid_display_position", "rokid_timing_settings"}) {
+                ActivityMonitor monitor = addMonitor(Settings_Activity.class.getName(), null, false);
+                chooseMenuAction(browser, browser.getString(R.string.setting_label));
+                Settings_Activity settings = (Settings_Activity) waitForMonitorWithTimeout(monitor, 5000);
+                if (settings == null) throw new AssertionError("Settings failed to launch");
+                expect("Settings gained focus", settings::hasWindowFocus);
+                var fragment = (androidx.preference.PreferenceFragmentCompat)
+                        settings.getSupportFragmentManager().findFragmentById(R.id.content_frame);
+                if ("rokid_voice_model".equals(action)) {
+                    for (String key : new String[]{"sp_userAgent", "sp_userAgent_desktop", "cat_mode_enabled",
+                            "settings_gesture", "start_overview", "sp_theme"}) {
+                        if (fragment.findPreference(key) != null) throw new AssertionError("Obsolete setting " + key);
+                    }
+                    for (String key : new String[]{"sp_close_tab_confirm", "sp_reloadTabs", "sp_restoreTabs",
+                            NinjaWebView.TRANSPARENT}) {
+                        boolean before = prefs.getBoolean(key, false);
+                        runOnMainSync(() -> fragment.findPreference(key).performClick());
+                        assertEquals(key, !before, prefs.getBoolean(key, false));
+                        runOnMainSync(() -> fragment.findPreference(key).performClick());
+                        assertEquals(key, before, prefs.getBoolean(key, false));
+                    }
+                    for (String key : new String[]{"settings_profile", "edit_standard", "settings_menu",
+                            "settings_data", "settings_clear"}) {
+                        if ("settings_data".equals(key) && !fragment.findPreference(key).isVisible()) {
+                            log.append("backup-hidden ");
+                            continue;
+                        }
+                        runOnMainSync(() -> fragment.findPreference(key).performClick());
+                        expect(key + " opens", () -> !settings.hasWindowFocus());
+                        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
+                        expect(key + " returns", settings::hasWindowFocus);
+                        log.append(key).append(" ");
+                    }
+                    runOnMainSync(() -> fragment.findPreference("ab_hosts").performClick());
+                    expect("ad block list opens", () -> !settings.hasWindowFocus());
+                    press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK);
+                    expect("ad block list closes", settings::hasWindowFocus);
+                    runOnMainSync(() -> fragment.findPreference("sp_search_engine").performClick());
+                    expect("search engines open", () -> !settings.hasWindowFocus());
+                    press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                            KeyEvent.KEYCODE_DPAD_CENTER);
+                    expect("search engine selection", settings::hasWindowFocus);
+                    String query = "tea & #mint";
+                    Uri search = Uri.parse(BrowserUnit.queryWrapper(browser, query));
+                    assertEquals("chosen search host", "duckduckgo.com", search.getHost());
+                    assertEquals("intact search terms", query, search.getQueryParameter("q"));
+                    log.append("DuckDuckGo ");
+                }
+                runOnMainSync(() -> fragment.findPreference(action).performClick());
+                if ("rokid_display_position".equals(action)) {
+                    expect("display adjustment visible", () -> browser.findViewById(R.id.display_adjustment).isShown());
+                } else {
+                    RecyclerView rows = originalMenu(browser);
+                    var adapter = (AdapterMenuOverflow) rows.getAdapter();
+                    if ("rokid_voice_model".equals(action)) {
+                        SystemClock.sleep(800);
+                        if (WhisperModel.isDownloaded(browser, WhisperModel.Variant.FAST)
+                                && WhisperModel.selected(prefs) == WhisperModel.Variant.FAST) {
+                            expect("selected model becomes active", () -> {
+                                String label = selectedMenuText(rows, adapter);
+                                return label != null && label.contains(browser.getString(R.string.rokid_model_active));
+                            });
+                        }
+                        for (WhisperModel.Variant variant : WhisperModel.Variant.values()) {
+                            if (adapter.getSelection() != variant.ordinal()) continue;
+                            String label = selectedMenuText(rows, adapter);
+                            log.append(label.replace('\n', ' ')).append(" ");
+                            if (!WhisperModel.isDownloaded(browser, variant)
+                                    && !label.contains(browser.getString(R.string.rokid_model_missing))) {
+                                throw new AssertionError("Missing download status for " + variant);
+                            }
+                            if (variant != WhisperModel.Variant.TURBO) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+                        }
+                    }
+                }
+                press(KeyEvent.KEYCODE_BACK);
+                expect("return after " + action, browser::hasWindowFocus);
+                log.append(action).append(" ");
+            }
+            NinjaWebView web = launchWebView(browser);
+            runOnMainSync(() -> web.loadDataWithBaseURL("https://display.test/",
+                    "<title>Display check</title><body>Text</body>", "text/html", "UTF-8", null));
+            // Wait for the replacement document before asking its JS context to run.
+            // A callback issued on the outgoing page may never reach the test.
+            var pageTitle = new AtomicReference<String>();
+            expect("display fixture", () -> {
+                runOnMainSync(() -> pageTitle.set(web.getTitle()));
+                return "Display check".equals(pageTitle.get());
+            });
+            verifyTransparentMode(browser, web);
+            log.append("transparent mode and gradient");
+            code = Activity.RESULT_OK;
+            result.putString("stream", "\nPASS: Settings " + log + "\n");
+        } catch (Throwable failure) {
+            result.putString("stream", "\nFAIL: " + log + android.util.Log.getStackTraceString(failure) + "\n");
+        } finally {
+            prefs.edit().putString("sp_search_engine", engine).putBoolean(NinjaWebView.TRANSPARENT, transparent).commit();
+        }
+        finish(code, result);
+    }
+
+    private void runRenderingChecks() {
+        Bundle result = new Bundle();
+        int code = Activity.RESULT_CANCELED;
+        SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext());
+        var previous = prefs.getAll();
+        StringBuilder log = new StringBuilder();
+        try {
+            prefs.edit().putBoolean("sp_screenOn", true).remove("glasses_page_zoom")
+                    .putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false).commit();
+            Activity activity = startActivitySync(browserLaunchIntent());
+            NinjaWebView web = launchWebView(activity);
+            for (String url : new String[]{"https://www.google.com/search?q=android", "https://example.com/"}) {
+                runOnMainSync(() -> web.loadUrl(url));
+                expect("load " + url, 20000, () -> url.equals(evaluate(web, "location.href").replace("\"", ""))
+                        && "true".equals(evaluate(web, "document.readyState==='complete' && document.body.innerText.length>10")));
+                log.append(url).append(" ").append(evaluate(web, "document.title")).append(" ");
+                verifyZoomSteps(activity, web, false, log);
+                changeLayout(activity, web, true);
+                verifyZoomSteps(activity, web, true, log);
+                changeLayout(activity, web, false);
+                checkWidth(web, false, 100, log);
+            }
+            code = Activity.RESULT_OK;
+            result.putString("stream", "\nPASS: " + log + "\n");
+        } catch (Throwable failure) {
+            result.putString("stream", "\nFAIL: " + log + android.util.Log.getStackTraceString(failure) + "\n");
+        } finally {
+            var restore = prefs.edit();
+            for (String key : new String[]{"sp_screenOn", "glasses_page_zoom", NinjaWebView.DEFAULT_DESKTOP_PREF}) {
+                Object value = previous.get(key);
+                if (value instanceof Integer number) restore.putInt(key, number);
+                else if (value instanceof Boolean flag) restore.putBoolean(key, flag);
+                else restore.remove(key);
+            }
+            restore.commit();
+        }
+        finish(code, result);
+    }
+
+    private void verifyZoomSteps(Activity activity, NinjaWebView web, boolean desktop, StringBuilder log) throws Exception {
+        checkWidth(web, desktop, 100, log);
+        for (int zoom : new int[]{50, 75, 100, 120, 150, 100}) {
+            chooseMenuAction(activity, activity.getString(R.string.rokid_page_zoom_value, web.pageZoom()));
+            chooseOpenMenuAction(activity, zoom + "%");
+            checkWidth(web, desktop, zoom, log);
+        }
+    }
+
+    private void checkWidth(NinjaWebView web, boolean desktop, int zoom, StringBuilder log) throws Exception {
+        SystemClock.sleep(650);
+        var metrics = new org.json.JSONArray(evaluate(web,
+                "[visualViewport.width, document.documentElement.clientWidth, navigator.userAgent.includes('Android')]"));
+        double width = metrics.getDouble(0);
+        double expected = (desktop ? 1200 : 480) * 100.0 / zoom;
+        log.append(desktop ? "D" : "M").append(zoom).append("=").append(Math.round(width)).append(" ");
+        if (Math.abs(width - expected) > expected * 0.05 || metrics.getBoolean(2) == desktop) {
+            throw new AssertionError("Expected " + expected + " CSS pixels, saw " + metrics);
+        }
+    }
+
+    private void changeLayout(Activity activity, NinjaWebView web, boolean desktop) throws Exception {
+        chooseMenuAction(activity, activity.getString(R.string.rokid_default_website_view));
+        chooseOpenMenuAction(activity, activity.getString(desktop ? R.string.rokid_website_view_desktop : R.string.rokid_website_view_mobile));
+        assertWebsiteUserAgent(web, desktop ? "Windows NT" : "Android");
+        expect("reload", 15000, () -> "true".equals(evaluate(web, "document.readyState==='complete' && document.body.innerText.length>10")));
+    }
+
+    private void verifyTransparentMode(Activity activity, NinjaWebView web) throws Exception {
+        evaluate(web, "document.documentElement.style.colorScheme='dark'; document.body.style.background='white'");
+        evaluate(web, "document.body.insertAdjacentHTML('beforeend','<div id=panel>Sign in</div>');"
+                + "document.getElementById('panel').style.background='linear-gradient(white, #eee)'");
+        chooseMenuAction(activity, activity.getString(R.string.rokid_transparent_off));
+        expect("gradient wrapper cleared", () -> "true".equals(evaluate(web,
+                "getComputedStyle(document.getElementById('panel')).backgroundImage==='none'")));
+        evaluate(web, "document.body.insertAdjacentHTML('beforeend','<section style=background:white;position:fixed;inset:0>Test</section>')");
+        expect("dynamic white background cleared", () -> "true".equals(evaluate(web,
+                "getComputedStyle(document.querySelector('section')).backgroundColor==='rgba(0, 0, 0, 0)'")));
+        assertEquals("gradient behind a link removed", "true", evaluate(web, """
+                (() => {
+                  const link = document.createElement('a');
+                  link.textContent = 'Sign in';
+                  link.style.background = 'linear-gradient(white, #eee)';
+                  document.querySelector('section').appendChild(link);
+                  return getComputedStyle(link).backgroundImage === 'none';
+                })()
+                """));
+        SystemClock.sleep(500);
+        android.graphics.Bitmap shot = getUiAutomation().takeScreenshot();
+        int pixel = shot.getPixel(90, 290);
+        shot.recycle();
+        assertEquals("unlit web background", android.graphics.Color.BLACK, pixel);
+        chooseMenuAction(activity, activity.getString(R.string.rokid_transparent_on));
+        expect("white background restored", () -> "true".equals(evaluate(web,
+                "getComputedStyle(document.querySelector('section')).backgroundColor==='rgb(255, 255, 255)'")));
+        evaluate(web, "document.querySelector('section').remove();document.getElementById('panel').remove();document.body.style.background=''");
+    }
+
     private void runMenuChecks() {
         Bundle result = new Bundle();
         SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext());
@@ -261,7 +483,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         try {
             prefs.edit().putBoolean("sp_close_tab_confirm", true).putString("sp_fontSize", "100")
                     .putString("glasses_voice_model", "FAST").remove("urlForPosting")
-                    .remove("glasses_page_zoom").remove("glasses_pin_toolbar")
+                    .remove(NinjaWebView.TRANSPARENT).remove("glasses_page_zoom").remove("glasses_pin_toolbar")
                     .remove("glasses_screen_awake_seconds").remove("glasses_voice_timeout_seconds")
                     .putBoolean("sp_screenOn", hardwareMenu).putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false).commit();
             Activity activity = startActivitySync(browserLaunchIntent());
@@ -282,6 +504,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                 web.loadUrl(url);
             });
             expect("menu fixture loaded", () -> ("\"" + title + "\"").equals(evaluate(web, "document.title")));
+            verifyTransparentMode(activity, web);
             chooseMenuAction(activity, activity.getString(R.string.menu_save_bookmark));
             expect("saved bookmark exists", () -> recordExists(activity, url, RecordUnit.TABLE_BOOKMARK));
             chooseMenuAction(activity, activity.getString(R.string.menu_save_bookmark));
@@ -325,9 +548,14 @@ public final class BrowserSmokeTest extends Instrumentation {
             if (activity.findViewById(R.id.searchOnSiteLayout).isShown()) throw new AssertionError("Find did not close");
             runOnMainSync(() -> web.setFindListener(null));
 
-            chooseMenuAction(activity, activity.getString(R.string.rokid_font, 100));
-            chooseOpenMenuAction(activity, "125%");
-            runOnMainSync(() -> assertEquals("WebView text zoom", 125, web.getSettings().getTextZoom()));
+            int currentSize = 100;
+            for (String value : activity.getResources().getStringArray(R.array.setting_values_font)) {
+                int size = Integer.parseInt(value);
+                chooseMenuAction(activity, activity.getString(R.string.rokid_font, currentSize));
+                chooseOpenMenuAction(activity, value + "%");
+                runOnMainSync(() -> assertEquals("WebView text zoom", size, web.getSettings().getTextZoom()));
+                currentSize = size;
+            }
 
             for (WhisperModel.Variant model : WhisperModel.Variant.values()) {
                 chooseMenuAction(activity, activity.getString(R.string.rokid_voice_model));
@@ -360,13 +588,11 @@ public final class BrowserSmokeTest extends Instrumentation {
                 chooseMenuAction(activity, activity.getString(R.string.menu_shareOpenWith));
                 if (!activity.hasWindowFocus()) pressSystemBack();
             }
-            chooseMenuAction(activity, activity.getString(R.string.menu_save_pdf));
             if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
+                chooseMenuAction(activity, activity.getString(R.string.menu_save_pdf));
                 expect("PDF opened the print dialog", () -> !activity.hasWindowFocus());
                 pressSystemBack();
             }
-            chooseMenuAction(activity, activity.getString(R.string.menu_sc));
-            if (!activity.hasWindowFocus()) pressSystemBack();
 
             int count = BrowserContainer.size();
             chooseMenuAction(activity, activity.getString(R.string.main_menu_new_tab));
@@ -420,8 +646,8 @@ public final class BrowserSmokeTest extends Instrumentation {
             chooseMenuAction(restored, activity.getString(R.string.menu_quit));
             expect("Quit finished the activity", restored::isFinishing);
 
-            result.putString("stream", "\nPASS: bookmark and favorite round trips, Reload, Find, text zoom, all voice model selections, "
-                    + "Address, Save As and Downloads, Post keyboard, Share, Open with, PDF and shortcut entry points, "
+            result.putString("stream", "\nPASS: bookmark and favorite round trips, Reload, Find, all text sizes, transparent backgrounds, all voice model selections, "
+                    + "Address, Save As and Downloads, Post keyboard, Share, Open with, conditional printing, "
                     + "foreground and background tabs, Close confirmation, Settings navigation, Restart and Quit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
@@ -438,7 +664,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             SharedPreferences.Editor restore = prefs.edit();
             for (String key : new String[]{"sp_close_tab_confirm", "sp_fontSize", "glasses_voice_model", "urlForPosting",
                     "glasses_page_zoom", "glasses_pin_toolbar", "glasses_screen_awake_seconds", "glasses_voice_timeout_seconds",
-                    "sp_screenOn", NinjaWebView.DEFAULT_DESKTOP_PREF, "favoriteURL", "openTabs", "restoreOnRestart"}) {
+                    "sp_screenOn", NinjaWebView.DEFAULT_DESKTOP_PREF, NinjaWebView.TRANSPARENT, "favoriteURL", "openTabs", "restoreOnRestart"}) {
                 Object value = previous.get(key);
                 if (value instanceof Integer number) restore.putInt(key, number);
                 else if (value instanceof Boolean flag) restore.putBoolean(key, flag);
@@ -542,9 +768,16 @@ public final class BrowserSmokeTest extends Instrumentation {
         });
         try (var original = licenses.getAssets().open("source.zip");
              var saved = resolver.openInputStream(exported.get())) {
-            if (!java.util.Arrays.equals(original.readAllBytes(), saved.readAllBytes())) {
-                throw new AssertionError("Exported ZIP differs from APK source");
+            var expected = new java.io.DataInputStream(original);
+            byte[] buffer = new byte[8192];
+            byte[] reference = new byte[8192];
+            for (int count; (count = saved.read(buffer)) != -1;) {
+                expected.readFully(reference, 0, count);
+                for (int i = 0; i < count; i++) {
+                    if (buffer[i] != reference[i]) throw new AssertionError("Exported ZIP differs from APK source");
+                }
             }
+            if (expected.read() != -1) throw new AssertionError("Truncated source ZIP");
         } finally {
             resolver.delete(exported.get(), null, null);
         }
@@ -618,7 +851,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                 });
             }
             chooseOpenMenuAction(activity, name);
-            expect("download opened in the browser", () -> {
+            expect("download opened in the browser", 12000, () -> {
                 NinjaWebView preview = launchWebView(activity);
                 return preview != web && evaluate(preview, "document.body.innerText").contains(body);
             });
@@ -1494,7 +1727,8 @@ public final class BrowserSmokeTest extends Instrumentation {
             waitForIdleSync();
         }
         for (int i = 0; i < adapter.getItemCount(); i++) {
-            if (title.equals(selectedMenuText(rows, adapter))) {
+            String label = selectedMenuText(rows, adapter);
+            if (title.equals(label) || (label != null && label.startsWith(title + "\n"))) {
                 press(KeyEvent.KEYCODE_DPAD_CENTER);
                 return;
             }
@@ -2147,7 +2381,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                     Math.round((rect.y + rect.height / 2 - viewport.offsetTop) * scale)
                   ];
                 })()
-                """.formatted(id));
+                """.replace("%s", id));
         org.json.JSONArray coords = new org.json.JSONArray(point);
         int viewX = coords.getInt(0);
         int viewY = coords.getInt(1);

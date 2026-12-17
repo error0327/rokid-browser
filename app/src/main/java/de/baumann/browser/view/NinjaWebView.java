@@ -62,7 +62,8 @@ import de.baumann.browser.unit.HelperUtils;
 import de.baumann.browser.unit.TrackingUtils;
 
 public class NinjaWebView extends WebView implements AlbumController {
-    private static final String PAGE_ZOOM = "glasses_page_zoom";
+    public static final String TRANSPARENT = "glasses_transparent";
+    public static final String PAGE_ZOOM = "glasses_page_zoom";
     public static final String DEFAULT_DESKTOP_PREF = "profileStandard_desktop";
 
     private static String profile;
@@ -75,6 +76,8 @@ public class NinjaWebView extends WebView implements AlbumController {
     private NinjaDownloadListener downloadListener;
     private ProfileList profileList;
     private boolean desktopView;
+    private boolean transparent;
+    private androidx.webkit.ScriptHandler transparentScript;
     private AdapterTabs adapterTabRecycling;
     private AlbumController predecessor;
 
@@ -188,13 +191,14 @@ public class NinjaWebView extends WebView implements AlbumController {
             webSettings.setForceDark(dark ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
         }
 
-        configureUserAgentAndViewport(webSettings, desktopViewFor(url));
+        configureUserAgentAndViewport(webSettings, sp.getBoolean(DEFAULT_DESKTOP_PREF, false));
 
         webSettings.setDomStorageEnabled(sp.getBoolean(profile + "_dom", true));
         webSettings.setMediaPlaybackRequiresUserGesture(sp.getBoolean(profile + "_saveData", true));
         webSettings.setBlockNetworkImage(!sp.getBoolean(profile + "_images", true));
         webSettings.setGeolocationEnabled(sp.getBoolean(profile + "_location", false));
         webSettings.setJavaScriptEnabled(sp.getBoolean(profile + "_javascript", true));
+        if (transparent != sp.getBoolean(TRANSPARENT, false)) applyTransparency();
         webSettings.setJavaScriptCanOpenWindowsAutomatically(sp.getBoolean(profile + "_javascriptPopUp", false));
 
         fingerPrintProtection = sp.getBoolean(profile + "_fingerPrintProtection", true);
@@ -235,15 +239,16 @@ public class NinjaWebView extends WebView implements AlbumController {
         setHorizontalScrollbarThumbDrawable(hThumb);
     }
 
-    private boolean desktopViewFor(String url) {
-        boolean defaultDesktop = sp.getBoolean(DEFAULT_DESKTOP_PREF, false);
-        return url != null && profileList.isWhite(url)
-                ? sp.getBoolean(HelperUtils.domain(url) + "_desktop", defaultDesktop) : defaultDesktop;
-    }
-
     public void refreshDefaultWebsiteView() {
-        String url = getUrl();
-        if (url != null && desktopView != desktopViewFor(url)) reload();
+        // The menu sets the default for the current page and all other tabs.
+        // Legacy per-site profiles can still customize content and privacy.
+        if (transparent != sp.getBoolean(TRANSPARENT, false)) applyTransparency();
+        if (getUrl() != null && desktopView != sp.getBoolean(DEFAULT_DESKTOP_PREF, false)) {
+            reload();
+        } else {
+            getSettings().setTextZoom(Integer.parseInt(sp.getString("sp_fontSize", "100")));
+            applyPageZoom();
+        }
     }
 
     private void configureUserAgentAndViewport(WebSettings webSettings, boolean desktop) {
@@ -260,24 +265,76 @@ public class NinjaWebView extends WebView implements AlbumController {
         String mobileUserAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeMajor + ".0.0.0 Mobile Safari/537.36";
         String desktopUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeMajor + ".0.0.0 Safari/537.36";
 
-        String ownUserAgentMobile = sp.getString("sp_userAgent", "").trim();
-        String ownUserAgentDesktop = sp.getString("sp_userAgent_desktop", "").trim();
-
-        if (sp.getBoolean("userAgentSwitch", false) && !ownUserAgentMobile.isEmpty()) {
-            mobileUserAgent = ownUserAgentMobile;
-        }
-        if (sp.getBoolean("userAgentSwitch_desktop", false) && !ownUserAgentDesktop.isEmpty()) {
-            desktopUserAgent = ownUserAgentDesktop;
-        }
-
         desktopView = desktop;
         String userAgent = desktop ? desktopUserAgent : mobileUserAgent;
         if (!userAgent.equals(webSettings.getUserAgentString())) webSettings.setUserAgentString(userAgent);
-        webSettings.setUseWideViewPort(true);
-        webSettings.setLoadWithOverviewMode(true);
-        // A forced initial scale prevents WebView fitting wide desktop documents.
-        setInitialScale(0);
+        // Use the measured HUD viewport even on sites with no viewport tag.
+        // Chromium's 980px overview would otherwise cancel manual zoom.
+        webSettings.setUseWideViewPort(false);
+        webSettings.setLoadWithOverviewMode(false);
         applyPageZoom();
+    }
+
+    // Unlit pixels are see-through in the lens. Use a removable stylesheet
+    // so late content follows the same rules and toggling preserves forms.
+    private static final String TRANSPARENT_STYLE = """
+            (() => {
+              if (document.__lensSheet) return;
+              const sheet = new CSSStyleSheet();
+              sheet.replaceSync(`
+                :root { color-scheme: dark !important; background: black !important }
+                :root body, :root body *, :root body *::before, :root body *::after {
+                  background-color: transparent !important;
+                  color: white !important;
+                  text-shadow: none !important;
+                  box-shadow: none !important;
+                }
+                :root body :is(dialog,[role=dialog],[role=menu],select,option) { background-color: black !important }
+                :root body :is(input,textarea,button,select) { outline: 1px solid #aaa !important }
+                :root body :focus { outline: 2px solid white !important }
+                :root body a { text-decoration: underline !important }
+                /* Text controls can paint a white gradient over a cleared background. */
+                :root body :is(a,button,[role=button]):not(:empty),
+                :root body :is(input,select,textarea),
+                :root body [data-lens-gradient] { background-image: none !important }
+              `);
+              document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+              document.__lensSheet = sheet;
+              // Some pages draw gradients on a wrapper around the link. Keep
+              // photographic backgrounds and icons that use url() intact.
+              const clearGradients = () => {
+                if (document.__lensSheet !== sheet || !document.body) return;
+                const nodes = document.body.getElementsByTagName('*');
+                const gradients = [];
+                for (let i = 0; i < Math.min(nodes.length, 3000); i++) {
+                  if (getComputedStyle(nodes[i]).backgroundImage.includes('gradient(')) gradients.push(nodes[i]);
+                }
+                gradients.forEach(node => node.setAttribute('data-lens-gradient', ''));
+              };
+              if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', clearGradients, {once: true});
+              } else clearGradients();
+            })()
+            """;
+
+    public void applyTransparency() {
+        transparent = sp.getBoolean(TRANSPARENT, false);
+        if (transparent && transparentScript == null
+                && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            transparentScript = WebViewCompat.addDocumentStartJavaScript(this,
+                    "if (window === top) " + TRANSPARENT_STYLE, Collections.singleton("*"));
+        } else if (!transparent && transparentScript != null) {
+            transparentScript.remove();
+            transparentScript = null;
+        }
+        if (!getSettings().getJavaScriptEnabled()) return;
+        evaluateJavascript(transparent ? TRANSPARENT_STYLE : """
+                if (document.__lensSheet) {
+                  document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== document.__lensSheet);
+                  delete document.__lensSheet;
+                  document.querySelectorAll('[data-lens-gradient]').forEach(node => node.removeAttribute('data-lens-gradient'));
+                }
+                """, null);
     }
 
     public int pageZoom() {
@@ -300,7 +357,7 @@ public class NinjaWebView extends WebView implements AlbumController {
         // document. Measure the rendered scroll range once, after Chromium paints.
         postVisualStateCallback(documentGeneration, new VisualStateCallback() {
             @Override public void onComplete(long generation) {
-                if (generation != documentGeneration || getWidth() == 0 || fitScale != 1f) return;
+                if (generation != documentGeneration || getWidth() == 0 || fitScale != 1f || pageZoom() != 100) return;
                 int width = computeHorizontalScrollRange();
                 if (width <= getWidth() + 2) return;
                 // Bound the backing surface even for broken or unbounded pages.
@@ -313,7 +370,7 @@ public class NinjaWebView extends WebView implements AlbumController {
     @Override
     protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
-        if (width <= oldWidth || oldWidth == 0) return;
+        if (width <= oldWidth || oldWidth == 0 || fitScale == 1f) return;
         // Chromium can compensate for a wider WebView by zooming straight
         // back in. Undo only the part that still leaves horizontal overflow.
         postVisualStateCallback(documentGeneration, new VisualStateCallback() {
@@ -326,8 +383,9 @@ public class NinjaWebView extends WebView implements AlbumController {
     }
 
     private void applyPageZoom() {
-        // At 100% a responsive page gets one CSS pixel per physical HUD pixel.
-        float viewportScale = fitScale * pageZoom() / (100f * getResources().getDisplayMetrics().density);
+        // 480 CSS pixels in Mobile and 1200 in Desktop at 100% on the 480px HUD.
+        float base = desktopView ? 0.4f : 1f;
+        float viewportScale = base * fitScale * pageZoom() / (100f * getResources().getDisplayMetrics().density);
         if (getScaleX() != viewportScale) {
             setPivotX(0);
             setPivotY(0);

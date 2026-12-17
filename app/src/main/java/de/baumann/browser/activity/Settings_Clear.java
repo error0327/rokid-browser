@@ -9,7 +9,6 @@ import android.view.Menu;
 import android.view.View;
 
 import androidx.activity.EdgeToEdge;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.widget.NestedScrollView;
@@ -25,7 +24,7 @@ import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.DeleteUtils;
 import de.baumann.browser.unit.HelperUtils;
 
-public class Settings_Clear extends AppCompatActivity {
+public class Settings_Clear extends GlassesSettingsActivity {
 
     private SharedPreferences prefs;
 
@@ -33,7 +32,7 @@ public class Settings_Clear extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        HelperUtils.initTheme(this);
+        setTheme(R.style.LensBrowser);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_settings_clear);
         Toolbar toolbar = findViewById(R.id.toolbar);

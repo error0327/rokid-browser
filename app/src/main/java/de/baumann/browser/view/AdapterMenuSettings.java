@@ -46,6 +46,8 @@ public class AdapterMenuSettings extends RecyclerView.Adapter<AdapterMenuSetting
 
         // 1. Alte Listener entfernen
         holder.checkBox.setVisibility(VISIBLE);
+        holder.checkBox.setFocusable(false);
+        holder.rowCardView.setFocusable(true);
         holder.checkBox.setOnCheckedChangeListener(null);
         holder.rowCardView.setOnClickListener(null);
 

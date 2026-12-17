@@ -53,7 +53,12 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     private int generation;
     // The model and its inference state belong to the worker thread.
     private long modelHandle;
-    private File loadedModel;
+    private volatile File loadedModel;
+
+    public boolean isLoaded(WhisperModel.Variant variant) {
+        File loaded = loadedModel;
+        return loaded != null && loaded.getName().equals(variant.filename);
+    }
 
     public OfflineVoiceSearch(Context context) {
         this(context, null);
@@ -62,6 +67,11 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     OfflineVoiceSearch(Context context, PcmInput input) {
         this.context = context.getApplicationContext();
         this.input = input;
+    }
+
+    /** Refresh a visible picker after pending work finishes on the model thread. */
+    public void afterPendingWork(Runnable refresh) {
+        executor.execute(() -> main.post(refresh));
     }
 
     public void warm(WhisperModel.Variant variant) {
