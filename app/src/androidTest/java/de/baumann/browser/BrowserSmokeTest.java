@@ -424,7 +424,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     private void verifyZoomSteps(Activity activity, NinjaWebView web, boolean desktop, StringBuilder log) throws Exception {
         checkWidth(web, desktop, 100, log);
         for (int zoom : new int[]{50, 75, 100, 120, 150, 100}) {
-            chooseMenuAction(activity, activity.getString(R.string.rokid_page_zoom_value, web.pageZoom()));
+            chooseMenuAction(activity, activity.getString(R.string.rokid_page_zoom) + "\n" + web.pageZoom() + "%");
             chooseOpenMenuAction(activity, zoom + "%");
             checkWidth(web, desktop, zoom, log);
         }
@@ -449,11 +449,65 @@ public final class BrowserSmokeTest extends Instrumentation {
         expect("reload", 15000, () -> "true".equals(evaluate(web, "document.readyState==='complete' && document.body.innerText.length>10")));
     }
 
+    private void verifyGroupedMenu(Activity activity) throws Exception {
+        press(KeyEvent.KEYCODE_MENU);
+        RecyclerView rows = originalMenu(activity);
+        AdapterMenuOverflow adapter = (AdapterMenuOverflow) rows.getAdapter();
+        for (int i = 0; i < adapter.getItemCount(); i++) {
+            if (activity.getString(R.string.rokid_history).equals(selectedMenuText(rows, adapter))) break;
+            press(KeyEvent.KEYCODE_DPAD_DOWN);
+        }
+        int history = adapter.getSelection();
+        menuSwipe(rows, 42, 280);
+        assertEquals("one swipe crosses the heading", history + 1, adapter.getSelection());
+        assertEquals("zoom and its value", "Page zoom\n100%", selectedMenuText(rows, adapter));
+        int[] point = new int[2];
+        runOnMainSync(() -> {
+            View item = rows.findViewHolderForAdapterPosition(adapter.getSelection()).itemView;
+            TextView heading = item.findViewById(R.id.menuHeading);
+            assertEquals("display section", activity.getString(R.string.rokid_group_display), heading.getText().toString());
+            assertEquals("heading visible", true, heading.isShown());
+            for (int i = 0; i < rows.getChildCount(); i++) {
+                View row = rows.getChildAt(i);
+                if (row.isShown() && (row.getTop() < 0 || row.getBottom() > rows.getHeight())) {
+                    throw new AssertionError("Menu shows a clipped row");
+                }
+            }
+            TextView label = item.findViewById(R.id.gridTitle);
+            assertEquals("black label", android.graphics.Color.BLACK, label.getCurrentTextColor());
+            assertEquals("bold selection", true, label.getTypeface().isBold());
+            TextView value = item.findViewById(R.id.menuValue);
+            assertEquals("value on right", true, value.getLeft() > label.getRight());
+            View action = item.findViewById(R.id.menuAction);
+            action.getLocationOnScreen(point);
+            point[0] += 8;
+            point[1] += action.getHeight() / 2;
+        });
+        SystemClock.sleep(180);
+        var screenshot = getUiAutomation().takeScreenshot();
+        try {
+            assertEquals("solid selection", activity.getColor(R.color.lens_green), screenshot.getPixel(point[0], point[1]));
+            assertEquals("black margin", android.graphics.Color.BLACK, screenshot.getPixel(4, point[1]));
+        } finally {
+            screenshot.recycle();
+        }
+        menuSwipe(rows, 280, 42);
+        assertEquals("reverse across heading", history, adapter.getSelection());
+        menuSwipe(rows, 42, 280);
+        menuSwipe(rows, 42, 280);
+        assertEquals("two swipes reach transparency", "Transparent mode\nOff", selectedMenuText(rows, adapter));
+        press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER);
+        RecyclerView picker = originalMenu(activity);
+        assertEquals("zoom picker opens on current value", "100%",
+                selectedMenuText(picker, (AdapterMenuOverflow) picker.getAdapter()));
+        press(KeyEvent.KEYCODE_BACK);
+    }
+
     private void verifyTransparentMode(Activity activity, NinjaWebView web) throws Exception {
         evaluate(web, "document.documentElement.style.colorScheme='dark'; document.body.style.background='white'");
         evaluate(web, "document.body.insertAdjacentHTML('beforeend','<div id=panel>Sign in</div>');"
                 + "document.getElementById('panel').style.background='linear-gradient(white, #eee)'");
-        chooseMenuAction(activity, activity.getString(R.string.rokid_transparent_off));
+        chooseMenuAction(activity, activity.getString(R.string.rokid_transparent) + "\n" + activity.getString(R.string.rokid_transparent_off));
         expect("gradient wrapper cleared", () -> "true".equals(evaluate(web,
                 "getComputedStyle(document.getElementById('panel')).backgroundImage==='none'")));
         evaluate(web, "document.body.insertAdjacentHTML('beforeend','<section style=background:white;position:fixed;inset:0>Test</section>')");
@@ -473,7 +527,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         int pixel = shot.getPixel(90, 290);
         shot.recycle();
         assertEquals("unlit web background", android.graphics.Color.BLACK, pixel);
-        chooseMenuAction(activity, activity.getString(R.string.rokid_transparent_on));
+        chooseMenuAction(activity, activity.getString(R.string.rokid_transparent) + "\n" + activity.getString(R.string.rokid_transparent_on));
         expect("white background restored", () -> "true".equals(evaluate(web,
                 "getComputedStyle(document.querySelector('section')).backgroundColor==='rgb(255, 255, 255)'")));
         evaluate(web, "document.querySelector('section').remove();document.getElementById('panel').remove();document.body.style.background=''");
@@ -583,6 +637,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                 web.loadUrl(url);
             });
             expect("menu fixture loaded", () -> ("\"" + title + "\"").equals(evaluate(web, "document.title")));
+            verifyGroupedMenu(activity);
             verifyTransparentMode(activity, web);
             chooseMenuAction(activity, activity.getString(R.string.menu_save_bookmark));
             expect("saved bookmark exists", () -> recordExists(activity, url, RecordUnit.TABLE_BOOKMARK));
@@ -630,7 +685,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             int currentSize = 100;
             for (String value : activity.getResources().getStringArray(R.array.setting_values_font)) {
                 int size = Integer.parseInt(value);
-                chooseMenuAction(activity, activity.getString(R.string.rokid_font, currentSize));
+                chooseMenuAction(activity, activity.getString(R.string.rokid_font) + "\n" + currentSize + "%");
                 chooseOpenMenuAction(activity, value + "%");
                 runOnMainSync(() -> assertEquals("WebView text zoom", size, web.getSettings().getTextZoom()));
                 currentSize = size;
@@ -672,7 +727,11 @@ public final class BrowserSmokeTest extends Instrumentation {
                 }
             } else {
                 chooseMenuAction(activity, activity.getString(R.string.menu_shareOpenWith));
-                if (!activity.hasWindowFocus()) pressSystemBack();
+                // Android may launch the only available handler directly, including
+                // its first-run screen. Wait for that screen before sending Back.
+                expect("Open with switched windows", () -> !activity.hasWindowFocus());
+                pressSystemBack();
+                expect("Back returned from Open with", activity::hasWindowFocus);
             }
             if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
                 chooseMenuAction(activity, activity.getString(R.string.menu_save_pdf));
@@ -684,7 +743,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             chooseMenuAction(activity, activity.getString(R.string.main_menu_new_tab));
             assertEquals("background tab count", count + 1, BrowserContainer.size());
             assertEquals("background tab keeps current page", web, launchWebView(activity));
-            chooseMenuAction(activity, activity.getString(R.string.rokid_tabs, count + 1));
+            chooseMenuAction(activity, activity.getString(R.string.rokid_tab_label) + "\n" + (count + 1));
             chooseOpenMenuAction(activity, activity.getString(R.string.main_menu_new_tabOpen));
             assertEquals("foreground tab count", count + 2, BrowserContainer.size());
             expect("foreground tab switched", () -> web != launchWebView(activity));
@@ -694,7 +753,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             chooseMenuAction(activity, activity.getString(R.string.menu_closeTab));
             chooseOpenMenuAction(activity, activity.getString(R.string.menu_closeTab));
             assertEquals("confirm close removes one tab", count + 1, BrowserContainer.size());
-            chooseMenuAction(activity, activity.getString(R.string.rokid_tabs, count + 1));
+            chooseMenuAction(activity, activity.getString(R.string.rokid_tab_label) + "\n" + (count + 1));
             chooseOpenMenuAction(activity, "✓ " + title + "\nmenu-test.invalid");
             assertEquals("tab picker returns to fixture", web, launchWebView(activity));
 
@@ -732,7 +791,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             chooseMenuAction(restored, activity.getString(R.string.menu_quit));
             expect("Quit finished the activity", restored::isFinishing);
 
-            result.putString("stream", "\nPASS: bookmark and favorite round trips, Reload, Find, all text sizes, transparent backgrounds, all voice model selections, "
+            result.putString("stream", "\nPASS: grouped menu, selection contrast, swipes across headings, bookmark and favorite round trips, Reload, Find, all text sizes, transparent backgrounds, all voice model selections, "
                     + "Address, Save As and Downloads, Post keyboard, Share, Open with, conditional printing, "
                     + "foreground and background tabs, Close confirmation, Settings navigation, Restart and Quit\n");
             resultCode = Activity.RESULT_OK;
@@ -937,10 +996,10 @@ public final class BrowserSmokeTest extends Instrumentation {
                 });
             }
             chooseOpenMenuAction(activity, name);
-            expect("download opened in the browser", 12000, () -> {
-                NinjaWebView preview = launchWebView(activity);
-                return preview != web && evaluate(preview, "document.body.innerText").contains(body);
-            });
+            expect("download picker dismissed", activity::hasWindowFocus);
+            expect("download opened in a new tab", () -> launchWebView(activity) != web);
+            expect("download preview contains the saved text", 12000, () ->
+                    evaluate(launchWebView(activity), "document.body.innerText").contains(body));
             chooseMenuAction(activity, activity.getString(R.string.menu_closeTab));
             chooseOpenMenuAction(activity, activity.getString(R.string.menu_closeTab));
         } finally {
@@ -1426,8 +1485,14 @@ public final class BrowserSmokeTest extends Instrumentation {
         }
     }
 
-    private void pressSystemBack() {
+    private void pressSystemBack() throws Exception {
         android.app.UiAutomation automation = getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+        expect("external window ready for Back", () -> {
+            var root = automation.getRootInActiveWindow();
+            return root != null && root.getPackageName() != null
+                    && !getTargetContext().getPackageName().contentEquals(root.getPackageName());
+        });
+        automation.waitForIdle(450, 5000);
         long down = SystemClock.uptimeMillis();
         boolean pressed = automation.injectInputEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0), true);
         boolean released = automation.injectInputEvent(new KeyEvent(down, SystemClock.uptimeMillis(),
@@ -1590,12 +1655,12 @@ public final class BrowserSmokeTest extends Instrumentation {
         }
         verticalTouchpadSwipe(activity, 360, 100);
         assertEquals("swiping up scrolls back to the start", "0", evaluate(web, "Math.round(scrollY)"));
-        chooseMenuAction(activity, activity.getString(R.string.rokid_page_zoom_value, 100));
+        chooseMenuAction(activity, activity.getString(R.string.rokid_page_zoom) + "\n100%");
         press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER);
         SystemClock.sleep(350);
         assertEquals("zoom out", "75", String.valueOf(web.pageZoom()));
         verifyFullPage(activity, web);
-        chooseMenuAction(activity, activity.getString(R.string.rokid_page_zoom_value, 75));
+        chooseMenuAction(activity, activity.getString(R.string.rokid_page_zoom) + "\n75%");
         press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER);
         SystemClock.sleep(350);
         assertEquals("normal zoom", "100", String.valueOf(web.pageZoom()));
@@ -1787,7 +1852,10 @@ public final class BrowserSmokeTest extends Instrumentation {
                 AtomicReference<RecyclerView> ready = new AtomicReference<>();
                 runOnMainSync(() -> {
                     RecyclerView rows = menu.findViewById(R.id.recyclerView);
-                    if (menu.isShowing() && rows != null && rows.getAdapter() instanceof AdapterMenuOverflow) {
+                    // After Android Downloads returns, the fallback picker can be laid out
+                    // before its window can receive the first selection key.
+                    if (menu.isShowing() && rows != null && rows.hasWindowFocus()
+                            && rows.getAdapter() instanceof AdapterMenuOverflow) {
                         ready.set(rows);
                     }
                 });
@@ -1851,7 +1919,8 @@ public final class BrowserSmokeTest extends Instrumentation {
             RecyclerView.ViewHolder holder = rows.findViewHolderForAdapterPosition(adapter.getSelection());
             if (holder != null && holder.itemView.isSelected()) {
                 TextView title = holder.itemView.findViewById(R.id.gridTitle);
-                label.set(title.getText().toString());
+                TextView value = holder.itemView.findViewById(R.id.menuValue);
+                label.set(title.getText().toString() + (value != null && value.isShown() ? "\n" + value.getText() : ""));
             }
         });
         return label.get();

@@ -1822,7 +1822,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void addPageActions(List<MenuItemOverflow> items) {
         List<MenuItemOverflow> actions = new ArrayList<>();
         actions.add(new MenuItemOverflow(getString(R.string.rokid_scroll), R.drawable.icon_down,
-                () -> selectBrowserTarget(BrowserTarget.SCROLL)));
+                () -> selectBrowserTarget(BrowserTarget.SCROLL)).inSection(R.string.rokid_group_navigation));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_address), R.drawable.icon_search, this::openGlassesAddress));
         if (ninjaWebView.canGoBack() || hasParentTab()) {
             actions.add(new MenuItemOverflow(getString(R.string.rokid_previous_page), R.drawable.icon_browser_back, () -> {
@@ -1836,36 +1836,52 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 ninjaWebView.goForward();
             }));
         }
-        actions.add(new MenuItemOverflow(getString(R.string.rokid_tabs, BrowserContainer.size()),
-                R.drawable.icon_tab, this::showTabChoices));
-        actions.add(new MenuItemOverflow(getString(R.string.rokid_bookmarks), R.drawable.icon_bookmark_added,
-                () -> showSavedPages(true)));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_tab_label),
+                R.drawable.icon_tab, this::showTabChoices).withValue(String.valueOf(BrowserContainer.size())));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_bookmarks), R.drawable.icon_bookmark,
+                () -> showSavedPages(true)).inSection(R.string.rokid_group_browsing));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_history), R.drawable.icon_history,
                 () -> showSavedPages(false)));
-        actions.add(new MenuItemOverflow(getString(R.string.rokid_page_zoom_value, ninjaWebView.pageZoom()),
-                R.drawable.icon_web, this::showPageZoom));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_page_zoom),
+                R.drawable.rokid_menu_zoom, this::showPageZoom)
+                .withValue(ninjaWebView.pageZoom() + "%").inSection(R.string.rokid_group_display));
         boolean transparent = sp.getBoolean(NinjaWebView.TRANSPARENT, false);
-        actions.add(new MenuItemOverflow(getString(transparent ? R.string.rokid_transparent_on : R.string.rokid_transparent_off),
-                R.drawable.icon_night, () -> {
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_transparent),
+                R.drawable.rokid_menu_eye, () -> {
                     sp.edit().putBoolean(NinjaWebView.TRANSPARENT, !transparent).apply();
                     ninjaWebView.applyTransparency();
-                }));
-        actions.add(new MenuItemOverflow(getString(R.string.rokid_font, ninjaWebView.getSettings().getTextZoom()),
-                R.drawable.icon_font, this::showTextSizes));
+                }).withValue(getString(transparent ? R.string.rokid_transparent_on : R.string.rokid_transparent_off)));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_font),
+                R.drawable.icon_font, this::showTextSizes).withValue(ninjaWebView.getSettings().getTextZoom() + "%"));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_display_position),
-                R.drawable.icon_display_position, this::beginDisplayAdjustment));
-        actions.add(new MenuItemOverflow(getString(R.string.rokid_timing_settings),
-                R.drawable.icon_settings, this::showTimingSettings));
-        actions.add(new MenuItemOverflow(getString(R.string.rokid_voice_model),
-                R.drawable.icon_microphone, this::showVoiceModelChoices));
+                R.drawable.rokid_menu_position, this::beginDisplayAdjustment));
+        boolean desktop = sp.getBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false);
         actions.add(new MenuItemOverflow(getString(R.string.rokid_default_website_view),
-                R.drawable.icon_desktop, this::showWebsiteViewChoices));
+                desktop ? R.drawable.icon_desktop : R.drawable.icon_mobile, this::showWebsiteViewChoices)
+                .withValue(getString(desktop ? R.string.rokid_website_view_desktop : R.string.rokid_website_view_mobile)));
         boolean pinned = sp.getBoolean(PIN_TOOLBAR, false);
         actions.add(new MenuItemOverflow(getString(pinned ? R.string.rokid_auto_hide : R.string.rokid_pin_toolbar),
                 R.drawable.icon_display_position, () -> {
                     sp.edit().putBoolean(PIN_TOOLBAR, !pinned).apply();
                     selectBrowserTarget(BrowserTarget.SCROLL);
                 }));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_timing_settings),
+                R.drawable.icon_settings, this::showTimingSettings).inSection(R.string.rokid_group_voice_timing));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_voice_model),
+                R.drawable.icon_microphone, this::showVoiceModelChoices));
+
+        // Keep the custom order and start a section at each change of category.
+        int previous = 0;
+        for (MenuItemOverflow item : items) {
+            int group = switch (item.getTitle()) {
+                case "menu_share_link", "menu_shareClipboard", "dialog_postOnWebsite", "menu_save_bookmark",
+                        "menu_save_pdf", "menu_save_as", "menu_shareOpenWith", "menu_download" -> R.string.rokid_group_share;
+                case "setting_label", "menu_restart", "menu_quit", "app_help" -> R.string.rokid_group_browser;
+                default -> R.string.rokid_group_page;
+            };
+            if (previous != group) item.inSection(group);
+            previous = group;
+        }
         items.addAll(0, actions);
     }
 
@@ -1917,7 +1933,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         int selection = 0;
         for (int percent : new int[]{50, 75, 100, 120, 150}) {
             if (percent == ninjaWebView.pageZoom()) selection = choices.size();
-            choices.add(new MenuItemOverflow(percent + "%", R.drawable.icon_web, () -> {
+            choices.add(new MenuItemOverflow(percent + "%", R.drawable.rokid_menu_zoom, () -> {
                 ninjaWebView.setPageZoom(percent);
                 selectBrowserTarget(BrowserTarget.SCROLL);
             }));
@@ -1938,7 +1954,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 selectBrowserTarget(BrowserTarget.SCROLL);
             }));
         }
-        showChoices(getString(R.string.setting_title_font), choices, selection);
+        showChoices(getString(R.string.rokid_font), choices, selection);
     }
 
     private void showTimingSettings() {
@@ -2096,15 +2112,17 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         RecyclerView rows = new RecyclerView(builder.getContext());
         rows.setId(R.id.recyclerView);
         rows.setLayoutManager(new LinearLayoutManager(this));
-        AlertDialog menu = builder.setTitle(title).setView(rows).create();
+        View heading = View.inflate(builder.getContext(), R.layout.rokid_menu_heading, null);
+        ((TextView) heading.findViewById(R.id.menuHeading)).setText(title);
+        AlertDialog menu = builder.setCustomTitle(heading).setView(rows).create();
         dialog_overflow = menu;
-        AdapterMenuOverflow adapter = new AdapterMenuOverflow(choices, item -> {
+        AdapterMenuOverflow adapter = new AdapterMenuOverflow(choices, true, item -> {
             menu.dismiss();
             item.getAction().run();
         });
         rows.setAdapter(adapter);
         menu.show();
-        configureOverflowNavigation(menu, rows, adapter);
+        configureOverflowNavigation(menu, rows, adapter, false);
         adapter.select(selected);
         rows.scrollToPosition(selected);
     }
@@ -2243,7 +2261,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         window.setAttributes(params);
     }
 
-    private void configureOverflowNavigation(AlertDialog menu, RecyclerView rows, AdapterMenuOverflow adapter) {
+    private void configureOverflowNavigation(AlertDialog menu, RecyclerView rows, AdapterMenuOverflow adapter, boolean grouped) {
         Window window = Objects.requireNonNull(menu.getWindow());
         window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
@@ -2252,12 +2270,24 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         window.setGravity(Gravity.BOTTOM);
         WindowManager.LayoutParams layout = window.getAttributes();
         layout.y = hud.getPaddingBottom();
+        layout.width = WindowManager.LayoutParams.MATCH_PARENT;
         layout.height = hud.getHeight() - hud.getPaddingTop() - hud.getPaddingBottom();
         window.setAttributes(layout);
         rows.setBackgroundColor(Color.BLACK);
+        rows.setPadding(glassesPixels(10), 0, glassesPixels(10), 0);
+        rows.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rows.setDefaultFocusHighlightEnabled(false);
         rows.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         rows.setItemAnimator(null);
+        // Do not leave the first few pixels of another row or a lone heading on the HUD.
+        rows.getViewTreeObserver().addOnPreDrawListener(() -> {
+            for (int i = 0; i < rows.getChildCount(); i++) {
+                View item = rows.getChildAt(i);
+                boolean fits = item.getTop() >= 0 && item.getBottom() <= rows.getHeight();
+                item.setVisibility(fits || item.isSelected() ? VISIBLE : View.INVISIBLE);
+            }
+            return true;
+        });
         adapter.select(0);
         GlassesDirectionKeys keys = new GlassesDirectionKeys();
         class MenuNavigation extends RecyclerView.SimpleOnItemTouchListener {
@@ -2313,7 +2343,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 int next = Math.max(0, Math.min(adapter.getItemCount() - 1, adapter.getSelection() + step));
                 if (next == adapter.getSelection()) return;
                 adapter.select(next);
-                rows.scrollToPosition(next);
+                // Leave adjacent actions in view, including their group headings.
+                if (grouped && rows.getHeight() >= glassesPixels(250)
+                        && rows.getLayoutManager() instanceof LinearLayoutManager list) {
+                    list.scrollToPositionWithOffset(Math.max(0, next - 2), 0);
+                } else {
+                    rows.scrollToPosition(next);
+                }
             }
         }
         MenuNavigation navigation = new MenuNavigation();
@@ -2762,14 +2798,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         final View scrollDividerBottom = dialogView.findViewById(R.id.scrollDividerBottom);
         assert null != scrollDividerTop;
         assert null != scrollDividerBottom;
-        HelperUtils.setupDialogDividers(recyclerView, scrollDividerTop, scrollDividerBottom);
+        if (!mainMenu) HelperUtils.setupDialogDividers(recyclerView, scrollDividerTop, scrollDividerBottom);
 
         final int orientation = getResources().getConfiguration().orientation;
-        final int spanCount = (Configuration.ORIENTATION_LANDSCAPE == orientation) ? 2 : 1;
+        final int spanCount = !mainMenu && Configuration.ORIENTATION_LANDSCAPE == orientation ? 2 : 1;
         recyclerView.setLayoutManager(new GridLayoutManager(this, spanCount));
 
         final int topSpacing = getResources().getDimensionPixelSize(R.dimen.spacing_medium);
-        recyclerView.addItemDecoration(new RecyclerView.ItemDecoration() {
+        if (!mainMenu) recyclerView.addItemDecoration(new RecyclerView.ItemDecoration() {
             @Override
             public void getItemOffsets(@NonNull Rect outRect, @NonNull View view,
                                        @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
@@ -2795,11 +2831,28 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (mainMenu) {
             dialogView.setBackgroundColor(Color.BLACK);
             dialogView.findViewById(R.id.item_CardViewItem).setBackgroundColor(Color.BLACK);
-            dialogView.findViewById(R.id.textGroup).setBackgroundColor(Color.BLACK);
+            // Only the active row should be lit when navigating with hardware keys.
+            View site = dialogView.findViewById(R.id.textGroup);
+            site.setFocusable(false);
+            site.setBackgroundColor(Color.BLACK);
+            FloatingActionButton profile = dialogView.findViewById(R.id.buttonProfile);
+            profile.setFocusable(false);
+            profile.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+            profile.setImageTintList(ColorStateList.valueOf(getColor(R.color.lens_green)));
+            dialogView.findViewById(R.id.item_cardView).setVisibility(GONE);
+            dialogView.findViewById(R.id.overflowURL).setVisibility(GONE);
+            dialogView.findViewById(R.id.item_CardViewItem).setPadding(0, 0, 0, 0);
+            TextView page = dialogView.findViewById(R.id.overflowTitle);
+            String host = HelperUtils.domain(url);
+            page.setText(TextUtils.isEmpty(host) ? title : host);
+            selectedItemsList.removeIf(item -> switch (item.getTitle()) {
+                case "menu_delete", "menu_delete_entry", "menu_edit" -> true;
+                default -> false;
+            });
             addPageActions(selectedItemsList);
         }
 
-        @SuppressLint("NonConstantResourceId") final AdapterMenuOverflow adapter = new AdapterMenuOverflow(selectedItemsList, item -> {
+        @SuppressLint("NonConstantResourceId") final AdapterMenuOverflow adapter = new AdapterMenuOverflow(selectedItemsList, mainMenu, item -> {
             if (item.getAction() != null) {
                 dialog_overflow.dismiss();
                 item.getAction().run();
@@ -2938,7 +2991,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         // Spezifische Filterungen nach Icon-ID sortiert
         switch (hideMenu) {
-            case 0: // Main menu
             case 1: // Long click
                 removeItemByIcon(R.drawable.icon_delete, selectedItemsList, adapter);      // menu_delete
                 removeItemByIcon(R.drawable.icon_delete_alt, selectedItemsList, adapter);  // menu_delete_entry
@@ -2958,7 +3010,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 break;
         }
 
-        if (mainMenu) configureOverflowNavigation(dialog_overflow, recyclerView, adapter);
+        if (mainMenu) configureOverflowNavigation(dialog_overflow, recyclerView, adapter, true);
     }
 
     private void showDatabaseDeleteSnackbar(View anchorView, View.OnClickListener onConfirm) {

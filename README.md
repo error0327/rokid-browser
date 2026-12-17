@@ -22,6 +22,8 @@ it. See [build and distribution instructions](BUILDING.md). Run
 
 Lens Navigator opens Google with the address bar highlighted. The line above the toolbar shows what the touchpad does next.
 
+Hold to open the [grouped menu](wiki/rokid_grouped_menu.png). A solid green bar marks the selected action. Each swipe moves one action and skips section headings. Tap to choose. The right column shows the current tab count, page zoom, transparency, text size and website view.
+
 | What you want to do | Touchpad controls |
 | --- | --- |
 | Search or open a site | Tap the address bar, enter a search or URL, then choose **Go**. Swipe backward from the first group to reach **Go** quickly. |
