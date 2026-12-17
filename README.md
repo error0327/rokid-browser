@@ -28,7 +28,8 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Add a domain ending | Open **Tools** and tap **`.com`** or **`.co.`**. The keyboard inserts it at the cursor and stays open so you can type the country code or choose **Go**. |
 | Dictate a search | Swipe forward from the address bar to the microphone and tap. Speak, pause, review the text and choose **Go**. |
 | Dictate into a website | Open a text field. From the first keyboard group, swipe backward once to **Mic** and tap. Speak in English and pause to insert the transcript at the cursor. |
-| Choose a voice model | Hold to open the browser menu, then choose **Voice model**. **Fast English** is the default. **Active** means the model is loaded, and a check mark indicates a selected model that is still loading or needs downloading. The second line shows whether each model is downloaded, partial or missing. Missing models download when first used. |
+| Download a voice model | Open **Menu → Voice model**, choose a model and select **Download**. To switch after verification, choose **Download and use**. You can cancel and resume a partial download. |
+| Use or remove a model | Choose a saved model, then **Use this model** or **Delete model**. Confirm deletion on the next screen. A partial download can also be deleted. |
 | Change the timeouts | Hold and choose **Timing settings**. **Screen timeout** can blank the browser after 5, 10, 15, 20, 30, 45, or 60 seconds. Tap or swipe to return to your page. Choose **Keep awake** for continuous display or **Device default** to use the glasses’ screen timeout. **Voice search timeout** gives you time to start speaking and caps the length of your query. |
 | Switch website layout | In **Menu → Default website view** or **Settings**, choose **Mobile** or **Desktop**. This reloads the current page and applies to new pages and tabs as you return to them. |
 | See through page backgrounds | Choose **Transparent mode** in the menu or Settings. On pages with JavaScript enabled, ordinary page backgrounds go black (unlit) and text turns bright. Switch it off to restore the page without reloading. Pictures, video, embedded frames and custom drawings can still contain white. |
@@ -44,23 +45,27 @@ Lens Navigator opens Google with the address bar highlighted. The line above the
 | Save and reopen a download | Choose **Save as …**, then use **Go** on the keyboard to confirm the name and extension. **Open downloads** lists completed Lens Navigator downloads on glasses without an Android Downloads screen. |
 | Adjust the display | The toolbar and page move together when the toolbar is visible. Full screen uses the entire display. Choose **Display position**, swipe up or down, and tap to save. Hold to center or use Back to cancel. |
 
-The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**, **Full screen**. A connected mouse can also click the page directly. The first time you use a voice model, Lens Navigator shows the download progress. Fast English uses an 82 MB Whisper Base English model. Downloads of Whisper Small (190 MB) and Whisper Turbo (574 MB) from earlier versions are available in the voice model menu. Verified models stay on the glasses across restarts and updates for offline English dictation. Lens Navigator loads the downloaded model in the background when you open the browser and reuses it across requests. A search is sent to your chosen provider when you choose **Go**.
+The toolbar order is **Address**, **Microphone**, **Menu**, **Back**, **Refresh**, **Mouse**, **Full screen**. A connected mouse can also click the page directly.
+
+### Voice models
+
+Fast English (82 MB) is the default. Whisper Small (190 MB) and Whisper Turbo (574 MB) are optional. **Active** means the model is loaded. A check mark identifies a selected model that still needs to load or download. Direct downloads show progress in percent and MB and require no microphone permission. Downloading a different model leaves the current one selected unless you choose **Download and use**. If you delete the selected model, Lens Navigator selects the smallest remaining download. If none remain, it returns to Fast English and downloads it on the next voice request. Verified models stay on the glasses across restarts and updates for offline English dictation. Lens Navigator loads the downloaded model in the background when you open the browser and reuses it across requests. A search is sent to your chosen provider when you choose **Go**.
 
 [View Timing settings on the Rokid display](wiki/rokid_timing_settings.png).
 [View mouse mode on the Rokid display](wiki/rokid_mouse_mode.png).
 [View the keyboard with the mouse pointer hidden](wiki/rokid_mouse_keyboard.png).
 [View the website keyboard with its microphone](wiki/rokid_website_dictation.png).
 [View the default website view selector](wiki/rokid_default_website_view.png).
-[View the model status on the glasses](wiki/rokid_voice_status.png).
+[Model status](wiki/rokid_voice_status.png) · [Download options](wiki/rokid_model_options.png) · [Live progress](wiki/rokid_direct_download.png) · [Saved model actions](wiki/rokid_model_actions.png)
 [View the first-use model download](wiki/rokid_model_download.png).
 
 See the [menu and display verification plan](tasks/menu-audit.md) for the zoom measurements, device checks and limitations.
 
 ## Build
 
-Initialize the Whisper source with `git submodule update --init --recursive`. Build with Gradle, Android SDK 37, NDK 28.2.13676358, and CMake 3.22.1. The app downloads and verifies the pinned model at first microphone use.
+Initialize the Whisper source with `git submodule update --init --recursive`. Build with Gradle, Android SDK 37, NDK 28.2.13676358, and CMake 3.22.1. The app verifies the pinned model on download, either from the menu or at first microphone use.
 
-The emulator verifier is `tools/Test-RokidBrowser.ps1`. Use `-MenuOnly` to check browser menu actions with a local page and download. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VoiceOnly -VerifyOfflineVoice` to exercise model setup and repeat dictation after restarting the app in airplane mode.
+The emulator verifier is `tools/Test-RokidBrowser.ps1`. Use `-ModelsOnly` to test downloading, canceling, resuming and deleting Fast English in a temporary app package on the shared emulator. Run the normal build again afterward for the standard package. Use `-MenuOnly` to check browser menu actions with a local page and download. The voice tests use recorded audio to exercise website dictation and quiet speech through the browser’s address bar and **Go**. Use `-VoiceOnly -VerifyOfflineVoice` to exercise model setup and repeat dictation after restarting the app in airplane mode.
 
 ## FOSS Browser upstream
 

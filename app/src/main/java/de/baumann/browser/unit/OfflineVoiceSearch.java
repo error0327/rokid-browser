@@ -31,9 +31,12 @@ public final class OfflineVoiceSearch implements AutoCloseable {
     private static final int TARGET_PEAK = 16_384;
     private static final double MAX_GAIN = 64;
 
-    public interface Listener {
+    public interface DownloadListener {
         void onModelProgress(long downloadedBytes, long totalBytes);
         void onModelError();
+    }
+
+    public interface Listener extends DownloadListener {
         void onListening(boolean usingSavedModel);
         void onTranscribing();
         void onResult(String transcript);
@@ -87,6 +90,38 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         });
     }
 
+    /** Fetch exactly the requested variant, without opening the microphone or using fallback weights. */
+    public void download(WhisperModel.Variant variant, DownloadListener listener, Runnable complete) {
+        cancel();
+        int request = generation;
+        work = executor.submit(() -> {
+            try {
+                prepareExact(variant, request, listener);
+                publish(request, complete);
+            } catch (InterruptedException canceled) {
+                Thread.currentThread().interrupt();
+            } catch (IOException | RuntimeException failure) {
+                publish(request, listener::onModelError);
+            }
+        });
+    }
+
+    public void delete(WhisperModel.Variant variant, java.util.function.Consumer<Boolean> complete) {
+        cancel();
+        int request = generation;
+        work = executor.submit(() -> {
+            try {
+                if (isLoaded(variant)) releaseModel();
+                new WhisperModel(context, variant).delete();
+                publish(request, () -> complete.accept(true));
+            } catch (InterruptedException canceled) {
+                Thread.currentThread().interrupt();
+            } catch (IOException | RuntimeException failure) {
+                publish(request, () -> complete.accept(false));
+            }
+        });
+    }
+
     public void start(WhisperModel.Variant variant, int timeoutSeconds, Listener listener) {
         cancel();
         int request = generation;
@@ -132,11 +167,16 @@ public final class OfflineVoiceSearch implements AutoCloseable {
         });
     }
 
+    private File prepareExact(WhisperModel.Variant variant, int request, DownloadListener listener)
+            throws IOException, InterruptedException {
+        return new WhisperModel(context, variant).prepare(bytes -> publish(request,
+                () -> listener.onModelProgress(bytes, variant.sizeBytes)));
+    }
+
     private File prepareModel(WhisperModel.Variant variant, int request, Listener listener)
             throws IOException, InterruptedException {
         try {
-            return new WhisperModel(context, variant).prepare(bytes -> publish(request,
-                    () -> listener.onModelProgress(bytes, variant.sizeBytes)));
+            return prepareExact(variant, request, listener);
         } catch (IOException failure) {
             // Upgrades can still dictate offline using previously verified weights.
             if (variant == WhisperModel.Variant.FAST && !Thread.currentThread().isInterrupted()) {

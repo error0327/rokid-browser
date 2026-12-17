@@ -1635,56 +1635,22 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         int seconds = sp.getInt(VOICE_TIMEOUT_SECONDS, 10);
         WhisperModel.Variant model = WhisperModel.selected(sp);
         dictationKeyboard = editor;
-        View download = getLayoutInflater().inflate(R.layout.dialog_voice_download, null);
-        android.widget.ProgressBar progress = download.findViewById(R.id.rokid_model_download_bar);
-        final androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.RokidDialog)
-                .setTitle(editor == null ? R.string.rokid_voice_search : R.string.rokid_voice_dictation)
-                .setMessage(R.string.rokid_voice_preparing)
-                .setView(download)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.rokid_model_retry, null)
-                .create();
-        voiceSearchDialog = dialog;
-        refreshScreenTimeout();
-        dialog.setOnDismissListener(ignored -> {
-            if (voiceSearchDialog != dialog) return;
-            voiceSearchDialog = null;
-            dictationKeyboard = null;
-            voiceSearch.cancel();
-            if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                refreshScreenTimeout();
-                if (editor == null) restoreAddressKeyboard();
-            }
-        });
-        dialog.show();
-        final Window window = Objects.requireNonNull(dialog.getWindow());
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        window.setBackgroundDrawableResource(android.R.color.black);
-        shiftCenteredWindow(window);
-        WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
-        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).requestFocus();
-
-        Button retry = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
-        retry.setVisibility(GONE);
+        VoiceDialog ui = new VoiceDialog(editor == null ? R.string.rokid_voice_search : R.string.rokid_voice_dictation,
+                R.string.rokid_voice_preparing, () -> {
+                    if (editor == null) restoreAddressKeyboard();
+                });
+        AlertDialog dialog = ui.dialog;
         OfflineVoiceSearch.Listener listener = new OfflineVoiceSearch.Listener() {
-            @Override public void onModelProgress(long downloadedBytes, long totalBytes) {
-                int percent = (int) (downloadedBytes * 100 / totalBytes);
-                download.setVisibility(VISIBLE);
-                progress.setProgress(percent);
-                dialog.setMessage(downloadedBytes == totalBytes ? getString(R.string.rokid_model_verifying)
-                        : getString(R.string.rokid_model_downloading, getString(model.modelName), percent,
-                                downloadedBytes / 1_000_000, (totalBytes + 500_000) / 1_000_000));
+            @Override public void onModelProgress(long bytes, long total) {
+                ui.onModelProgress(bytes, total);
             }
 
             @Override public void onModelError() {
-                download.setVisibility(GONE);
-                dialog.setMessage(getString(R.string.rokid_model_download_error));
-                retry.setVisibility(VISIBLE);
-                retry.requestFocus();
+                ui.onModelError();
             }
 
             @Override public void onListening(boolean usingSavedModel) {
-                download.setVisibility(GONE);
+                ui.download.setVisibility(GONE);
                 dialog.setMessage(getString(usingSavedModel ? R.string.rokid_voice_listening_saved_model
                         : R.string.rokid_voice_listening, seconds));
             }
@@ -1713,12 +1679,69 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 dialog.dismiss();
             }
         };
-        retry.setOnClickListener(view -> {
+        ui.start(model, () -> voiceSearch.start(model, seconds, listener));
+    }
+
+    /** Shared progress, retry and cancellation for dictation and the model menu. */
+    private final class VoiceDialog implements OfflineVoiceSearch.DownloadListener {
+        final View download = getLayoutInflater().inflate(R.layout.dialog_voice_download, null);
+        final android.widget.ProgressBar progress = download.findViewById(R.id.rokid_model_download_bar);
+        final AlertDialog dialog;
+        final Button retry;
+        final int preparing;
+        WhisperModel.Variant model;
+
+        VoiceDialog(int title, int preparing, Runnable onReturn) {
+            this.preparing = preparing;
+            dialog = new MaterialAlertDialogBuilder(BrowserActivity.this, R.style.RokidDialog)
+                    .setTitle(title).setMessage(preparing).setView(download)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.rokid_model_retry, null).create();
+            voiceSearchDialog = dialog;
+            refreshScreenTimeout();
+            dialog.setOnDismissListener(ignored -> {
+                if (voiceSearchDialog != dialog) return;
+                voiceSearchDialog = null;
+                dictationKeyboard = null;
+                voiceSearch.cancel();
+                if (!isFinishing() && getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    refreshScreenTimeout();
+                    onReturn.run();
+                }
+            });
+            dialog.show();
+            Window window = Objects.requireNonNull(dialog.getWindow());
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            window.setBackgroundDrawableResource(android.R.color.black);
+            shiftCenteredWindow(window);
+            WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
+            retry = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        }
+
+        void start(WhisperModel.Variant model, Runnable task) {
+            this.model = model;
             retry.setVisibility(GONE);
-            dialog.setMessage(getString(R.string.rokid_voice_preparing));
-            voiceSearch.start(model, seconds, listener);
-        });
-        voiceSearch.start(model, seconds, listener);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
+            dialog.setMessage(getString(preparing));
+            retry.setOnClickListener(view -> start(model, task));
+            task.run();
+        }
+
+        @Override public void onModelProgress(long bytes, long total) {
+            int percent = (int) (bytes * 100 / total);
+            download.setVisibility(VISIBLE);
+            progress.setProgress(percent);
+            dialog.setMessage(bytes == total ? getString(R.string.rokid_model_verifying)
+                    : getString(R.string.rokid_model_downloading, getString(model.modelName), percent,
+                            bytes / 1_000_000, (total + 500_000) / 1_000_000));
+        }
+
+        @Override public void onModelError() {
+            download.setVisibility(GONE);
+            dialog.setMessage(getString(R.string.rokid_model_download_error));
+            retry.setVisibility(VISIBLE);
+            retry.requestFocus();
+        }
     }
 
     private void openNativeGlassesEditor(EditText editor, Runnable submit) {
@@ -1942,16 +1965,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         List<MenuItemOverflow> choices = new ArrayList<>();
         for (WhisperModel.Variant model : WhisperModel.Variant.values()) {
             String status = WhisperModel.status(this, model, model == current, voiceSearch.isLoaded(model));
-            choices.add(new MenuItemOverflow(getString(model.label) + "\n" + status, R.drawable.icon_microphone, () -> {
-                if (!WhisperModel.isDownloaded(this, model)) {
-                    CatToast.show(this, R.string.rokid_model_on_use, 1);
-                }
-                WhisperModel.select(sp, model);
-                if (model != current) {
-                    voiceSearch.stop();
-                    voiceSearch.warm(model);
-                }
-            }));
+            choices.add(new MenuItemOverflow(getString(model.label) + "\n" + status, R.drawable.icon_microphone,
+                    () -> showModelActions(model)));
         }
         showChoices(getString(R.string.rokid_voice_model), choices, current.ordinal());
         // Returning from Settings starts a fresh warm-up. Update the row in place
@@ -1966,6 +1981,74 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             choices.set(index, new MenuItemOverflow(label, item.getIconResId(), item.getAction()));
             RecyclerView rows = picker.findViewById(R.id.recyclerView);
             rows.getAdapter().notifyItemChanged(index);
+        });
+    }
+
+    private void showModelActions(WhisperModel.Variant model) {
+        boolean saved = WhisperModel.isDownloaded(this, model);
+        boolean partial = WhisperModel.hasPartial(this, model);
+        List<MenuItemOverflow> actions = new ArrayList<>();
+        if (saved) {
+            actions.add(new MenuItemOverflow(getString(R.string.rokid_model_use), R.drawable.icon_microphone,
+                    () -> useModel(model)));
+        } else {
+            actions.add(new MenuItemOverflow(getString(partial ? R.string.rokid_model_resume : R.string.rokid_model_download),
+                    R.drawable.icon_download, () -> downloadModel(model, false)));
+            if (model != WhisperModel.selected(sp)) {
+                actions.add(new MenuItemOverflow(getString(partial ? R.string.rokid_model_resume_use : R.string.rokid_model_download_use),
+                        R.drawable.icon_microphone, () -> downloadModel(model, true)));
+            }
+        }
+        if (saved || partial) {
+            String label = getString(saved ? R.string.rokid_model_delete : R.string.rokid_model_discard);
+            actions.add(new MenuItemOverflow(label, R.drawable.icon_delete, () -> {
+                showChoices(getString(R.string.rokid_model_confirm_delete, getString(model.modelName)), List.of(
+                        new MenuItemOverflow(getString(R.string.app_cancel), android.R.drawable.ic_menu_close_clear_cancel,
+                                () -> showModelActions(model)),
+                        new MenuItemOverflow(label, R.drawable.icon_delete, () -> deleteModel(model))), 0);
+                dialog_overflow.setOnCancelListener(ignored -> showModelActions(model));
+            }));
+        }
+        showChoices(getString(model.label), actions, 0);
+        dialog_overflow.setOnCancelListener(ignored -> showVoiceModelChoices());
+    }
+
+    private void useModel(WhisperModel.Variant model) {
+        WhisperModel.select(sp, model);
+        if (!voiceSearch.isLoaded(model)) {
+            voiceSearch.stop();
+            voiceSearch.warm(model);
+        }
+    }
+
+    private void downloadModel(WhisperModel.Variant model, boolean select) {
+        VoiceDialog ui = new VoiceDialog(model.label, R.string.rokid_model_connecting, this::showVoiceModelChoices);
+        ui.start(model, () -> voiceSearch.download(model, ui, () -> {
+            if (!ui.dialog.isShowing()) return;
+            if (select || model == WhisperModel.selected(sp)) useModel(model);
+            ui.dialog.dismiss();
+        }));
+    }
+
+    private void deleteModel(WhisperModel.Variant model) {
+        voiceSearch.delete(model, deleted -> {
+            if (!deleted) {
+                CatToast.show(this, R.string.rokid_model_delete_error, 3);
+                voiceSearch.warm(WhisperModel.selected(sp));
+            } else if (model == WhisperModel.selected(sp)) {
+                WhisperModel.Variant replacement = null;
+                for (WhisperModel.Variant candidate : WhisperModel.Variant.values()) {
+                    if (WhisperModel.isDownloaded(this, candidate)) {
+                        replacement = candidate;
+                        break;
+                    }
+                }
+                if (replacement == null) {
+                    WhisperModel.select(sp, WhisperModel.Variant.FAST);
+                    CatToast.show(this, R.string.rokid_model_no_saved, 3);
+                } else useModel(replacement);
+            }
+            showVoiceModelChoices();
         });
     }
 

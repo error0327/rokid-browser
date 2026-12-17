@@ -3,6 +3,7 @@ param(
     [switch]$UpdateScreenshots,
     [switch]$NavigationOnly,
     [switch]$MenuOnly,
+    [switch]$ModelsOnly,
     [switch]$RenderingOnly,
     [switch]$SettingsOnly,
     [switch]$LicensesOnly,
@@ -35,6 +36,12 @@ function Confirm-Preview {
     (& $adb -s $serial emu avd name 2>$null) -contains $avd
 }
 
+$modelPackage = 'dev.rokid.browser.modeltest'
+$removeModelTest = $false
+if ($ModelsOnly) {
+    $screenshots = @('rokid_direct_download.png', 'rokid_model_actions.png')
+    $screenshotDir = "/sdcard/Android/data/$modelPackage/files"
+}
 $started = $null
 $originalAirplaneMode = $null
 $enabledWifi = $false
@@ -42,6 +49,7 @@ Push-Location $repo
 try {
     $env:ANDROID_HOME = $sdk
     $gradleArgs = @(':app:assembleDebug', ':app:assembleDebugAndroidTest', '--console=plain')
+    if ($ModelsOnly) { $gradleArgs += '-PisolatedModelTest' }
     & .\gradlew.bat @gradleArgs
     if ($LASTEXITCODE) { throw 'Build failed' }
 
@@ -64,11 +72,19 @@ try {
     if ($users -notmatch 'UserInfo\{0:' -or $users -match 'UserInfo\{[1-9]') {
         throw 'Expected a single owner profile on the Rokid preview.'
     }
+    $package = if ($ModelsOnly) { $modelPackage } else { 'dev.rokid.browser' }
+    $meta = Get-Content app/build/outputs/apk/debug/output-metadata.json -Raw | ConvertFrom-Json
+    if ($meta.applicationId -ne $package) { throw "Unexpected app package for $package" }
+    if ($ModelsOnly) {
+        $existing = & $adb -s $serial shell pm list packages --user 0 $modelPackage
+        if ($LASTEXITCODE -or $existing) { throw "Expected a fresh $modelPackage test install." }
+        $removeModelTest = $true
+    }
     & $adb -s $serial install --user 0 -r 'app\build\outputs\apk\debug\Lens Navigator.apk'
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install --user 0 -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
-    if ($VerifyOfflineVoice -or $MenuOnly -or $RenderingOnly) {
+    if ($VerifyOfflineVoice -or $MenuOnly -or $RenderingOnly -or $ModelsOnly) {
         $originalAirplaneMode = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
         if ($originalAirplaneMode -notin @('enabled', 'disabled')) {
             throw 'Could not determine the preview airplane mode state.'
@@ -85,17 +101,18 @@ try {
         }
         if (!$online) { throw 'The preview did not connect for the online checks.' }
     }
-    $modes = if ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($RenderingOnly) { @('Rendering') } elseif ($SettingsOnly) { @('Settings') } elseif ($MenuOnly) { @('Settings', 'Menu') } else { @('Navigation', 'Smoke') }
+    $modes = if ($ModelsOnly) { @('Models') } elseif ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($RenderingOnly) { @('Rendering') } elseif ($SettingsOnly) { @('Settings') } elseif ($MenuOnly) { @('Settings', 'Menu') } else { @('Navigation', 'Smoke') }
     foreach ($mode in $modes) {
         $instrumentArgs = @()
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
         if ($mode -eq 'Rendering') { $instrumentArgs += @('-e', 'renderingOnly', 'true') }
         if ($mode -eq 'Settings') { $instrumentArgs += @('-e', 'settingsOnly', 'true') }
+        if ($mode -eq 'Models') { $instrumentArgs += @('-e', 'modelsOnly', 'true') }
         if ($mode -eq 'Menu') { $instrumentArgs += @('-e', 'menuOnly', 'true') }
         if ($mode -eq 'Voice') { $instrumentArgs += @('-e', 'voiceOnly', 'true') }
         if ($mode -eq 'Licenses') { $instrumentArgs += @('-e', 'licensesOnly', 'true') }
-        $result = & $adb -s $serial shell am instrument --user 0 -w @instrumentArgs dev.rokid.browser.test/de.baumann.browser.BrowserSmokeTest
+        $result = & $adb -s $serial shell am instrument --user 0 -w @instrumentArgs "${package}.test/de.baumann.browser.BrowserSmokeTest"
         $result | Write-Output
         if ($LASTEXITCODE -or -not ($result -match '^PASS:')) {
             if (Confirm-Preview) {
@@ -144,6 +161,10 @@ try {
             if ($UpdateScreenshots) {
                 $cleanup = if ($LicensesOnly) { $screenshots } else { $screenshots + $downloadScreenshot }
                 foreach ($name in $cleanup) { & $adb -s $serial shell rm -f "$screenshotDir/$name" }
+            }
+            if ($removeModelTest) {
+                & $adb -s $serial shell pm uninstall --user 0 "${modelPackage}.test"
+                & $adb -s $serial shell pm uninstall --user 0 $modelPackage
             }
             $otherApp = & $adb -s $serial shell dumpsys activity processes |
                 Select-String 'ActiveInstrumentation\{' | Where-Object { $_ -notmatch 'dev\.rokid\.browser\.test/' }

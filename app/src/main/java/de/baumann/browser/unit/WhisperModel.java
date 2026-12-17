@@ -81,6 +81,20 @@ public final class WhisperModel {
         return new WhisperModel(context, variant).installed() != null;
     }
 
+    public static boolean hasPartial(Context context, Variant variant) {
+        return new WhisperModel(context, variant).partial.length() > 0;
+    }
+
+    void delete() throws IOException, InterruptedException {
+        DOWNLOAD_LOCK.lockInterruptibly();
+        try {
+            Files.deleteIfExists(partial.toPath());
+            Files.deleteIfExists(model.toPath());
+        } finally {
+            DOWNLOAD_LOCK.unlock();
+        }
+    }
+
     public static String status(Context context, Variant variant, boolean selected, boolean loaded) {
         WhisperModel model = new WhisperModel(context, variant);
         boolean saved = model.installed() != null;
@@ -114,6 +128,7 @@ public final class WhisperModel {
                 Files.delete(partial.toPath());
                 throw new IOException("Model checksum mismatch");
             }
+            throwIfInterrupted();
             Files.move(partial.toPath(), model.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
             return model;

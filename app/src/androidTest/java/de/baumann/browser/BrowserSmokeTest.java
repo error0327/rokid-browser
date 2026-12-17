@@ -55,6 +55,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     private boolean saveScreenshots;
     private boolean navigationOnly;
     private boolean menuOnly;
+    private boolean modelsOnly;
     private boolean licensesOnly;
     private boolean hardwareMenu;
     private boolean renderingOnly;
@@ -71,6 +72,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         super.onCreate(arguments);
         saveScreenshots = arguments != null && "true".equals(arguments.getString("saveScreenshots"));
         navigationOnly = arguments != null && "true".equals(arguments.getString("navigationOnly"));
+        modelsOnly = arguments != null && "true".equals(arguments.getString("modelsOnly"));
         menuOnly = arguments != null && "true".equals(arguments.getString("menuOnly"));
         licensesOnly = arguments != null && "true".equals(arguments.getString("licensesOnly"));
         settingsOnly = arguments != null && "true".equals(arguments.getString("settingsOnly"));
@@ -112,6 +114,10 @@ public final class BrowserSmokeTest extends Instrumentation {
         }
         if (renderingOnly) {
             runRenderingChecks();
+            return;
+        }
+        if (modelsOnly) {
+            runModelChecks();
             return;
         }
         if (menuOnly) {
@@ -473,6 +479,79 @@ public final class BrowserSmokeTest extends Instrumentation {
         evaluate(web, "document.querySelector('section').remove();document.getElementById('panel').remove();document.body.style.background=''");
     }
 
+    private void runModelChecks() {
+        Bundle result = new Bundle();
+        int code = Activity.RESULT_CANCELED;
+        try {
+            assertEquals("isolated test package", "dev.rokid.browser.modeltest", getTargetContext().getPackageName());
+            Activity activity = startActivitySync(browserLaunchIntent());
+            var model = WhisperModel.Variant.FAST;
+            var prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity);
+            assertEquals("clean model storage", false, WhisperModel.isDownloaded(activity, model));
+            assertEquals("no microphone permission", android.content.pm.PackageManager.PERMISSION_DENIED,
+                    activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO));
+            chooseMenuAction(activity, activity.getString(R.string.rokid_voice_model));
+            chooseOpenMenuAction(activity, activity.getString(model.label));
+            chooseOpenMenuAction(activity, activity.getString(R.string.rokid_model_download));
+            expect("live percentage and MB", 60000, () -> modelProgress(activity) > 0);
+            saveScreenshot("rokid_direct_download.png");
+            press(KeyEvent.KEYCODE_BACK);
+            originalMenu(activity);
+            assertEquals("cancel retains partial", true, WhisperModel.hasPartial(activity, model));
+            chooseOpenMenuAction(activity, activity.getString(model.label));
+            chooseOpenMenuAction(activity, activity.getString(R.string.rokid_model_resume));
+            expect("verified download", 300000, () -> {
+                modelProgress(activity);
+                return WhisperModel.isDownloaded(activity, model) && voiceDialog(activity) == null;
+            });
+            RecyclerView rows = originalMenu(activity);
+            expect("downloaded model active", 15000, () -> {
+                String label = selectedMenuText(rows, (AdapterMenuOverflow) rows.getAdapter());
+                return label != null && label.contains(activity.getString(R.string.rokid_model_active));
+            });
+            assertEquals("no microphone permission after download", android.content.pm.PackageManager.PERMISSION_DENIED,
+                    activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO));
+            chooseOpenMenuAction(activity, activity.getString(model.label));
+            saveScreenshot("rokid_model_actions.png");
+            chooseOpenMenuAction(activity, activity.getString(R.string.rokid_model_delete));
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals("cancel keeps file", true, WhisperModel.isDownloaded(activity, model));
+            chooseOpenMenuAction(activity, activity.getString(R.string.rokid_model_delete));
+            chooseOpenMenuAction(activity, activity.getString(R.string.rokid_model_delete));
+            expect("deleted model", () -> !WhisperModel.isDownloaded(activity, model));
+            assertEquals("no leftover partial", false, WhisperModel.hasPartial(activity, model));
+            assertEquals("default after deleting last model", model, WhisperModel.selected(prefs));
+            chooseOpenMenuAction(activity, activity.getString(model.label));
+            RecyclerView actions = originalMenu(activity);
+            assertEquals("download offered again", activity.getString(R.string.rokid_model_download),
+                    selectedMenuText(actions, (AdapterMenuOverflow) actions.getAdapter()));
+            code = Activity.RESULT_OK;
+            result.putString("stream", "\nPASS: direct model download, progress, cancel, resume, activation without microphone, cancel deletion, delete and download again option\n");
+        } catch (Throwable failure) {
+            result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
+        }
+        finish(code, result);
+    }
+
+    private int modelProgress(Activity activity) throws Exception {
+        var dialog = (android.app.Dialog) voiceDialog(activity);
+        if (dialog == null) return -1;
+        var message = new AtomicReference<String>();
+        int[] value = {-1};
+        runOnMainSync(() -> {
+            TextView text = dialog.findViewById(android.R.id.message);
+            message.set(text.getText().toString());
+            android.widget.ProgressBar bar = dialog.findViewById(R.id.rokid_model_download_bar);
+            if (bar.isShown() && message.get().contains("MB") && message.get().contains("%")) {
+                value[0] = bar.getProgress();
+            }
+        });
+        if (activity.getString(R.string.rokid_model_download_error).equals(message.get())) {
+            throw new AssertionError(message.get());
+        }
+        return value[0];
+    }
+
     private void runMenuChecks() {
         Bundle result = new Bundle();
         SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(getTargetContext());
@@ -560,7 +639,14 @@ public final class BrowserSmokeTest extends Instrumentation {
             for (WhisperModel.Variant model : WhisperModel.Variant.values()) {
                 chooseMenuAction(activity, activity.getString(R.string.rokid_voice_model));
                 chooseOpenMenuAction(activity, activity.getString(model.label));
-                assertEquals("saved voice model", model, WhisperModel.selected(prefs));
+                if (WhisperModel.isDownloaded(activity, model)) {
+                    chooseOpenMenuAction(activity, activity.getString(R.string.rokid_model_use));
+                    assertEquals("saved voice model", model, WhisperModel.selected(prefs));
+                } else {
+                    press(KeyEvent.KEYCODE_BACK);
+                    originalMenu(activity);
+                    press(KeyEvent.KEYCODE_BACK);
+                }
             }
 
             chooseMenuAction(activity, activity.getString(R.string.rokid_address));
@@ -2070,7 +2156,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             throw new AssertionError("Voice input recognized unexpected words: " + query);
         }
         pressAddressGo();
-        assertGoogleResults(web, query);
+        assertSearchResults(web, query, Uri.parse(BrowserUnit.queryWrapper(activity, query)));
     }
 
     private void awaitVoiceDialogFocus(Activity activity) throws Exception {
@@ -2163,15 +2249,21 @@ public final class BrowserSmokeTest extends Instrumentation {
     }
 
     private void assertGoogleResults(NinjaWebView web, String query) {
+        assertSearchResults(web, query, Uri.parse(BrowserUnit.googleSearchUrl(query)));
+    }
+
+    private void assertSearchResults(NinjaWebView web, String query, Uri expected) {
+        String parameter = expected.getQueryParameter("query") == null ? "q" : "query";
         Uri target = Uri.EMPTY;
         for (int i = 0; i < 20; i++) {
-            if ("www.google.com".equals(target.getHost()) && "/search".equals(target.getPath())) break;
             SystemClock.sleep(250);
             target = Uri.parse(currentUrl(web));
+            if (expected.getHost().equals(target.getHost()) && expected.getPath().equals(target.getPath())
+                    && query.equals(target.getQueryParameter(parameter))) break;
         }
-        assertEquals("search opens Google", "www.google.com", target.getHost());
-        assertEquals("opens Google's results path", "/search", target.getPath());
-        assertEquals("search reaches Google unchanged", query, target.getQueryParameter("q"));
+        assertEquals("search opens selected engine", expected.getHost(), target.getHost());
+        assertEquals("opens results path", expected.getPath(), target.getPath());
+        assertEquals("search reaches engine unchanged", query, target.getQueryParameter(parameter));
     }
 
     private String currentUrl(NinjaWebView web) {

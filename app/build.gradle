@@ -15,8 +15,8 @@ android {
         minSdk 29
         targetSdk 37
 
-        versionCode 187
-        versionName "0.1.27"
+        versionCode 188
+        versionName "0.1.28"
         testInstrumentationRunner "de.baumann.browser.BrowserSmokeTest"
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
         externalNativeBuild.cmake.arguments '-DANDROID_STL=c++_shared'
@@ -42,6 +42,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep destructive model tests away from the regular browser's files.
+            if (project.hasProperty("isolatedModelTest")) applicationIdSuffix ".modeltest"
+        }
         release {
             minifyEnabled true
             shrinkResources true
