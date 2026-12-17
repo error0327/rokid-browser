@@ -321,17 +321,28 @@ public final class BrowserSmokeTest extends Instrumentation {
 
             chooseMenuAction(activity, activity.getString(R.string.menu_share_link));
             expect("Share opened the system chooser", () -> !activity.hasWindowFocus());
-            press(KeyEvent.KEYCODE_BACK);
+            pressSystemBack();
             expect("Back returned from Share", activity::hasWindowFocus);
-            chooseMenuAction(activity, activity.getString(R.string.menu_shareOpenWith));
-            if (!activity.hasWindowFocus()) press(KeyEvent.KEYCODE_BACK);
+            if (hardwareMenu) {
+                // A separate preview install must not hand test URLs to the regular browser.
+                runOnMainSync(() -> web.setAlbumTitle(title, "about:blank"));
+                try {
+                    chooseMenuAction(activity, activity.getString(R.string.menu_shareOpenWith));
+                    expect("Open with no handler stayed in the preview", activity::hasWindowFocus);
+                } finally {
+                    runOnMainSync(() -> web.setAlbumTitle(title, url));
+                }
+            } else {
+                chooseMenuAction(activity, activity.getString(R.string.menu_shareOpenWith));
+                if (!activity.hasWindowFocus()) pressSystemBack();
+            }
             chooseMenuAction(activity, activity.getString(R.string.menu_save_pdf));
             if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING)) {
                 expect("PDF opened the print dialog", () -> !activity.hasWindowFocus());
-                press(KeyEvent.KEYCODE_BACK);
+                pressSystemBack();
             }
             chooseMenuAction(activity, activity.getString(R.string.menu_sc));
-            if (!activity.hasWindowFocus()) press(KeyEvent.KEYCODE_BACK);
+            if (!activity.hasWindowFocus()) pressSystemBack();
 
             int count = BrowserContainer.size();
             chooseMenuAction(activity, activity.getString(R.string.main_menu_new_tab));
@@ -461,7 +472,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             chooseMenuAction(activity, activity.getString(R.string.menu_download));
             if (!hardwareMenu) {
                 expect("Android Downloads opened", () -> !activity.hasWindowFocus());
-                press(KeyEvent.KEYCODE_BACK);
+                pressSystemBack();
                 expect("Back returned from Android Downloads", activity::hasWindowFocus);
                 java.lang.reflect.Method fallback = BrowserActivity.class.getDeclaredMethod("showDownloadedFiles");
                 fallback.setAccessible(true);
@@ -961,6 +972,15 @@ public final class BrowserSmokeTest extends Instrumentation {
             SystemClock.sleep(key == KeyEvent.KEYCODE_DPAD_CENTER
                     ? android.view.ViewConfiguration.getDoubleTapTimeout() + 80 : 180);
         }
+    }
+
+    private void pressSystemBack() {
+        android.app.UiAutomation automation = getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+        long down = SystemClock.uptimeMillis();
+        boolean pressed = automation.injectInputEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0), true);
+        boolean released = automation.injectInputEvent(new KeyEvent(down, SystemClock.uptimeMillis(),
+                KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0), true);
+        if (!pressed || !released) throw new AssertionError("Could not go back from the system screen");
     }
 
     private String addressText(Activity browser) throws ReflectiveOperationException {
