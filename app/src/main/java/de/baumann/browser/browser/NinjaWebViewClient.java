@@ -124,15 +124,17 @@ public class NinjaWebViewClient extends WebViewClient {
             view.evaluateJavascript("document.querySelectorAll('video').forEach(v => v.pause());", null);
         }
 
-        if (ninjaWebView.isHistory()) {
+        if (ninjaWebView.isHistory() && !hasError && url.equals(ninjaWebView.getUrl())) {
             RecordAction action = new RecordAction(context);
             action.open(true);
-            String currentUrl = ninjaWebView.getUrl();
-            if (action.checkUrl(currentUrl, RecordUnit.TABLE_HISTORY)) {
-                action.deleteURL(currentUrl, RecordUnit.TABLE_HISTORY);
+            try {
+                if (action.checkUrl(url, RecordUnit.TABLE_HISTORY)) {
+                    action.deleteURL(url, RecordUnit.TABLE_HISTORY);
+                }
+                action.addHistory(new Record(ninjaWebView.getTitle(), url, System.currentTimeMillis(), 0));
+            } finally {
+                action.close();
             }
-            action.addHistory(new Record(ninjaWebView.getTitle(), currentUrl, System.currentTimeMillis(), 0));
-            action.close();
         }
 
         String profile = NinjaWebView.getProfile();

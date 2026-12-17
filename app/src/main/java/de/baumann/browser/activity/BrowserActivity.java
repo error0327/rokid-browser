@@ -1353,7 +1353,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 adapter = new AdapterRecord(context, historyList, new AdapterRecord.OnRecordClickListener() {
                     @Override
                     public void onItemClick(Record record, int position) {
-                        ninjaWebView.loadUrl(record.getUrl());
+                        ninjaWebView.loadUrl(BrowserUnit.restoreYouTubeHistoryUrl(record.getUrl()));
                         hideOverview();
                     }
 
@@ -1841,10 +1841,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         Collections.reverse(pages);
         List<MenuItemOverflow> choices = new ArrayList<>();
         for (Record page : pages) {
-            choices.add(new MenuItemOverflow(pageLabel(page.getTitle(), page.getUrl()),
+            String url = bookmarks ? page.getUrl() : BrowserUnit.restoreYouTubeHistoryUrl(page.getUrl());
+            String title = url.equals(page.getUrl()) ? page.getTitle() : "YouTube";
+            choices.add(new MenuItemOverflow(pageLabel(title, url),
                     bookmarks ? R.drawable.icon_bookmark : R.drawable.icon_history, () -> {
                 selectBrowserTarget(BrowserTarget.SCROLL);
-                ninjaWebView.loadUrl(page.getUrl());
+                ninjaWebView.loadUrl(url);
             }));
         }
         showChoices(getString(bookmarks ? R.string.rokid_bookmarks : R.string.rokid_history), choices, 0);

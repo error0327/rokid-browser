@@ -14,12 +14,20 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
 import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
 
 import de.baumann.browser.activity.BrowserActivity;
+import de.baumann.browser.browser.NinjaWebViewClient;
+import de.baumann.browser.database.Record;
+import de.baumann.browser.database.RecordAction;
+import de.baumann.browser.database.RecordUnit;
 import de.baumann.browser.unit.BrowserUnit;
+import de.baumann.browser.unit.CustomItemsUtils;
 import de.baumann.browser.unit.OfflineVoiceSearch;
 import de.baumann.browser.unit.SpeechFixture;
 import de.baumann.browser.view.AdapterMenuOverflow;
@@ -210,17 +218,104 @@ public final class BrowserSmokeTest extends Instrumentation {
             Activity activity = startActivitySync(browserLaunchIntent());
             NinjaWebView web = launchWebView(activity);
             assertGoogleHome(activity, web);
+            verifyHistory(activity, web);
             verifyGlassesMouse(activity, web);
             verifyMouseWhileTyping(activity, web, false);
             verifyMouseWhileTyping(activity, web, true);
             verifyMouseExitSequence(activity, web, rokidTouchpad());
-            result.putString("stream", "\nPASS: Mouse mode and full-screen typing, pointer restored after closing the keyboard and after Go, "
+            result.putString("stream", "\nPASS: YouTube navigation and History recovery, failed pages excluded from History, "
+                    + "mouse mode and full-screen typing, pointer restored after closing the keyboard and after Go, "
                     + "full-screen scrolling, double-tap to the toolbar, then exit\n");
             resultCode = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n");
         }
         finish(resultCode, result);
+    }
+
+    private void verifyHistory(Activity activity, NinjaWebView web) throws Exception {
+        SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity);
+        String redirects = CustomItemsUtils.KEY_REDIRECTS;
+        String retired = "retired_default_youtube_redirect";
+        String previousRules = prefs.getString(redirects, null);
+        boolean previouslyRetired = prefs.getBoolean(retired, false);
+        String path = "/watch?v=history-fixture-" + System.nanoTime() + "&t=42";
+        String direct = "https://www.youtube.com" + path;
+        String oldHistoryUrl = "https://m.invidious.nerdvpn.de" + path;
+        String recovered = "https://m.youtube.com" + path;
+        String failed = "https://127.0.0.1:1" + path;
+        var finished = new java.util.concurrent.LinkedBlockingQueue<String>();
+        var original = new AtomicReference<android.webkit.WebViewClient>();
+        var client = new NinjaWebViewClient(web) {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String url = request.getUrl().toString();
+                if (request.isForMainFrame() && (url.equals(direct) || url.equals(recovered))) {
+                    return new WebResourceResponse("text/html", "UTF-8", new java.io.ByteArrayInputStream(
+                            "<title>History fixture</title>".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url.contains(path)) finished.add(url);
+            }
+        };
+        RecordAction records = new RecordAction(activity);
+        try {
+            prefs.edit().remove(retired).putString(redirects, """
+                    [{"source":"://youtube.com","target":"invidious.nerdvpn.de"},
+                     {"source":"youtube.com","target":"invidious.nerdvpn.de"},
+                     {"source":"old.example","target":"new.example"}]
+                    """).commit();
+            records.open(true);
+            records.addHistory(new Record("Webpage not available", oldHistoryUrl, System.currentTimeMillis(), 0));
+            runOnMainSync(() -> {
+                web.stopLoading();
+                original.set(web.getWebViewClient());
+                web.setWebViewClient(client);
+                web.loadUrl(direct);
+            });
+            assertEquals("Go keeps the original YouTube host", direct, finished.poll(10, TimeUnit.SECONDS));
+            if (!CustomItemsUtils.getRedirects(prefs)
+                    .equals(List.of(new CustomItemsUtils.CustomItem("old.example", "new.example")))) {
+                throw new AssertionError("Upgrading did not preserve only the custom redirect");
+            }
+            if (!records.checkUrl(direct, RecordUnit.TABLE_HISTORY)) {
+                throw new AssertionError("A successful page was missing from History");
+            }
+
+            chooseMenuAction(activity, activity.getString(R.string.rokid_history));
+            chooseOpenMenuAction(activity, "YouTube\nm.youtube.com");
+            assertEquals("old YouTube history opens with its original path and query", recovered,
+                    finished.poll(10, TimeUnit.SECONDS));
+            assertEquals("recovered history displays the page", "\"History fixture\"", evaluate(web, "document.title"));
+
+            runOnMainSync(() -> web.loadUrl(failed));
+            assertEquals("failed page finished", failed, finished.poll(10, TimeUnit.SECONDS));
+            runOnMainSync(() -> {
+                if (!client.hasError()) throw new AssertionError("Expected a WebView load error");
+            });
+            if (records.checkUrl(failed, RecordUnit.TABLE_HISTORY)) {
+                throw new AssertionError("A failed page was added to History");
+            }
+        } finally {
+            runOnMainSync(() -> {
+                web.stopLoading();
+                // Starting another page also dismisses the error overlay from this client.
+                web.loadUrl("about:blank");
+            });
+            waitForIdleSync();
+            runOnMainSync(() -> web.setWebViewClient(original.get()));
+            for (String url : List.of(direct, oldHistoryUrl, recovered, failed)) {
+                records.deleteURL(url, RecordUnit.TABLE_HISTORY);
+            }
+            records.close();
+            var restore = prefs.edit().putString(redirects, previousRules);
+            if (previouslyRetired) restore.putBoolean(retired, true);
+            else restore.remove(retired);
+            restore.commit();
+        }
     }
 
     private void runVoiceCheck() {

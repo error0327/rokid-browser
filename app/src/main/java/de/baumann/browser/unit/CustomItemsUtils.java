@@ -28,19 +28,27 @@ public class CustomItemsUtils {
         String prefData = preferences.getString(KEY_REDIRECTS, "[]");
 
         if (Objects.requireNonNull(preferences.getString("saved_redirect_ok", "no")).equals("no")) {
-            list.add(new CustomItem("://youtube.com", preferences.getString("sp_youTube_string_domain", "invidious.nerdvpn.de")));
-            list.add(new CustomItem("youtube.com", preferences.getString("sp_youTube_string_domain", "invidious.nerdvpn.de")));
+            String legacyYouTubeTarget = preferences.getString("sp_youTube_string_domain", "");
+            if (!legacyYouTubeTarget.isEmpty() && !legacyYouTubeTarget.equals(BrowserUnit.LEGACY_YOUTUBE_PROXY)) {
+                list.add(new CustomItem("youtube.com", legacyYouTubeTarget));
+            }
             list.add(new CustomItem("twitter.com", preferences.getString("sp_twitter_string_domain", "nitter.net")));
-            saveRedirects(list);
             preferences.edit().putString("saved_redirect_ok", "yes").apply();
         }
 
         loadJsonItems(prefData, list);
+        if (!preferences.getBoolean("retired_default_youtube_redirect", false)) {
+            list.removeIf(item -> item.target().equals(BrowserUnit.LEGACY_YOUTUBE_PROXY)
+                    && (item.source().equals("youtube.com") || item.source().equals("://youtube.com")));
+            saveJsonItems(preferences, KEY_REDIRECTS, list);
+            preferences.edit().putBoolean("retired_default_youtube_redirect", true).apply();
+        }
         return list;
     }
 
     public static void saveRedirects(ArrayList<CustomItem> list) throws JSONException {
-        saveJsonItems(KEY_REDIRECTS, list);
+        saveJsonItems(PreferenceManager.getDefaultSharedPreferences(BrowserActivity.getAppContext()),
+                KEY_REDIRECTS, list);
     }
 
     // --- LOGIK FÜR SUCHMASCHINEN (SEARCHES) ---
@@ -60,7 +68,8 @@ public class CustomItemsUtils {
     }
 
     public static void saveSearches(ArrayList<CustomItem> list) throws JSONException {
-        saveJsonItems(KEY_SEARCHES, list);
+        saveJsonItems(PreferenceManager.getDefaultSharedPreferences(BrowserActivity.getAppContext()),
+                KEY_SEARCHES, list);
     }
 
     // --- INTERNE GENERISCHE ARBEITSMETHODEN (VERHINDERT CODE-DOPPLUNG) ---
@@ -73,8 +82,8 @@ public class CustomItemsUtils {
         targetList.sort(Comparator.comparing(CustomItem::source)); // Einmalige Sortierung am Ende
     }
 
-    private static void saveJsonItems(String prefKey, ArrayList<CustomItem> list) throws JSONException {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(BrowserActivity.getAppContext());
+    private static void saveJsonItems(SharedPreferences preferences, String prefKey, ArrayList<CustomItem> list)
+            throws JSONException {
         JSONArray array = new JSONArray();
         for (CustomItem item : list) {
             JSONObject object = new JSONObject();

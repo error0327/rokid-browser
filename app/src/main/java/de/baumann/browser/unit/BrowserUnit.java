@@ -37,6 +37,23 @@ import de.baumann.browser.database.RecordUnit;
 
 public class BrowserUnit {
 
+    static final String LEGACY_YOUTUBE_PROXY = "invidious.nerdvpn.de";
+
+    public static String restoreYouTubeHistoryUrl(String url) {
+        Uri uri = Uri.parse(url);
+        if (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) return url;
+
+        String authority = uri.getAuthority();
+        if (authority == null) return url;
+        String original = switch (authority) {
+            case LEGACY_YOUTUBE_PROXY, "http" + LEGACY_YOUTUBE_PROXY, "https" + LEGACY_YOUTUBE_PROXY -> "youtube.com";
+            case "www." + LEGACY_YOUTUBE_PROXY -> "www.youtube.com";
+            case "m." + LEGACY_YOUTUBE_PROXY -> "m.youtube.com";
+            default -> null;
+        };
+        return original == null ? url : uri.buildUpon().scheme("https").encodedAuthority(original).build().toString();
+    }
+
      public static boolean isURL(String urlString) {
         if (urlString == null || urlString.trim().isEmpty()) {
             return false;
