@@ -22,6 +22,7 @@ import de.baumann.browser.activity.*;
 import de.baumann.browser.browser.AdBlock;
 import de.baumann.browser.preferences.BasePreferenceFragment;
 import de.baumann.browser.view.NinjaWebView;
+import de.baumann.browser.view.KeyboardLanguage;
 
 public class Fragment_settings extends BasePreferenceFragment implements SharedPreferences.OnSharedPreferenceChangeListener {
 
@@ -42,7 +43,7 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
 
         // Return to the same glasses controls the page menu uses.
         for (String key : new String[]{"rokid_default_website_view", "rokid_display_position",
-                "rokid_page_zoom", "sp_fontSize", "rokid_voice_model", "rokid_timing_settings"}) {
+                "rokid_page_zoom", "sp_fontSize", "rokid_voice_model", "rokid_timing_settings", "rokid_keyboard"}) {
             Preference row = Objects.requireNonNull(findPreference(key));
             row.setOnPreferenceClickListener(pref -> {
                 requireActivity().setResult(android.app.Activity.RESULT_OK,
@@ -57,6 +58,9 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
         font.setSummary(sp.getString("sp_fontSize", "100") + "%");
         Preference model = Objects.requireNonNull(findPreference("rokid_voice_model"));
         model.setSummary(de.baumann.browser.unit.WhisperModel.selected(sp).label);
+        Preference keyboard = Objects.requireNonNull(findPreference("rokid_keyboard"));
+        keyboard.setSummary(sp.getBoolean(KeyboardLanguage.FULL, false)
+                ? R.string.rokid_full_keyboard : R.string.rokid_fast_swipe);
 
         sp_ad_block = findPreference("ab_hosts");
         if (sp_ad_block instanceof ListPreference listPref) {

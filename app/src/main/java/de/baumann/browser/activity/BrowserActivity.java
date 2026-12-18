@@ -3,6 +3,7 @@ package de.baumann.browser.activity;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import de.baumann.browser.view.GlassesKeyboard;
+import de.baumann.browser.view.KeyboardLanguage;
 import de.baumann.browser.view.GlassesMouse;
 import de.baumann.browser.view.GlassesDirectionKeys;
 import de.baumann.browser.view.GlassesPageNavigation;
@@ -287,6 +288,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     case "rokid_page_zoom" -> showPageZoom();
                     case "rokid_voice_model" -> showVoiceModelChoices();
                     case "rokid_timing_settings" -> showTimingSettings();
+                    case "rokid_keyboard" -> showKeyboardSettings(sp.getBoolean(KeyboardLanguage.FULL, false) ? 1 : 0);
                     case "sp_fontSize" -> showTextSizes();
                 }
             });
@@ -762,6 +764,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) refreshScreenTimeout();
         if (GlassesPointer.isDirectPointer(event)) return super.dispatchTouchEvent(event);
         boolean touchpad = rokidTouchpad || event.isFromSource(InputDevice.SOURCE_TOUCHPAD);
+        if (touchpad && glassesKeyboard != null && glassesKeyboard.dispatchTouchpad(event)) return true;
         if (!touchpad || ninjaWebView == null || glassesKeyboard != null || customView != null) {
             return super.dispatchTouchEvent(event);
         }
@@ -1784,6 +1787,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     public void useGlassesDialogKeyboard(AlertDialog dialog, EditText... fields) {
+        if (sp.getBoolean(KeyboardLanguage.FULL, false)) {
+            Objects.requireNonNull(dialog.getWindow()).setGravity(Gravity.TOP);
+        }
         dialog.setOnKeyListener((window, code, event) -> glassesKeyboard != null && glassesKeyboard.dispatch(event));
         dialog.setOnDismissListener(window -> closeGlassesKeyboard());
         for (int i = 0; i < fields.length; i++) {
@@ -1816,15 +1822,62 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                         && (!pageEditor || (ninjaWebView == editor && editor.onCheckIsTextEditor())),
                 submit, voice, () -> {
                     boolean cancelDictation = dictationKeyboard != null && dictationKeyboard == glassesKeyboard;
+                    if (glassesKeyboard != null && glassesKeyboard.fullHeight() > 0) insetKeyboardEditor(editor, 0);
                     glassesKeyboard = null;
                     glassesMouse.setPaused(false);
                     if (cancelDictation && voiceSearchDialog != null) voiceSearchDialog.dismiss();
                 },
                 this::refreshScreenTimeout);
-        int padding = editor.getRootView() == getWindow().getDecorView() ? hudBottomPadding() : 0;
         glassesMouse.setPaused(true);
-        glassesKeyboard.show(padding + glassesPixels(pageEditor ? 0 : 84));
+        int height = glassesKeyboard.fullHeight();
+        if (height > 0) {
+            insetKeyboardEditor(editor, height);
+            glassesKeyboard.show(hudBottomPadding());
+        } else {
+            int padding = editor.getRootView() == getWindow().getDecorView() ? hudBottomPadding() : 0;
+            glassesKeyboard.show(padding + glassesPixels(pageEditor ? 0 : 84));
+        }
         return true;
+    }
+
+    /** Reserve space for the full grid without moving focus or copying typed text. */
+    private void insetKeyboardEditor(View editor, int height) {
+        if (editor == search_input) {
+            dialogViewSearch.setPadding(0, 0, 0, height);
+        } else if (editor == searchOnSiteInput) {
+            RelativeLayout.LayoutParams params = (RelativeLayout.LayoutParams) searchOnSiteLayout.getLayoutParams();
+            params.bottomMargin = height;
+            searchOnSiteLayout.setLayoutParams(params);
+        } else if (editor instanceof NinjaWebView web) {
+            RelativeLayout.LayoutParams params = (RelativeLayout.LayoutParams) contentFrame.getLayoutParams();
+            int toolbar = fullPage ? 0 : getResources().getDimensionPixelSize(R.dimen.browser_bar_height);
+            params.bottomMargin = Math.max(toolbar, height);
+            contentFrame.setLayoutParams(params);
+            if (height > 0) {
+                GlassesKeyboard current = glassesKeyboard;
+                web.postOnAnimation(() -> {
+                    if (current == glassesKeyboard && web.hasFocus()) {
+                        web.evaluateJavascript("requestAnimationFrame(() => document.activeElement?.scrollIntoView("
+                                + "{block:'nearest',inline:'nearest',behavior:'instant'}))", null);
+                    }
+                });
+            }
+        } else {
+            // A tall dialog (e.g. Save As) can have several fields. Reveal only the active one.
+            View content = editor.getRootView().findViewById(android.R.id.content);
+            if (content == null) return;
+            if (height == 0) {
+                content.setTranslationY(0);
+                return;
+            }
+            editor.post(() -> {
+                if (glassesKeyboard == null || !glassesKeyboard.edits(editor)) return;
+                int[] position = new int[2];
+                editor.getLocationOnScreen(position);
+                int gridTop = findViewById(R.id.main).getHeight() - hudBottomPadding() - height;
+                content.setTranslationY(Math.min(0, gridTop - position[1] - editor.getHeight() - glassesPixels(8)));
+            });
+        }
     }
 
     public void closeGlassesKeyboard() {
@@ -2051,6 +2104,38 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }));
         }
         showChoices(getString(R.string.rokid_font), choices, selection);
+    }
+
+    private void showKeyboardSettings(int selected) {
+        List<MenuItemOverflow> choices = new ArrayList<>();
+        boolean full = sp.getBoolean(KeyboardLanguage.FULL, false);
+        for (boolean mode : new boolean[]{false, true}) {
+            choices.add(new MenuItemOverflow(getString(mode ? R.string.rokid_full_keyboard : R.string.rokid_fast_swipe),
+                    mode == full ? R.drawable.icon_check : R.drawable.icon_keyboard, () -> {
+                sp.edit().putBoolean(KeyboardLanguage.FULL, mode).apply();
+                showKeyboardSettings(mode ? 1 : 0);
+            }));
+        }
+        List<KeyboardLanguage> enabled = KeyboardLanguage.enabled(sp);
+        for (KeyboardLanguage language : KeyboardLanguage.values()) {
+            boolean checked = enabled.contains(language);
+            String label = switch (language) {
+                case EN -> language.label;
+                case AR -> "Arabic · " + language.label;
+                case HE -> "Hebrew · " + language.label;
+            };
+            MenuItemOverflow item = new MenuItemOverflow(label, R.drawable.icon_web, () -> {
+                if (checked && enabled.size() == 1) {
+                    CatToast.show(this, R.string.rokid_keyboard_required, 2);
+                } else {
+                    sp.edit().putBoolean(language.preference(), !checked).apply();
+                }
+                showKeyboardSettings(2 + language.ordinal());
+            }).withValue(checked ? "On" : "Off");
+            if (language == KeyboardLanguage.EN) item.inSection(R.string.rokid_keyboard_languages);
+            choices.add(item);
+        }
+        showChoices(getString(R.string.rokid_keyboard), choices, selected);
     }
 
     private void showTimingSettings() {

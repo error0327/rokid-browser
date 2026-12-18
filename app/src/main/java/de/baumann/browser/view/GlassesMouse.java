@@ -3,10 +3,6 @@ package de.baumann.browser.view;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
-import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
-import android.hardware.SensorManager;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -15,23 +11,22 @@ import android.view.View;
 import de.baumann.browser.R;
 
 /** Maps glasses rotation to a pointer drawn over the browser's visible viewport. */
-public final class GlassesMouse implements SensorEventListener {
-    private static final float NOISE_FLOOR = 0.015f;
-    private static final float WIDTHS_PER_RADIAN = 1.5f;
-    private static final float HEIGHTS_PER_RADIAN = 2f;
-
+public final class GlassesMouse {
     private final View viewport;
-    private final SensorManager sensors;
+    private final HeadMotion motion;
     private final Drawable cursor;
     private final int cursorSize;
     private boolean active;
     private boolean paused;
-    private long lastSample;
     private float x, y;
 
     public GlassesMouse(View viewport) {
         this.viewport = viewport;
-        sensors = viewport.getContext().getSystemService(SensorManager.class);
+        motion = new HeadMotion(viewport, (dx, dy) -> {
+            x = clamp(x + dx);
+            y = clamp(y + dy);
+            updateCursor();
+        });
         cursor = viewport.getContext().getDrawable(R.drawable.icon_glasses_cursor).mutate();
         cursorSize = cursor.getIntrinsicWidth();
         viewport.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -45,10 +40,8 @@ public final class GlassesMouse implements SensorEventListener {
 
     public boolean start() {
         if (active) return true;
-        Sensor gyro = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
-        if (gyro == null || !sensors.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME)) return false;
+        if (!paused && !motion.start()) return false;
         active = true;
-        lastSample = 0;
         x = y = 0.5f;
         if (!paused) showCursor();
         return true;
@@ -57,36 +50,20 @@ public final class GlassesMouse implements SensorEventListener {
     public void stop() {
         if (!active) return;
         active = false;
-        sensors.unregisterListener(this);
+        motion.stop();
         viewport.getOverlay().remove(cursor);
     }
 
     public void setPaused(boolean paused) {
         if (this.paused == paused) return;
         this.paused = paused;
-        lastSample = 0;
         if (!active) return;
-        if (paused) viewport.getOverlay().remove(cursor);
-        else showCursor();
+        if (paused) {
+            motion.stop();
+            viewport.getOverlay().remove(cursor);
+        } else if (motion.start()) showCursor();
+        else stop();
     }
-
-    @Override
-    public void onSensorChanged(SensorEvent event) {
-        if (!active || paused) return;
-        long elapsed = event.timestamp - lastSample;
-        lastSample = event.timestamp;
-        if (!viewport.hasWindowFocus()) return;
-        if (elapsed > 0 && elapsed <= 100_000_000L) {
-            float seconds = elapsed / 1_000_000_000f;
-            // Android axes point to the wearer's right (+X) and up (+Y).
-            x = clamp(x - removeNoise(event.values[1]) * seconds * WIDTHS_PER_RADIAN);
-            y = clamp(y - removeNoise(event.values[0]) * seconds * HEIGHTS_PER_RADIAN);
-        }
-        updateCursor();
-    }
-
-    @Override
-    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     public void click(NinjaWebView web) {
         if (!active || paused || !web.isShown() || web.getParent() != viewport) return;
@@ -142,10 +119,6 @@ public final class GlassesMouse implements SensorEventListener {
 
     private float cursorY() {
         return y * Math.max(0, viewport.getHeight() - 1);
-    }
-
-    private static float removeNoise(float rate) {
-        return Math.abs(rate) <= NOISE_FLOOR ? 0 : rate;
     }
 
     private static float clamp(float coordinate) {

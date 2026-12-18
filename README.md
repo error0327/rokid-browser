@@ -33,6 +33,19 @@ The toolbar runs left to right from **Address** through **Microphone**, **Menu**
 | :---: | :---: | :---: |
 | <img src="wiki/rokid_grouped_menu.png" alt="Grouped menu with Open favorite highlighted and a tab count" width="236"> | <img src="wiki/rokid_website_dictation.png" alt="Letter groups, Tools and Mic below an active website text field" width="236"> | <img src="wiki/rokid_voice_status.png" alt="Fast English active, with Small and Turbo available for download" width="236"> |
 
+## Typing on the glasses
+
+Open [Settings → Keyboard](wiki/rokid_keyboard_settings.png) to choose the layout and enable English, العربية or עברית. Keep at least one language on. With two or more languages enabled, **⇄** shows the next language. Tap it to switch without leaving the field. The browser remembers the last language you used.
+
+- **Fast Swipe** is the default. Swipe to a letter group and tap, then choose a letter. Open **Tools** for symbols and editing.
+- **Full Keyboard** places the typing field above the keys. English uses Classic QWERTY. Move your head as you would with the mouse. The selected key turns solid green and the pointer stays hidden. Tap the temple once to type. Double-tap to close the keyboard without typing or submitting. You can also swipe one key at a time.
+
+All three full layouts keep **0–9** visible, including Arabic. Keyboard languages do not change the speech model.
+
+| English | العربية | עברית |
+| :---: | :---: | :---: |
+| <img src="wiki/rokid_keyboard_en.png" alt="English QWERTY keyboard" width="236"> | <img src="wiki/rokid_keyboard_ar.png" alt="Arabic keyboard with 0–9" width="236"> | <img src="wiki/rokid_keyboard_he.png" alt="Hebrew keyboard with final letters" width="236"> |
+
 ## Reading on a transparent display
 
 - **Transparent mode** makes ordinary page backgrounds black. Those pixels stay unlit on the glasses, letting you see through the lens. Text stays bright, and icons drawn as background images keep their artwork. Fixed toolbars can shield their controls from scrolling text. Toggle the mode off to restore the page without reloading it.
@@ -54,7 +67,7 @@ Open **Menu → Voice model** while connected to Wi-Fi. Choose **Download and us
 
 **Search by voice.** Choose the toolbar microphone, speak, pause, and review the transcript. The browser sends the query to your selected search provider when you choose **Go**. Adjust **Voice search timeout** in **Timing settings**.
 
-**Fill in a form.** Point at a text field and tap. Swipe backward from the first keyboard group to **Mic**. Dictation inserts text at the cursor. For manual entry, use the letter groups or open **Tools** for symbols and the `.com` and `.co.` shortcuts. The pointer hides while you type.
+**Fill in a form.** Point at a text field and tap. Choose **Mic** on the full keyboard or swipe backward from the first Fast Swipe group to **Mic**. Dictation inserts text at the cursor. For website addresses, choose `.com` or `.co.` on the full keyboard or in **Tools** on Fast Swipe.
 
 <details>
 <summary>Manage downloads and switch models</summary>

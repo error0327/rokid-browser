@@ -32,6 +32,8 @@
             android:title="@string/rokid_voice_model" />
         <Preference android:key="rokid_timing_settings" android:icon="@drawable/icon_settings"
             android:title="@string/rokid_timing_settings" />
+        <Preference android:key="rokid_keyboard" android:icon="@drawable/icon_keyboard"
+            android:title="@string/rokid_keyboard" />
 
         <CheckBoxPreference
             android:icon="@drawable/icon_tab_remove"

@@ -4,7 +4,7 @@
     <string name="rokid_about_version">%1$s · %2$s</string>
     <string name="rokid_about_description">A web browser for Rokid glasses, based on FOSS Browser 25 by Gaukler Faun.</string>
     <string name="rokid_license_summary">You may use, modify and redistribute Lens Navigator under GNU AGPL v3 or later. It comes without warranty.</string>
-    <string name="rokid_copyright">FOSS Browser © 2026 Gaukler Faun and contributors.\nRokid changes © 2026 Lens Navigator contributors, 6–17 December 2026. Updated zoom, website layouts, transparent mode, voice model management, grouped menus, favorites, site preferences, filters, deletion, tab restoration, crash loop prevention, manual exit handling and search after protected media checks on 17 December 2026.</string>
+    <string name="rokid_copyright">FOSS Browser © 2026 Gaukler Faun and contributors.\nRokid changes © 2026 Lens Navigator contributors, 6–18 December 2026. Updated zoom, website layouts, transparent mode, voice model management, grouped menus, favorites, site preferences, filters, deletion, tab restoration, crash loop prevention, manual exit handling and search after protected media checks on 17 December 2026. Added head-controlled typing and multilingual keyboards on 18 December 2026.</string>
     <string name="rokid_source_summary">This APK includes the matching source and build instructions in assets/source.zip.</string>
     <string name="rokid_source_save">Save source to Downloads</string>
     <string name="rokid_source_saved">Source saved to Downloads</string>
@@ -49,6 +49,13 @@
     <string name="rokid_website_view_mobile">Mobile</string>
     <string name="rokid_website_view_desktop">Desktop</string>
     <string name="rokid_timing_settings">Timing settings</string>
+    <string name="rokid_keyboard">Keyboard</string>
+    <string name="rokid_fast_swipe">Fast Swipe</string>
+    <string name="rokid_full_keyboard">Full Keyboard</string>
+    <string name="rokid_keyboard_languages">Keyboard languages</string>
+    <string name="rokid_keyboard_required">Keep at least one language enabled</string>
+    <string name="rokid_keyboard_hint">Aim with head · Tap to type · Double-tap to exit</string>
+    <string name="rokid_keyboard_fallback">Swipe to move · Tap to type · Double-tap to exit</string>
     <string name="rokid_voice_timeout">Voice search timeout</string>
     <string name="rokid_screen_timeout">Screen timeout</string>
     <string name="rokid_timing_value">%1$s\n%2$s</string>

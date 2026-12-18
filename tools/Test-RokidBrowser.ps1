@@ -2,6 +2,7 @@ param(
     [int]$Port = 5580,
     [switch]$UpdateScreenshots,
     [switch]$NavigationOnly,
+    [switch]$KeyboardOnly,
     [switch]$MenuOnly,
     [switch]$ModelsOnly,
     [switch]$SettingsAudit,
@@ -42,7 +43,11 @@ function Confirm-Preview {
 
 $modelPackage = 'dev.rokid.browser.modeltest'
 $removeModelTest = $false
-$isolated = $ModelsOnly -or $SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly
+$isolated = $ModelsOnly -or $SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly
+if ($KeyboardOnly) {
+    $screenshots = @('rokid_keyboard_settings.png', 'rokid_keyboard_en.png', 'rokid_keyboard_ar.png', 'rokid_keyboard_he.png')
+    $screenshotDir = "/sdcard/Android/data/$modelPackage/files"
+}
 if ($ModelsOnly) {
     $screenshots = @('rokid_direct_download.png', 'rokid_model_actions.png')
     $screenshotDir = "/sdcard/Android/data/$modelPackage/files"
@@ -70,7 +75,7 @@ try {
     $launchArgs = @('-avd', $avd, '-port', $Port, '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot-load')
     $started = Start-Process $emulator -ArgumentList $launchArgs -WindowStyle Hidden -PassThru
     for ($attempt = 0; $attempt -lt 60; $attempt++) {
-        if ((Confirm-Preview) -and ((& $adb -s $serial get-state 2>$null) -eq 'device') -and
+        if (((& $adb devices) -match "^$serial\s+device$") -and (Confirm-Preview) -and
                 ((& $adb -s $serial shell getprop sys.boot_completed) -eq '1')) { break }
         Start-Sleep -Seconds 2
     }
@@ -95,7 +100,7 @@ try {
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install --user 0 -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
-    if ($VerifyOfflineVoice -or $MenuOnly -or $RenderingOnly -or $isolated) {
+    if ($VerifyOfflineVoice -or $MenuOnly -or $RenderingOnly -or ($isolated -and !$KeyboardOnly)) {
         $originalAirplaneMode = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
         if ($originalAirplaneMode -notin @('enabled', 'disabled')) {
             throw 'Could not determine the preview airplane mode state.'
@@ -124,9 +129,10 @@ try {
     }
     $modes = if ($MediaSearchOnly) { @('mediaSearch') } elseif ($FavoritesOnly) { @('saveFavorite', 'openFavorite') } elseif ($SettingsAudit) { @('profiles', 'customize', 'clear', 'seed', 'restore', 'reopen', 'filters', 'timers') } elseif ($ModelsOnly) { @('Models') } elseif ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($RenderingOnly) { @('Rendering') } elseif ($SettingsOnly) { @('Settings') } elseif ($MenuOnly) { @('Settings', 'Menu') } else { @('Navigation', 'Smoke') }
     $failedModes = @()
+    if ($KeyboardOnly) { $modes = @('keyboard') }
     foreach ($mode in $modes) {
         $instrumentArgs = @()
-        if ($SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly) { $instrumentArgs += @('-e', 'audit', $mode) }
+        if ($SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly) { $instrumentArgs += @('-e', 'audit', $mode) }
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
         if ($mode -eq 'Rendering' -and $AlternateSearch) { $instrumentArgs += @('-e', 'alternateSearch', 'true') }
@@ -168,7 +174,7 @@ try {
             & $adb -s $serial pull "$screenshotDir/$name" (Join-Path $repo "wiki/$name")
             if ($LASTEXITCODE) { throw "Could not pull $name" }
         }
-        if (!$NavigationOnly -and !$LicensesOnly -and !$FavoritesOnly) {
+        if (!$NavigationOnly -and !$LicensesOnly -and !$FavoritesOnly -and !$KeyboardOnly) {
             & $adb -s $serial shell test -s "$screenshotDir/$downloadScreenshot"
             if (!$LASTEXITCODE) {
                 & $adb -s $serial pull "$screenshotDir/$downloadScreenshot" (Join-Path $repo "wiki/$downloadScreenshot")

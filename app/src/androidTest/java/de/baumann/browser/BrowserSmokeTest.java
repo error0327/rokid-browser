@@ -47,6 +47,8 @@ import de.baumann.browser.unit.SpeechFixture;
 import de.baumann.browser.unit.WhisperModel;
 import de.baumann.browser.view.AdapterMenuOverflow;
 import de.baumann.browser.view.GlassesDirectionKeys;
+import de.baumann.browser.view.KeyboardLanguage;
+import de.baumann.browser.view.KeyboardProbe;
 import de.baumann.browser.view.NinjaWebView;
 
 import java.util.ArrayList;
@@ -105,6 +107,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             try {
                 assertEquals("isolated settings audit", "dev.rokid.browser.modeltest", getTargetContext().getPackageName());
                 switch (audit) {
+                    case "keyboard" -> auditKeyboard();
                     case "mediaSearch" -> auditMediaSearch();
                     case "saveFavorite", "openFavorite" -> auditFavorite();
                     case "profiles", "timers", "clear", "filters", "seed", "restore", "reopen", "customize" -> auditSettings();
@@ -616,6 +619,133 @@ public final class BrowserSmokeTest extends Instrumentation {
 
     private PreferenceFragmentCompat rows(androidx.appcompat.app.AppCompatActivity activity) {
         return (PreferenceFragmentCompat) activity.getSupportFragmentManager().findFragmentById(R.id.content_frame);
+    }
+
+    private void auditKeyboard() throws Exception {
+        var prefs = PreferenceManager.getDefaultSharedPreferences(getTargetContext());
+        prefs.edit().putBoolean("sp_screenOn", true).commit();
+        var browser = (BrowserActivity) startActivitySync(browserLaunchIntent());
+        expect("browser focus", browser::hasWindowFocus);
+        assertEquals("single default language", List.of(KeyboardLanguage.EN), KeyboardLanguage.enabled(prefs));
+        assertEquals("default Fast Swipe", false, prefs.getBoolean(KeyboardLanguage.FULL, false));
+        ActivityMonitor monitor = addMonitor(Settings_Activity.class.getName(), null, false);
+        chooseMenuAction(browser, browser.getString(R.string.setting_label));
+        var settings = awaitScreen(Settings_Activity.class, monitor);
+        runOnMainSync(() -> rows(settings).findPreference("rokid_keyboard").performClick());
+        chooseOpenMenuAction(browser, "Full Keyboard");
+        chooseOpenMenuAction(browser, "English");
+        assertEquals("last language kept", true, prefs.getBoolean(KeyboardLanguage.EN.preference(), true));
+        chooseOpenMenuAction(browser, "Arabic · العربية");
+        chooseOpenMenuAction(browser, "Hebrew · עברית");
+        assertEquals("all languages", 3, KeyboardLanguage.enabled(prefs).size());
+        assertEquals("full mode", true, prefs.getBoolean(KeyboardLanguage.FULL, false));
+        if (saveScreenshots) SystemClock.sleep(2200);
+        saveScreenshot("rokid_keyboard_settings.png");
+        press(KeyEvent.KEYCODE_BACK);
+        expect("back to browser", browser::hasWindowFocus);
+        runOnMainSync(() -> browser.findViewById(R.id.appBar).performClick());
+        assertKeyboard(browser);
+        var probe = new KeyboardProbe(browser);
+        runOnMainSync(probe::checkMotion);
+        for (String[] sample : new String[][]{{"en","rokid","k"},{"ar","مرحبا 123","ب"},{"he","שלום","ל"}}) {
+            runOnMainSync(probe::selectText);
+            for (char c : sample[1].toCharArray()) {
+                runOnMainSync(() -> probe.aim(c == ' ' ? "Space" : String.valueOf(c)));
+                press(KeyEvent.KEYCODE_DPAD_CENTER);
+            }
+            assertEquals("typed " + sample[0], sample[1], addressText(browser));
+            runOnMainSync(() -> probe.aim(sample[2]));
+            saveScreenshot("rokid_keyboard_" + sample[0] + ".png");
+            runOnMainSync(probe::checkEditorAboveKeys);
+            if (!"he".equals(sample[0])) {
+                runOnMainSync(() -> probe.aim("Language"));
+                press(KeyEvent.KEYCODE_DPAD_CENTER);
+            }
+        }
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+        SystemClock.sleep(450);
+        assertEquals("double tap never typed", "שלום", addressText(browser));
+        assertEquals("closed keyboard", false, probe.visible());
+        press(KeyEvent.KEYCODE_BACK);
+        expect("back to browser after address", browser::hasWindowFocus);
+        var web = launchWebView(browser);
+        prefs.edit().putBoolean(KeyboardLanguage.EN.preference(), false)
+                .putBoolean(KeyboardLanguage.AR.preference(), false).commit();
+        runOnMainSync(() -> web.loadDataWithBaseURL("https://keyboard.test/", """
+                <meta name=viewport content="width=device-width, initial-scale=1">
+                <body style="background:black;padding-top:320px"><input id="message" dir="auto">
+                """, "text/html", "UTF-8", "https://keyboard.test/"));
+        SystemClock.sleep(800);
+        if (!web.isAttachedToWindow()) throw new AssertionError("Keyboard test WebView detached");
+        expect("local keyboard page loaded " + currentUrl(web), 15000, () -> finishedLoading(web));
+        expect("local input", () -> "true".equals(evaluate(web, "!!document.getElementById('message')")));
+        runOnMainSync(() -> browser.findViewById(R.id.rokid_omnibox_mouse).performClick());
+        var pointer = mousePointer(browser);
+        assertPointerAttached(pointer, true);
+        runOnMainSync(web::requestFocus);
+        evaluate(web, "message.focus()");
+        SystemClock.sleep(400);
+        runOnMainSync(web::openGlassesEditor);
+        assertKeyboard(browser);
+        assertPointerAttached(pointer, false);
+        var website = new KeyboardProbe(browser);
+        expect("website editor visible above keys", () -> "true".equals(evaluate(web,
+                "message.getBoundingClientRect().bottom <= innerHeight + 1")));
+        runOnMainSync(() -> {
+            website.checkEditorAboveKeys();
+            website.checkSingleLanguage();
+            website.aim("ם");
+        });
+        touchpadGesture(browser, 120, 120);
+        expect("touchpad commits Hebrew final letter", () -> "\"ם\"".equals(evaluate(web, "message.value")));
+        touchpadGesture(browser, 120, 120);
+        touchpadGesture(browser, 120, 120);
+        SystemClock.sleep(450);
+        assertEquals("touchpad exit", "\"ם\"", evaluate(web, "message.value"));
+        assertPointerAttached(pointer, true);
+        press(KeyEvent.KEYCODE_BACK);
+        chooseMenuAction(browser, browser.getString(R.string.menu_other_searchSite));
+        assertKeyboard(browser);
+        var find = new KeyboardProbe(browser);
+        runOnMainSync(find::checkEditorAboveKeys);
+        press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BACK);
+        expect("closed Find", browser::hasWindowFocus);
+        runOnMainSync(() -> de.baumann.browser.browser.NinjaDownloadListener.saveAs(browser, web,
+                "https://keyboard.test/example.txt", "example.txt", "text/plain"));
+        assertKeyboard(browser);
+        SystemClock.sleep(350);
+        var name = new KeyboardProbe(browser);
+        runOnMainSync(() -> {
+            name.checkEditorAboveKeys();
+            name.aim("Done");
+        });
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertKeyboard(browser);
+        var extension = new KeyboardProbe(browser);
+        SystemClock.sleep(300);
+        runOnMainSync(extension::checkEditorAboveKeys);
+        press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BACK);
+        expect("closed Save As without downloading", browser::hasWindowFocus);
+        prefs.edit().putBoolean(KeyboardLanguage.FULL, false).commit();
+        runOnMainSync(() -> browser.findViewById(R.id.appBar).performClick());
+        assertKeyboard(browser);
+        typeA();
+        assertEquals("Hebrew swipe groups", "א", addressText(browser));
+        press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BACK);
+        prefs.edit().putBoolean(KeyboardLanguage.EN.preference(), true)
+                .putBoolean(KeyboardLanguage.AR.preference(), true).commit();
+        runOnMainSync(() -> browser.findViewById(R.id.appBar).performClick());
+        assertKeyboard(browser);
+        typeA();
+        assertEquals("remember Hebrew after reopening", "א", addressText(browser));
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER);
+        typeA();
+        assertEquals("switch to English without losing text", "אa", addressText(browser));
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER);
+        typeA();
+        assertEquals("switch to Arabic without losing text", "אaا", addressText(browser));
+        press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BACK);
     }
 
     private void auditMediaSearch() throws Exception {

@@ -1,6 +1,7 @@
 package de.baumann.browser.view;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -9,15 +10,20 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.TextView;
 
+import androidx.preference.PreferenceManager;
+
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -27,7 +33,12 @@ import de.baumann.browser.R;
 /** An in-app keyboard that leaves focus on the active Android or WebView editor. */
 public final class GlassesKeyboard {
     private static final int GREEN = 0xff70ff8a;
-    private static final String[] LETTERS = {"abcde", "fghij", "klmno", "pqrst", "uvwxyz"};
+    private final SharedPreferences prefs;
+    private final List<KeyboardLanguage> languages;
+    private KeyboardLanguage language;
+    private final FullKeyboardView full;
+    private String pendingKey;
+    private final Runnable confirmKey = this::confirmTap;
     // Digits and punctuation adapted from TvKeyboardLayouts.kt. See THIRD_PARTY_NOTICES.md.
     private static final String[] SYMBOLS = {"12345", "67890", "-_.,:", "/?&=#", "@%+!'",
             "$*()\"", "[\\]{}","<>;^|","~`"};
@@ -84,36 +95,94 @@ public final class GlassesKeyboard {
         tools = actions.toArray(new String[0]);
 
         Context context = editor.getContext();
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(Color.BLACK);
-        panel.setPadding(dp(8), dp(8), dp(8), dp(12));
-        panel.setDefaultFocusHighlightEnabled(false);
-        title = label(context, 16);
-        panel.addView(title, new LinearLayout.LayoutParams(-1, dp(28)));
-        row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        panel.addView(row, new LinearLayout.LayoutParams(-1, dp(52)));
-        hint = label(context, 12);
-        panel.addView(hint, new LinearLayout.LayoutParams(-1, dp(26)));
-        panel.setOnTouchListener((view, event) -> touch(event, -1));
-
-        window = new PopupWindow(panel, ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, false);
+        prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        languages = KeyboardLanguage.enabled(prefs);
+        language = languages.get(0);
+        for (KeyboardLanguage candidate : languages) {
+            if (candidate.name().equals(prefs.getString(KeyboardLanguage.CURRENT, ""))) language = candidate;
+        }
+        full = prefs.getBoolean(KeyboardLanguage.FULL, false) ? new FullKeyboardView(editor, onTouchActivity) : null;
+        if (full == null) {
+            LinearLayout panel = new LinearLayout(context);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setBackgroundColor(Color.BLACK);
+            panel.setPadding(dp(8), dp(8), dp(8), dp(12));
+            panel.setDefaultFocusHighlightEnabled(false);
+            title = label(context, 16);
+            panel.addView(title, new LinearLayout.LayoutParams(-1, dp(28)));
+            row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            panel.addView(row, new LinearLayout.LayoutParams(-1, dp(52)));
+            hint = label(context, 12);
+            panel.addView(hint, new LinearLayout.LayoutParams(-1, dp(26)));
+            panel.setOnTouchListener((view, event) -> touch(event, -1));
+            window = new PopupWindow(panel, ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, false);
+        } else {
+            title = hint = null;
+            row = null;
+            // Capture temple taps anywhere while leaving focus on the native or web editor.
+            FrameLayout overlay = new FrameLayout(context);
+            overlay.setDefaultFocusHighlightEnabled(false);
+            overlay.setOnTouchListener((view, event) -> dispatchTouchpad(event));
+            overlay.addView(full, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+            window = new PopupWindow(overlay, -1, -1, false);
+            // The HUD already accounts for display position and system bars.
+            // Use the same screen coordinates even when anchored to the search dialog.
+            window.setIsLaidOutInScreen(true);
+            window.setClippingEnabled(false);
+        }
         window.setAnimationStyle(0);
-        window.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        window.setBackgroundDrawable(new ColorDrawable(full == null ? Color.BLACK : Color.TRANSPARENT));
         window.setOutsideTouchable(true);
         window.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
         window.setOnDismissListener(() -> {
             open = false;
+            pendingKey = null;
+            editor.removeCallbacks(confirmKey);
+            if (full != null) full.stop();
             closed.run();
         });
         render();
     }
 
+    public int fullHeight() {
+        return full == null ? 0 : full.preferredHeight();
+    }
+
     public void show(int bottomOffset) {
         open = true;
+        if (full != null) {
+            ((FrameLayout.LayoutParams) full.getLayoutParams()).bottomMargin = bottomOffset;
+            bottomOffset = 0;
+            full.start();
+        }
         window.showAtLocation(editor, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, bottomOffset);
+    }
+
+    private void confirmTap() {
+        String key = pendingKey;
+        pendingKey = null;
+        if (open && key != null && editor.hasWindowFocus() && editorActive.getAsBoolean()) activate(key);
+    }
+
+    private void tapFull() {
+        if (pendingKey != null) {
+            dismiss();
+            return;
+        }
+        // Lock the key at tap time. A double-tap exits without committing either tap.
+        pendingKey = full.selectedKey();
+        editor.postDelayed(confirmKey, ViewConfiguration.getDoubleTapTimeout());
+    }
+
+    public boolean dispatchTouchpad(MotionEvent event) {
+        if (!open || full == null) return false;
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && GlassesPointer.isDirectPointer(event)
+                && !event.isFromSource(android.view.InputDevice.SOURCE_TOUCHPAD)) {
+            full.pointAt(event.getRawX(), event.getRawY());
+        }
+        return touch(event, -1);
     }
 
     public void dismiss() {
@@ -138,10 +207,12 @@ public final class GlassesKeyboard {
     }
 
     public boolean dispatch(KeyEvent event) {
+        if (!open || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) return false;
         boolean tab = event.getKeyCode() == KeyEvent.KEYCODE_TAB;
         int direction = tab ? (event.isShiftPressed() ? -1 : 1) : GlassesDirectionKeys.direction(event);
         boolean tap = event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER
-                || event.getKeyCode() == KeyEvent.KEYCODE_ENTER;
+                || event.getKeyCode() == KeyEvent.KEYCODE_ENTER || event.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A
+                || event.getKeyCode() == KeyEvent.KEYCODE_SPACE;
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP) back();
             return true;
@@ -153,7 +224,9 @@ public final class GlassesKeyboard {
             if (!tap && (tab || directionKeys.take(event))) move(direction);
         } else if (tap && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()
                 && !touchActive && event.getEventTime() - lastTouch > 65) {
-            select();
+            lastKey = event.getEventTime();
+            if (full != null) tapFull();
+            else select();
         }
         return true;
     }
@@ -168,6 +241,7 @@ public final class GlassesKeyboard {
             }
             case MotionEvent.ACTION_CANCEL -> touchActive = false;
             case MotionEvent.ACTION_UP -> {
+                if (!touchActive) return true;
                 touchActive = false;
                 lastTouch = event.getEventTime();
                 if (lastTouch - lastKey <= 65) return true;
@@ -175,6 +249,7 @@ public final class GlassesKeyboard {
                 float dy = event.getRawY() - touchY;
                 float distance = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
                 if (Math.abs(distance) >= dp(22)) move(distance > 0 ? 1 : -1);
+                else if (full != null) tapFull();
                 else {
                     if (key >= 0) selection = key;
                     select();
@@ -185,6 +260,10 @@ public final class GlassesKeyboard {
     }
 
     private void move(int direction) {
+        if (full != null) {
+            full.step(direction);
+            return;
+        }
         selection = Math.floorMod(selection + direction, options().length);
         render();
     }
@@ -202,7 +281,7 @@ public final class GlassesKeyboard {
 
     private String[] groups() {
         if (numeric) return new String[]{"12345", "67890", "+-.,", "#*"};
-        return symbols ? SYMBOLS : LETTERS;
+        return symbols ? SYMBOLS : language.groups;
     }
 
     private String[] options() {
@@ -213,7 +292,8 @@ public final class GlassesKeyboard {
             return chars.chars().mapToObj(c -> Character.toString((char) c)).toArray(String[]::new);
         }
         boolean go = submit != null || (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0;
-        String[] labels = new String[groups.length + 1 + (go ? 1 : 0) + (webDictation ? 1 : 0)];
+        boolean switchable = languages.size() > 1 && !numeric;
+        String[] labels = new String[groups.length + 1 + (go ? 1 : 0) + (webDictation ? 1 : 0) + (switchable ? 1 : 0)];
         for (int i = 0; i < groups.length; i++) {
             String chars = groups[i];
             labels[i] = !symbols ? (chars.charAt(0) + "–" + chars.charAt(chars.length() - 1))
@@ -221,6 +301,7 @@ public final class GlassesKeyboard {
         }
         labels[groups.length] = "Tools";
         if (go) labels[groups.length + 1] = "Go";
+        if (switchable) labels[labels.length - 1 - (webDictation ? 1 : 0)] = "Language";
         if (webDictation) labels[labels.length - 1] = "Voice";
         return labels;
     }
@@ -228,8 +309,7 @@ public final class GlassesKeyboard {
     private void select() {
         if (group < 0) {
             if (selection > groups().length) {
-                if (webDictation && selection == options().length - 1) voice.run();
-                else finish();
+                activate(options()[selection]);
                 return;
             }
             category = selection;
@@ -238,14 +318,22 @@ public final class GlassesKeyboard {
             render();
             return;
         }
-        String key = options()[selection];
-        if (group != groups().length || DOT_COM.equals(key) || DOT_CO_DOT.equals(key)) {
-            insert(key);
-            shifted = false;
-            returnToCategories();
-            return;
-        }
+        activate(options()[selection]);
+    }
+
+    private KeyboardLanguage nextLanguage() {
+        return languages.get((languages.indexOf(language) + 1) % languages.size());
+    }
+
+    private void activate(String key) {
         switch (key) {
+            case "Language" -> {
+                language = nextLanguage();
+                prefs.edit().putString(KeyboardLanguage.CURRENT, language.name()).apply();
+                shifted = symbols = false;
+                category = 0;
+                returnToCategories();
+            }
             case "Space" -> insert(" ");
             case "Delete" -> edit(c -> {
                 c.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
@@ -264,8 +352,15 @@ public final class GlassesKeyboard {
             case "←" -> cursor(KeyEvent.KEYCODE_DPAD_LEFT);
             case "→" -> cursor(KeyEvent.KEYCODE_DPAD_RIGHT);
             case "Voice" -> voice.run();
-            case "Done" -> finish();
+            case "Go", "Done" -> finish();
             case "Close" -> dismiss();
+            default -> {
+                insert(key);
+                if (full == null || shifted) {
+                    shifted = false;
+                    returnToCategories();
+                }
+            }
         }
     }
 
@@ -318,19 +413,31 @@ public final class GlassesKeyboard {
     }
 
     private void render() {
+        if (full != null) {
+            boolean multiline = submit == null && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
+            full.layoutKeys(language, languages.size() > 1 ? nextLanguage() : null, shifted, symbols,
+                    numeric, voice != null, multiline);
+            return;
+        }
         String[] keys = options();
         title.setText(group < 0 ? "Keyboard" : group == groups().length ? "Editing" : groups()[group].toUpperCase(Locale.ROOT));
         hint.setText("Swipe to move  •  Tap to choose  •  Back to return");
+        if (languages.size() > 1 && !numeric) title.append(" · " + language.label);
         row.removeAllViews();
         int visible = keys.length > 7 ? 5 : keys.length;
-        int first = Math.max(0, Math.min(selection - visible / 2, keys.length - visible));
+        // Wrap the multilingual strip so the previous actions (language and Mic)
+        // are visible immediately beside the first group.
+        int first = group < 0 && languages.size() > 1 && !numeric && visible < keys.length
+                ? selection - visible / 2
+                : Math.max(0, Math.min(selection - visible / 2, keys.length - visible));
         if (visible < keys.length) title.append("   " + (selection + 1) + " / " + keys.length);
         for (int i = first; i < first + visible; i++) {
-            int index = i;
+            int index = Math.floorMod(i, keys.length);
             TextView key = label(editor.getContext(), keys.length > 7 ? 14 : 16);
             key.setSingleLine();
             key.setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-            String caption = keys[i];
+            String caption = keys[index];
+            if ("Language".equals(caption)) caption = "⇄ " + nextLanguage().name();
             if ("123 / ABC".equals(caption)) caption = symbols ? "ABC" : "123";
             if ("Done".equals(caption) && submit != null) caption = "Go";
             else if ("Done".equals(caption) && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0) caption = "Enter";
