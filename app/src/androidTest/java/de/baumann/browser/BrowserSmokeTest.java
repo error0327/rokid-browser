@@ -592,7 +592,9 @@ public final class BrowserSmokeTest extends Instrumentation {
         int history = adapter.getSelection();
         menuSwipe(rows, 42, 280);
         assertEquals("one swipe crosses the heading", history + 1, adapter.getSelection());
-        assertEquals("zoom and its value", "Page zoom\n100%", selectedMenuText(rows, adapter));
+        boolean full = PreferenceManager.getDefaultSharedPreferences(activity).getBoolean(KeyboardLanguage.FULL, false);
+        assertEquals("keyboard leads Display", "Keyboard\n" + (full ? "Full Keyboard" : "Fast Swipe"),
+                selectedMenuText(rows, adapter));
         int[] point = new int[2];
         runOnMainSync(() -> {
             View item = rows.findViewHolderForAdapterPosition(adapter.getSelection()).itemView;
@@ -627,8 +629,8 @@ public final class BrowserSmokeTest extends Instrumentation {
         assertEquals("reverse across heading", history, adapter.getSelection());
         menuSwipe(rows, 42, 280);
         menuSwipe(rows, 42, 280);
-        assertEquals("two swipes reach transparency", "Transparent mode\nOff", selectedMenuText(rows, adapter));
-        press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("two swipes reach zoom", "Page zoom\n100%", selectedMenuText(rows, adapter));
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
         RecyclerView picker = originalMenu(activity);
         assertEquals("zoom picker opens on current value", "100%",
                 selectedMenuText(picker, (AdapterMenuOverflow) picker.getAdapter()));
@@ -818,7 +820,11 @@ public final class BrowserSmokeTest extends Instrumentation {
         runOnMainSync(extension::checkEditorAboveKeys);
         press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BACK);
         expect("closed Save As without downloading", browser::hasWindowFocus);
-        prefs.edit().putBoolean(KeyboardLanguage.FULL, false).commit();
+        chooseMenuAction(browser, "Keyboard\nFull Keyboard");
+        chooseOpenMenuAction(browser, "Fast Swipe");
+        press(KeyEvent.KEYCODE_BACK);
+        expect("back from keyboard shortcut", browser::hasWindowFocus);
+        assertEquals("shortcut selects Fast Swipe", false, prefs.getBoolean(KeyboardLanguage.FULL, true));
         runOnMainSync(() -> browser.findViewById(R.id.appBar).performClick());
         assertKeyboard(browser);
         typeA();
@@ -1401,6 +1407,21 @@ public final class BrowserSmokeTest extends Instrumentation {
             expect("favorite reopened", () -> loads.get() >= 3);
             chooseMenuAction(activity, activity.getString(R.string.menu_reload));
             expect("reload requested the page", () -> loads.get() >= 4);
+            expect("menu page ready", () -> finishedLoading(web));
+            chooseMenuAction(activity, "Page zoom\n100%");
+            chooseOpenMenuAction(activity, "150%");
+            assertEquals("custom mobile zoom", 150, web.pageZoom());
+            changeLayout(activity, web, true);
+            assertEquals("desktop starts at default zoom", 100, web.pageZoom());
+            checkWidth(web, true, 100, new StringBuilder());
+            chooseMenuAction(activity, "Page zoom\n100%");
+            chooseOpenMenuAction(activity, "75%");
+            changeLayout(activity, web, true);
+            assertEquals("reselecting desktop keeps zoom", 75, web.pageZoom());
+            changeLayout(activity, web, false);
+            assertEquals("returning to mobile keeps zoom", 75, web.pageZoom());
+            chooseMenuAction(activity, "Page zoom\n75%");
+            chooseOpenMenuAction(activity, "100%");
             ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
             if (!hardwareMenu || !clipboard.hasPrimaryClip()) {
                 android.util.Log.i("LensAudit", "Testing clipboard");
@@ -1542,7 +1563,7 @@ public final class BrowserSmokeTest extends Instrumentation {
             chooseMenuAction(restored, activity.getString(R.string.menu_quit));
             expect("Quit finished the activity", restored::isFinishing);
 
-            result.putString("stream", "\nPASS: grouped menu, selection contrast, swipes across headings, bookmark and favorite round trips, Reload, Find, all text sizes, transparent backgrounds, all voice model selections, "
+            result.putString("stream", "\nPASS: grouped menu, selection contrast, swipes across headings, desktop zoom reset, bookmark and favorite round trips, Reload, Find, all text sizes, transparent backgrounds, all voice model selections, "
                     + "Address, Save As and Downloads, Post keyboard, Share, Open with, conditional printing, "
                     + "foreground and background tabs, Close confirmation, Settings navigation, Restart and Quit\n");
             resultCode = Activity.RESULT_OK;

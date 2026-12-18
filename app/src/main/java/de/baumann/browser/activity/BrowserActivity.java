@@ -288,7 +288,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     case "rokid_page_zoom" -> showPageZoom();
                     case "rokid_voice_model" -> showVoiceModelChoices();
                     case "rokid_timing_settings" -> showTimingSettings();
-                    case "rokid_keyboard" -> showKeyboardSettings(sp.getBoolean(KeyboardLanguage.FULL, false) ? 1 : 0);
+                    case "rokid_keyboard" -> showKeyboardSettings();
                     case "sp_fontSize" -> showTextSizes();
                 }
             });
@@ -1998,9 +1998,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         }
         actions.add(new MenuItemOverflow(getString(R.string.rokid_history), R.drawable.icon_history,
                 () -> showSavedPages(false)));
+        actions.add(new MenuItemOverflow(getString(R.string.rokid_keyboard),
+                R.drawable.icon_keyboard, this::showKeyboardSettings)
+                .withValue(getString(sp.getBoolean(KeyboardLanguage.FULL, false)
+                        ? R.string.rokid_full_keyboard : R.string.rokid_fast_swipe))
+                .inSection(R.string.rokid_group_display));
         actions.add(new MenuItemOverflow(getString(R.string.rokid_page_zoom),
                 R.drawable.rokid_menu_zoom, this::showPageZoom)
-                .withValue(ninjaWebView.pageZoom() + "%").inSection(R.string.rokid_group_display));
+                .withValue(ninjaWebView.pageZoom() + "%"));
         boolean transparent = sp.getBoolean(NinjaWebView.TRANSPARENT, false);
         actions.add(new MenuItemOverflow(getString(R.string.rokid_transparent),
                 R.drawable.rokid_menu_eye, () -> {
@@ -2106,6 +2111,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         showChoices(getString(R.string.rokid_font), choices, selection);
     }
 
+    private void showKeyboardSettings() {
+        showKeyboardSettings(sp.getBoolean(KeyboardLanguage.FULL, false) ? 1 : 0);
+    }
+
     private void showKeyboardSettings(int selected) {
         List<MenuItemOverflow> choices = new ArrayList<>();
         boolean full = sp.getBoolean(KeyboardLanguage.FULL, false);
@@ -2113,7 +2122,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             choices.add(new MenuItemOverflow(getString(mode ? R.string.rokid_full_keyboard : R.string.rokid_fast_swipe),
                     mode == full ? R.drawable.icon_check : R.drawable.icon_keyboard, () -> {
                 sp.edit().putBoolean(KeyboardLanguage.FULL, mode).apply();
-                showKeyboardSettings(mode ? 1 : 0);
+                showKeyboardSettings();
             }));
         }
         List<KeyboardLanguage> enabled = KeyboardLanguage.enabled(sp);
@@ -2259,7 +2268,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     private void setDefaultWebsiteView(boolean desktop) {
-        sp.edit().putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, desktop).apply();
+        SharedPreferences.Editor editor = sp.edit().putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, desktop);
+        if (desktop && !sp.getBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false)) {
+            editor.remove(NinjaWebView.PAGE_ZOOM);
+        }
+        editor.apply();
         if (ninjaWebView != null) ninjaWebView.refreshDefaultWebsiteView();
     }
 

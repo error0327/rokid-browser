@@ -35,7 +35,7 @@ The toolbar runs left to right from **Address** through **Microphone**, **Menu**
 
 ## Typing on the glasses
 
-Open [Settings → Keyboard](wiki/rokid_keyboard_settings.png) to choose the layout and enable English, العربية or עברית. Keep at least one language on. With two or more languages enabled, **⇄** shows the next language. Tap it to switch without leaving the field. The browser remembers the last language you used.
+Hold the touchpad and choose **Keyboard** at the top of **Display**. You can also open [Settings → Keyboard](wiki/rokid_keyboard_settings.png). Both menus let you choose the layout and enable English, العربية or עברית. Keep at least one language on. With two or more languages enabled, **⇄** shows the next language. Tap it to switch without leaving the field. The browser remembers the last language you used.
 
 - **Fast Swipe** is the default. Swipe to a letter group and tap, then choose a letter. Open **Tools** for symbols and editing.
 - **Full Keyboard** places the typing field above the keys. English uses Classic QWERTY. Move your head as you would with the mouse. The selected key turns solid green and the pointer stays hidden. Tap the temple once to type. Double-tap to close the keyboard without typing or submitting. You can also swipe one key at a time.
@@ -49,7 +49,7 @@ All three full layouts keep **0–9** visible, including Arabic. Keyboard langua
 ## Reading on a transparent display
 
 - **Transparent mode** makes ordinary page backgrounds black. Those pixels stay unlit on the glasses, letting you see through the lens. Text stays bright, and icons drawn as background images keep their artwork. Fixed toolbars can shield their controls from scrolling text. Toggle the mode off to restore the page without reloading it.
-- **Page zoom** changes the whole layout at 50%, 75%, 100%, 120% or 150%. **Text size** changes the lettering separately. If a site hides a feature on mobile, try [Default website view → Desktop](wiki/rokid_default_website_view.png).
+- **Page zoom** changes the whole layout at 50%, 75%, 100%, 120% or 150%. **Text size** changes the lettering separately. If a site hides a feature on mobile, try [Default website view → Desktop](wiki/rokid_default_website_view.png). Switching from Mobile to Desktop resets page zoom to 100% and keeps your text size.
 - **Display position** moves the page and toolbar together. Swipe up or down, tap to save, hold to center, or use Back to cancel. Full screen uses the entire display.
 - **Keep toolbar visible** puts the controls within reach. **Hide toolbar while reading** gives the space back to the page. In [Timing settings](wiki/rokid_timing_settings.png), choose a screen timeout, **Keep awake**, or **Device default**.
 
