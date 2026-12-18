@@ -70,6 +70,7 @@ public final class BrowserSmokeTest extends Instrumentation {
     private boolean licensesOnly;
     private boolean hardwareMenu;
     private String audit;
+    private Bundle auditOptions;
     private boolean renderingOnly;
     private boolean alternateSearch;
     private boolean settingsOnly;
@@ -96,6 +97,7 @@ public final class BrowserSmokeTest extends Instrumentation {
         voiceOnly = arguments != null && "true".equals(arguments.getString("voiceOnly"));
         speakerVoiceOnly = arguments != null && "true".equals(arguments.getString("speakerVoiceOnly"));
         speakerClip = arguments == null ? null : arguments.getString("speakerClip");
+        auditOptions = arguments;
         audit = arguments == null ? null : arguments.getString("audit");
         start();
     }
@@ -107,6 +109,15 @@ public final class BrowserSmokeTest extends Instrumentation {
             try {
                 assertEquals("isolated settings audit", "dev.rokid.browser.modeltest", getTargetContext().getPackageName());
                 switch (audit) {
+                    case "world" -> {
+                        PreferenceManager.getDefaultSharedPreferences(getTargetContext()).edit()
+                                .putBoolean("sp_screenOn", true).putBoolean("sp_restoreTabs", false).commit();
+                        Activity browser = startActivitySync(browserLaunchIntent());
+                        expect("browser focus", browser::hasWindowFocus);
+                        verifyLayoutCompatibility(launchWebView(browser));
+                        android.util.Log.i("LensLayout", "PASS: layered layout and visibility");
+                        WorldSites.run(this, browser, auditOptions);
+                    }
                     case "keyboard" -> auditKeyboard();
                     case "mediaSearch" -> auditMediaSearch();
                     case "saveFavorite", "openFavorite" -> auditFavorite();
@@ -428,9 +439,30 @@ public final class BrowserSmokeTest extends Instrumentation {
                     .putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false).commit();
             Activity activity = startActivitySync(browserLaunchIntent());
             NinjaWebView web = launchWebView(activity);
+            verifyWidePageFit(web);
+            runOnMainSync(() -> {
+                var poster = web.getWebChromeClient().getDefaultVideoPoster();
+                assertEquals("empty video area stays transparent", 0, poster.getPixel(2, 2));
+                assertEquals("small centered play mark", android.graphics.Color.WHITE,
+                        poster.getPixel(poster.getWidth() / 2, poster.getHeight() / 2));
+            });
+            log.append("fixed-width page fit and video poster, ");
+            boolean localOnly = "true".equals(auditOptions.getString("localLayout"));
+            if (localOnly) {
+                runOnMainSync(() -> web.loadDataWithBaseURL("https://late-layout.test/", """
+                        <!doctype html><body style="margin:0"><main>Late layout</main>
+                        <script>setTimeout(() => document.querySelector('main').style.width = '960px', 2100)</script>
+                        """, "text/html", "UTF-8", null));
+                // An evaluation sent during navigation can be discarded with the old document.
+                SystemClock.sleep(2400);
+                expect("late fixed width", () -> finishedLoading(web) && "960".equals(evaluate(web,
+                        "document.querySelector('main')?.offsetWidth")));
+                assertPageFitsWidth(web);
+                log.append("late layout fit");
+            }
             String search = alternateSearch ? "https://html.duckduckgo.com/html/?q=android"
                     : "https://www.google.com/search?q=android";
-            for (String url : new String[]{"https://example.com/", search}) {
+            for (String url : localOnly ? new String[0] : new String[]{"https://example.com/", search}) {
                 runOnMainSync(() -> web.loadUrl(url));
                 expect("load " + url, 30000, () -> url.equals(currentUrl(web)) && finishedLoading(web)
                         && url.equals(evaluate(web, "location.href").replace("\"", ""))
@@ -462,6 +494,63 @@ public final class BrowserSmokeTest extends Instrumentation {
             restore.commit();
         }
         finish(code, result);
+    }
+
+    private void verifyLayoutCompatibility(NinjaWebView web) throws Exception {
+        // Simulate WebView 95 dropping layer blocks while keeping ordinary rules.
+        // The fetch returns the original CSS, including nested responsive rules.
+        String page = """
+                <script>
+                  delete window.CSSLayerBlockRule;
+                  delete Element.prototype.checkVisibility;
+                  window.fetch = async () => new Response(
+                    '@layer foundation{:root{--unit:4px}}@layer resets{svg{width:100%}}' +
+                    '@layer parts;@layer components.buttons{.row{display:flex}' +
+                    '@media(min-width:300px){.icon{width:calc(var(--unit)*5)}}}',
+                    {headers:{'Content-Type':'text/css'}});
+                </script>
+                <link rel="stylesheet" crossorigin href="https://assets.test/design.css">
+                <div class="row"><svg class="icon"></svg>Share</div><div hidden></div>
+                """;
+        var original = new AtomicReference<android.webkit.WebViewClient>();
+        runOnMainSync(() -> {
+            original.set(web.getWebViewClient());
+            web.setWebViewClient(new NinjaWebViewClient(web) {
+                @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    boolean css = request.getUrl().getPath().endsWith(".css");
+                    return new WebResourceResponse(css ? "text/css" : "text/html", "UTF-8", 200, "OK",
+                            java.util.Map.of("Access-Control-Allow-Origin", "*"),
+                            new java.io.ByteArrayInputStream((css ? ".icon{height:20px}" : page)
+                                    .getBytes(StandardCharsets.UTF_8)));
+                }
+            });
+            web.loadUrl("https://layout.test/");
+        });
+        try {
+            expect("layered controls and visibility checks", () -> finishedLoading(web)
+                    && "true".equals(evaluate(web, """
+                    document.querySelector('.icon')?.getBoundingClientRect().width === 20 &&
+                    getComputedStyle(document.querySelector('.row')).display === 'flex' &&
+                    document.querySelector('.row').checkVisibility() && !document.querySelector('[hidden]').checkVisibility() &&
+                    document.querySelector('link').sheet.cssRules.length === 4
+                    """)));
+            evaluate(web, """
+                    const late = document.createElement('style');
+                    late.id = 'late-layers';
+                    late.textContent = '@layer second, first;@layer first{.row{padding:8px}}' +
+                        '@layer second{.row{padding:2px}}@media all{.row{margin:1px}}';
+                    document.head.append(late);
+                    """);
+            expect("late inline layers follow declared order, ordinary media stays single", () ->
+                    "true".equals(evaluate(web, """
+                    document.__lensCompat.restored === 5 &&
+                    getComputedStyle(document.querySelector('.row')).paddingTop === '8px' &&
+                    Array.from(document.getElementById('late-layers').sheet.cssRules)
+                        .filter(r => r instanceof CSSMediaRule).length === 3
+                    """)));
+        } finally {
+            runOnMainSync(() -> web.setWebViewClient(original.get()));
+        }
     }
 
     private void verifyZoomSteps(Activity activity, NinjaWebView web, boolean desktop, StringBuilder log) throws Exception {
@@ -584,6 +673,8 @@ public final class BrowserSmokeTest extends Instrumentation {
                 """);
         expect("gradient behind a new link removed", () -> "true".equals(evaluate(web,
                 "getComputedStyle(document.querySelector('section a')).backgroundImage === 'none'")));
+        expect("late full-height panel shields the underlying article", () -> "true".equals(evaluate(web,
+                "getComputedStyle(document.querySelector('section')).backgroundColor==='rgb(0, 0, 0)'")));
         SystemClock.sleep(500);
         android.graphics.Bitmap shot = getUiAutomation().takeScreenshot();
         int pixel = shot.getPixel(90, 290);

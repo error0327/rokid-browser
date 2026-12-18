@@ -55,6 +55,12 @@ All three full layouts keep **0–9** visible, including Arabic. Keyboard langua
 
 Transparent mode needs JavaScript. Images, videos, embedded frames and custom drawings can still contain bright areas.
 
+### Website compatibility
+
+Mobile and Desktop use the same Android WebView. Desktop requests a wider layout and changes the browser identity. Both modes automatically check for missing CSS layer support when JavaScript is enabled. On older WebViews, Lens Navigator recovers layout rules from inline styles and readable stylesheets. It uses the browser cache for same-origin files and may request a public cross-origin stylesheet again when the page allows it.
+
+The fallback approximates layer order within each stylesheet. Some styles remain inaccessible or depend on newer browser features. At 100% zoom the browser also checks for wide content after the first paint. Other zoom levels keep the selected magnification.
+
 ## Offline dictation
 
 Open **Menu → Voice model** while connected to Wi-Fi. Choose **Download and use**, then wait for the model to show **Active**. Once downloaded, the model can transcribe English on the glasses without a network connection. Loading web pages and sending a search still require a connection.
@@ -126,7 +132,12 @@ On Windows, run `gradlew.bat :app:assembleDebug`. The output is `app/build/outpu
 
 The test script uses the saved `Rokid_Starter_Preview` emulator. The settings, favorites and model checks run under an isolated package. Rebuild the standard APK after running those tests.
 
+The optional `-WorldSites` audit opens [125 public sites](app/src/androidTest/assets/world-sites.tsv) in both layouts under the isolated package. It uses network data and saves screenshots and measurements under `build/world-*`. Keep captures private because pages can display location and connection details. A completed audit can include network errors, consent prompts and timeouts. Review the screenshots alongside `results.jsonl`. The second command below simulates an engine dropping CSS layer blocks on a smaller sample. It uses zero-based indices.
+
 ```powershell
+.\tools\Test-RokidBrowser.ps1 -WorldSites
+.\tools\Test-RokidBrowser.ps1 -WorldSites -SimulateMissingLayers -SiteIndices 30,51,54,79,82,85,86 -SiteZoom 120 -SettleMs 6500
+.\tools\Test-RokidBrowser.ps1 -LocalLayout
 .\tools\Test-RokidBrowser.ps1 -MenuOnly
 .\tools\Test-RokidBrowser.ps1 -FavoritesOnly
 .\tools\Test-RokidBrowser.ps1 -SettingsAudit

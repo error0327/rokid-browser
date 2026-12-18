@@ -6,9 +6,9 @@ https://codeberg.org/Gaukler_Faun/FOSS_Browser
 Copyright © 2026 Gaukler Faun and FOSS Browser contributors.
 Rokid modifications © 2026 Lens Navigator contributors.
 
-Modified 6–17 December 2026 for Rokid glasses. Changes include the display,
+Modified 6–18 December 2026 for Rokid glasses. Changes include the display,
 touchpad controls, keyboard, head pointer, voice search, browsing controls,
-downloads and offline license and source access.
+downloads, legacy WebView layout compatibility and offline license and source access.
 
 Lens Navigator is licensed under GNU AGPL version 3 or later.
 The full license is in app/src/main/assets/licenses/AGPL-3.0.txt.

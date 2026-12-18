@@ -93,6 +93,7 @@ public class NinjaWebView extends WebView implements AlbumController {
     public boolean needsReload() { return needsReload; }
 
     public void disposeLostRenderer() {
+        documentGeneration++;
         foreground = false;
         super.destroy();
     }
@@ -292,7 +293,7 @@ public class NinjaWebView extends WebView implements AlbumController {
                   text-shadow: none !important;
                   box-shadow: none !important;
                 }
-                :root body :is(dialog,[role=dialog],[role=menu],select,option,[data-lens-bar]) { background-color: black !important }
+                :root body :is(dialog,[role=dialog],[role=alertdialog],[aria-modal=true],[role=menu],select,option,[data-lens-bar]) { background-color: black !important }
                 :root body :is(input,textarea,select) { outline: 1px solid #aaa !important }
                 :root body :focus { outline: 2px solid white !important }
                 :root body a { text-decoration: underline !important }
@@ -311,9 +312,10 @@ public class NinjaWebView extends WebView implements AlbumController {
                   const style = getComputedStyle(node);
                   const image = style.backgroundImage;
                   if (image.includes('gradient(') && !image.includes('url(')) gradients.push(node);
-                  // Keep scrolling text from showing through fixed toolbar icons.
+                  // Tall consent panels also need to shield their text from the article below.
                   if ((style.position === 'sticky' || style.position === 'fixed') &&
-                      node.querySelector('button,a,[role=button]') && node.offsetHeight <= innerHeight / 3) {
+                      style.pointerEvents !== 'none' && node.querySelector('button,a,[role=button],input,select') &&
+                      (style.position === 'fixed' || node.offsetHeight <= innerHeight / 3)) {
                     bars.push(node);
                   }
                 }
@@ -324,14 +326,20 @@ public class NinjaWebView extends WebView implements AlbumController {
                 if (document.__lensSheet !== sheet || !document.body) return;
                 styleBackgrounds(document.body.getElementsByTagName('*'));
                 const observer = new MutationObserver(records => {
-                  const controls = [];
+                  const controls = new Set();
                   const selector = 'a,button,input,select,textarea,[role=button]';
+                  const includeControl = control => {
+                    // Dialogs often arrive after initial paint, sometimes one child at a time.
+                    for (let node = control; node && node !== document.body && !controls.has(node); node = node.parentElement) {
+                      controls.add(node);
+                    }
+                  };
                   for (const record of records) for (const node of record.addedNodes) {
                     if (node.nodeType !== 1) continue;
-                    if (node.matches(selector)) controls.push(node);
-                    node.querySelectorAll(selector).forEach(child => controls.push(child));
+                    if (node.matches(selector)) includeControl(node);
+                    node.querySelectorAll(selector).forEach(includeControl);
                   }
-                  styleBackgrounds(controls);
+                  styleBackgrounds([...controls]);
                 });
                 observer.observe(document.body, {childList: true, subtree: true});
                 document.__lensObserver = observer;
@@ -381,18 +389,66 @@ public class NinjaWebView extends WebView implements AlbumController {
     }
 
     public void fitWideDocument() {
-        // Some mobile sites set initial-scale=1 but still lay out a fixed-width
-        // document. Measure the rendered scroll range once, after Chromium paints.
-        postVisualStateCallback(documentGeneration, new VisualStateCallback() {
-            @Override public void onComplete(long generation) {
-                if (generation != documentGeneration || getWidth() == 0 || fitScale != 1f || pageZoom() != 100) return;
-                int width = computeHorizontalScrollRange();
-                if (width <= getWidth() + 2) return;
-                // Bound the backing surface even for broken or unbounded pages.
-                fitScale = Math.max(0.25f, (float) getWidth() / width);
-                applyPageZoom();
+        if (pageZoom() != 100) return;
+        waitForLayout(documentGeneration, 4, false);
+    }
+
+    public void schedulePageFit() {
+        // An ad or a stalled subresource can delay onPageFinished long after
+        // the article is visible. Also catch fixed widths added after first paint.
+        long generation = documentGeneration;
+        postDelayed(() -> {
+            if (generation == documentGeneration && fitScale == 1f && isAttachedToWindow()) {
+                fitWideDocument();
             }
-        });
+        }, 1500);
+        // Reflow can reveal a second fixed-width section. Check once more,
+        // without chasing fluid overflow or moving the page after scrolling.
+        postDelayed(() -> {
+            if (generation != documentGeneration || !isAttachedToWindow()
+                    || pageZoom() != 100 || getScrollX() != 0 || getScrollY() != 0) return;
+            waitForLayout(generation, 0, true);
+        }, 3500);
+    }
+
+    // A native scroll range can still describe the previous page on first paint.
+    // Read both widths together from the current document when JS is available.
+    private void waitForLayout(long generation, int retries, boolean recheck) {
+        if (generation != documentGeneration || (!recheck && fitScale != 1f)) return;
+        if (getSettings().getJavaScriptEnabled()) {
+            String measure = "document.documentElement.scrollWidth / window.visualViewport.width";
+            if (retries > 0) measure = "document.__lensCompat?.pending ? -1 : " + measure;
+            evaluateJavascript(measure, value -> {
+                if (generation != documentGeneration) return;
+                if ("-1".equals(value) && retries > 0 && isAttachedToWindow()) {
+                    postDelayed(() -> waitForLayout(generation, retries - 1, recheck), 100);
+                    return;
+                }
+                if (value == null || "null".equals(value) || "-1".equals(value)) return;
+                try {
+                    fitMeasuredWidth(generation, Float.parseFloat(value), recheck);
+                } catch (NumberFormatException ignored) {
+                    // Navigation can replace the document before the measurement returns.
+                }
+            });
+        } else {
+            postVisualStateCallback(generation, new VisualStateCallback() {
+                @Override public void onComplete(long id) {
+                    if (id == documentGeneration && getWidth() > 0) {
+                        fitMeasuredWidth(id, (float) computeHorizontalScrollRange() / getWidth(), recheck);
+                    }
+                }
+            });
+        }
+    }
+
+    private void fitMeasuredWidth(long generation, float ratio, boolean recheck) {
+        if (generation != documentGeneration || pageZoom() != 100 || getWidth() == 0
+                || (!recheck && fitScale != 1f) || !Float.isFinite(ratio)) return;
+        if (ratio <= (recheck ? 1.05f : 1.004f)) return;
+        // Bound the backing surface even for broken or unbounded pages.
+        fitScale = Math.max(0.25f, fitScale / ratio);
+        applyPageZoom();
     }
 
     @Override
@@ -856,6 +912,7 @@ public class NinjaWebView extends WebView implements AlbumController {
 
     @Override
     public synchronized void destroy() {
+        documentGeneration++;
         stopLoading();
         onPause();
         clearHistory();

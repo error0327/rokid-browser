@@ -111,6 +111,7 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
+        WebLayoutCompat.apply(view, url);
         // Restored background tabs may finish without becoming visible.
         if (!ninjaWebView.isForeground()) TrackingUtils.DrmWorkaround.injectFallback(view, url);
         if (sp.getBoolean(NinjaWebView.TRANSPARENT, false)) ninjaWebView.applyTransparency();
@@ -152,6 +153,8 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageCommitVisible(WebView view, String url) {
         super.onPageCommitVisible(view, url);
+        WebLayoutCompat.apply(view, url);
+        ninjaWebView.schedulePageFit();
         if (!hasError && !"about:blank".equals(url) && ninjaWebView.isForeground()
                 && HelperUtils.getActivity(context) instanceof de.baumann.browser.activity.BrowserActivity activity) {
             activity.pageVisible(ninjaWebView);

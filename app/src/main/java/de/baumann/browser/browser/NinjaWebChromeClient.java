@@ -4,6 +4,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.net.Uri;
 import android.os.Message;
 import android.util.Log;
@@ -46,6 +50,29 @@ public class NinjaWebChromeClient extends WebChromeClient {
     public NinjaWebChromeClient(@NonNull NinjaWebView ninjaWebView) {
         this.ninjaWebView = ninjaWebView;
         this.activity = (ninjaWebView.getContext() instanceof BrowserActivity act) ? act : null;
+    }
+
+    // WebView stretches its tiny default play icon over the entire video,
+    // including full-width background videos. Leave room around it on the HUD.
+    @Override
+    public Bitmap getDefaultVideoPoster() {
+        Bitmap poster = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(poster);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.BLACK);
+        canvas.drawCircle(160, 90, 16, paint);
+        paint.setColor(Color.WHITE);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2);
+        canvas.drawCircle(160, 90, 15, paint);
+        paint.setStyle(Paint.Style.FILL);
+        Path triangle = new Path();
+        triangle.moveTo(156, 82);
+        triangle.lineTo(168, 90);
+        triangle.lineTo(156, 98);
+        triangle.close();
+        canvas.drawPath(triangle, paint);
+        return poster;
     }
 
     // =========================================================================

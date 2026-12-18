@@ -9,6 +9,18 @@ param(
     [switch]$FavoritesOnly,
     [switch]$MediaSearchOnly,
     [switch]$RenderingOnly,
+    [switch]$LocalLayout,
+    [switch]$WorldSites,
+    [int]$FirstSite = 0,
+    [int]$EndSite = 125,
+    [ValidateSet('both', 'M', 'D')][string]$SiteMode = 'both',
+    [int]$ParallelSites = 3,
+    [int[]]$SiteIndices,
+    [int]$SiteTimeoutMs = 12000,
+    [int]$SettleMs = 0,
+    [switch]$SimulateMissingLayers,
+    [ValidatePattern('^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]*$')][string]$ExtraPage,
+    [ValidateSet(50,75,100,120,150)][int]$SiteZoom = 100,
     [switch]$AlternateSearch,
     [switch]$SettingsOnly,
     [switch]$LicensesOnly,
@@ -43,7 +55,7 @@ function Confirm-Preview {
 
 $modelPackage = 'dev.rokid.browser.modeltest'
 $removeModelTest = $false
-$isolated = $ModelsOnly -or $SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly
+$isolated = $ModelsOnly -or $SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly -or $WorldSites
 if ($KeyboardOnly) {
     $screenshots = @('rokid_keyboard_settings.png', 'rokid_keyboard_en.png', 'rokid_keyboard_ar.png', 'rokid_keyboard_he.png')
     $screenshotDir = "/sdcard/Android/data/$modelPackage/files"
@@ -129,13 +141,39 @@ try {
     }
     $modes = if ($MediaSearchOnly) { @('mediaSearch') } elseif ($FavoritesOnly) { @('saveFavorite', 'openFavorite') } elseif ($SettingsAudit) { @('profiles', 'customize', 'clear', 'seed', 'restore', 'reopen', 'filters', 'timers') } elseif ($ModelsOnly) { @('Models') } elseif ($LicensesOnly) { @('Licenses') } elseif ($VoiceOnly) { @('Voice') } elseif ($NavigationOnly) { @('Navigation') } elseif ($RenderingOnly) { @('Rendering') } elseif ($SettingsOnly) { @('Settings') } elseif ($MenuOnly) { @('Settings', 'Menu') } else { @('Navigation', 'Smoke') }
     $failedModes = @()
+    if ($LocalLayout) { $modes = @('Rendering') }
+    if ($RenderingOnly -and $MenuOnly) { $modes = @('Rendering', 'Settings', 'Menu') }
     if ($KeyboardOnly) { $modes = @('keyboard') }
+    if ($WorldSites) {
+        # Restart instrumentation between batches to release heavy pages and renderers.
+        $siteCount = (Get-Content 'app/src/androidTest/assets/world-sites.tsv').Count
+        $indices = if ($SiteIndices) { $SiteIndices } else { $FirstSite..($EndSite - 1) }
+        if ($indices | Where-Object { $_ -lt 0 -or $_ -ge $siteCount }) { throw 'Invalid site index' }
+        if ($ExtraPage) { $indices = @($indices) + $siteCount }
+        $modes = @(
+            foreach ($layout in $(if ($SiteMode -eq 'both') { 'D','M' } else { $SiteMode })) {
+                for ($start = 0; $start -lt $indices.Count; $start += 25) {
+                    $batch = @($indices)[$start..([Math]::Min($start + 24, $indices.Count - 1))]
+                    [pscustomobject]@{ Layout = $layout; Sites = $batch -join ',' }
+                }
+            }
+        )
+    }
     foreach ($mode in $modes) {
         $instrumentArgs = @()
+        if ($WorldSites) {
+            Write-Output "Checking $($mode.Layout) sites $($mode.Sites)"
+            $instrumentArgs += @('-e', 'audit', 'world', '-e', 'include', $mode.Sites,
+                    '-e', 'mode', $mode.Layout, '-e', 'parallel', "$ParallelSites", '-e', 'settle', "$SettleMs",
+                    '-e', 'timeout', "$SiteTimeoutMs", '-e', 'zoom', "$SiteZoom",
+                    '-e', 'simulate', "$([bool]$SimulateMissingLayers)")
+            if ($ExtraPage) { $instrumentArgs += @('-e', 'page', $ExtraPage) }
+        }
         if ($SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly) { $instrumentArgs += @('-e', 'audit', $mode) }
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
         if ($mode -eq 'Rendering' -and $AlternateSearch) { $instrumentArgs += @('-e', 'alternateSearch', 'true') }
+        if ($mode -eq 'Rendering' -and $LocalLayout) { $instrumentArgs += @('-e', 'localLayout', 'true') }
         if ($mode -eq 'Rendering') { $instrumentArgs += @('-e', 'renderingOnly', 'true') }
         if ($mode -eq 'Settings') { $instrumentArgs += @('-e', 'settingsOnly', 'true') }
         if ($mode -eq 'Models') { $instrumentArgs += @('-e', 'modelsOnly', 'true') }
@@ -150,7 +188,7 @@ try {
                 & $adb -s $serial logcat -d -t 60 -s LensSpeech:I
                 & $adb -s $serial logcat -d -b crash -t 65
             }
-            if (!$SettingsAudit -and !$FavoritesOnly) { throw "Browser $mode test failed" }
+            if (!$SettingsAudit -and !$FavoritesOnly -and !($RenderingOnly -and $MenuOnly)) { throw "Browser $mode test failed" }
             $failedModes += $mode
         }
     }
@@ -195,6 +233,13 @@ try {
                 foreach ($name in $cleanup) { & $adb -s $serial shell rm -f "$screenshotDir/$name" }
             }
             if ($removeModelTest) {
+                if ($WorldSites -and (& $adb -s $serial shell "test -f /sdcard/Android/data/$modelPackage/files/world/results.jsonl && echo ready") -contains 'ready') {
+                    $destination = Join-Path $repo ('build/world-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+                    New-Item -ItemType Directory -Force -Path $destination | Out-Null
+                    & $adb -s $serial pull "/sdcard/Android/data/$modelPackage/files/world/." $destination
+                    if ($LASTEXITCODE) { Write-Warning "Could not retrieve all website captures" }
+                    else { Write-Output "Local WebView measurements and screenshots in $destination" }
+                }
                 & $adb -s $serial shell pm uninstall --user 0 "${modelPackage}.test"
                 & $adb -s $serial shell pm uninstall --user 0 $modelPackage
             }
