@@ -439,7 +439,9 @@ public final class BrowserSmokeTest extends Instrumentation {
                     .putBoolean(NinjaWebView.DEFAULT_DESKTOP_PREF, false).commit();
             Activity activity = startActivitySync(browserLaunchIntent());
             NinjaWebView web = launchWebView(activity);
-            verifyWidePageFit(web);
+            boolean localOnly = "true".equals(auditOptions.getString("localLayout"));
+            // Alternate viewport sizes to catch stale widths during rapid navigation on the glasses.
+            for (int i = 0; i < (localOnly ? 6 : 1); i++) verifyWidePageFit(web);
             runOnMainSync(() -> {
                 var poster = web.getWebChromeClient().getDefaultVideoPoster();
                 assertEquals("empty video area stays transparent", 0, poster.getPixel(2, 2));
@@ -447,7 +449,6 @@ public final class BrowserSmokeTest extends Instrumentation {
                         poster.getPixel(poster.getWidth() / 2, poster.getHeight() / 2));
             });
             log.append("fixed-width page fit and video poster, ");
-            boolean localOnly = "true".equals(auditOptions.getString("localLayout"));
             if (localOnly) {
                 runOnMainSync(() -> web.loadDataWithBaseURL("https://late-layout.test/", """
                         <!doctype html><body style="margin:0"><main>Late layout</main>

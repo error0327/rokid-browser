@@ -390,7 +390,13 @@ public class NinjaWebView extends WebView implements AlbumController {
 
     public void fitWideDocument() {
         if (pageZoom() != 100) return;
-        waitForLayout(documentGeneration, 4, false);
+        // On older WebViews the new DOM can still report the previous page's
+        // viewport until the resize from resetPageFit reaches the renderer.
+        postVisualStateCallback(documentGeneration, new VisualStateCallback() {
+            @Override public void onComplete(long generation) {
+                waitForLayout(generation, 4, false);
+            }
+        });
     }
 
     public void schedulePageFit() {
@@ -459,11 +465,19 @@ public class NinjaWebView extends WebView implements AlbumController {
         // back in. Undo only the part that still leaves horizontal overflow.
         postVisualStateCallback(documentGeneration, new VisualStateCallback() {
             @Override public void onComplete(long generation) {
-                if (generation != documentGeneration || width != getWidth()) return;
-                int range = computeHorizontalScrollRange();
-                if (range > width + 2) zoomBy(Math.max(0.25f, (float) width / range));
+                correctResizeZoom(generation, width);
+                // WebView can finish updating its scroll range after the first
+                // frame. Check once more without chasing subsequent reflows.
+                postDelayed(() -> correctResizeZoom(generation, width), 200);
             }
         });
+    }
+
+    private void correctResizeZoom(long generation, int width) {
+        if (generation != documentGeneration || width != getWidth() || !isAttachedToWindow()
+                || getScrollX() != 0 || getScrollY() != 0) return;
+        int range = computeHorizontalScrollRange();
+        if (range > width + 2) zoomBy(Math.max(0.25f, (float) width / range));
     }
 
     private void applyPageZoom() {
