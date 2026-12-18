@@ -55,7 +55,9 @@ function Confirm-Preview {
 
 $modelPackage = 'dev.rokid.browser.modeltest'
 $removeModelTest = $false
-$isolated = $ModelsOnly -or $SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly -or $WorldSites
+# Navigation asserts a fresh Google launch. A saved session can legitimately reopen another page.
+$isolated = $NavigationOnly -or $ModelsOnly -or $SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly -or $WorldSites
+if ($NavigationOnly) { $screenshotDir = "/sdcard/Android/data/$modelPackage/files" }
 if ($KeyboardOnly) {
     $screenshots = @('rokid_keyboard_settings.png', 'rokid_keyboard_en.png', 'rokid_keyboard_ar.png', 'rokid_keyboard_he.png')
     $screenshotDir = "/sdcard/Android/data/$modelPackage/files"
