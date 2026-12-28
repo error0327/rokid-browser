@@ -52,6 +52,7 @@ All three full layouts keep **0–9** visible, including Arabic. Keyboard langua
 - **Page zoom** changes the whole layout at 50%, 75%, 100%, 120% or 150%. **Text size** changes the lettering separately. If a site hides a feature on mobile, try [Default website view → Desktop](wiki/rokid_default_website_view.png). Switching from Mobile to Desktop resets page zoom to 100% and keeps your text size.
 - **Display position** moves the page and toolbar together. Swipe up or down, tap to save, hold to center, or use Back to cancel. Full screen uses the entire display.
 - **Keep toolbar visible** puts the controls within reach. **Hide toolbar while reading** gives the space back to the page. In [Timing settings](wiki/rokid_timing_settings.png), choose a screen timeout, **Keep awake**, or **Device default**.
+- **Video and music** in the active tab keep the display awake during playback. When playback pauses or ends, the normal timeout applies again. Audio from other apps leaves the browser timer alone.
 
 Transparent mode needs JavaScript. Images, videos, embedded frames and custom drawings can still contain bright areas.
 
@@ -130,7 +131,7 @@ On Windows, run `gradlew.bat :app:assembleDebug`. The output is `app/build/outpu
 <details>
 <summary>Run the glasses checks from PowerShell</summary>
 
-The test script uses the saved `Rokid_Starter_Preview` emulator. The settings, favorites and model checks run under an isolated package. Rebuild the standard APK after running those tests.
+The test script uses the saved `Rokid_Starter_Preview` emulator. The settings, favorites, playback (`-PlaybackOnly`) and model checks run under an isolated package. Rebuild the standard APK after running those tests.
 
 The optional `-WorldSites` audit opens [125 public sites](app/src/androidTest/assets/world-sites.tsv) in both layouts under the isolated package. It uses network data and saves screenshots and measurements under `build/world-*`. Keep captures private because pages can display location and connection details. A completed audit can include network errors, consent prompts and timeouts. Review the screenshots alongside `results.jsonl`. The second command below simulates an engine dropping CSS layer blocks on a smaller sample. It uses zero-based indices.
 

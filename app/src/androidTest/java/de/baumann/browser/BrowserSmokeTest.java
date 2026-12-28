@@ -120,6 +120,7 @@ public final class BrowserSmokeTest extends Instrumentation {
                     }
                     case "keyboard" -> auditKeyboard();
                     case "mediaSearch" -> auditMediaSearch();
+                    case "playback" -> auditPlayback();
                     case "saveFavorite", "openFavorite" -> auditFavorite();
                     case "profiles", "timers", "clear", "filters", "seed", "restore", "reopen", "customize" -> auditSettings();
                     case "SMALL", "TURBO", "FAST", "microphone" -> auditAudio();
@@ -885,6 +886,75 @@ public final class BrowserSmokeTest extends Instrumentation {
         expect("search replaced the document after the media check", 20000, () -> finishedLoading(web)
                 && "true".equals(evaluate(web, "location.pathname === '/search' && "
                 + "document.querySelector('h1')?.innerText === 'Search results'")));
+    }
+
+    private void auditPlayback() throws Exception {
+        var prefs = PreferenceManager.getDefaultSharedPreferences(getTargetContext());
+        prefs.edit().putBoolean("sp_screenOn", false).putInt("glasses_screen_awake_seconds", 5)
+                .putBoolean("profileStandard_saveData", false).putBoolean("sp_restoreTabs", false).commit();
+        Activity browser = startActivitySync(browserLaunchIntent());
+        expect("browser focus", browser::hasWindowFocus);
+        NinjaWebView web = launchWebView(browser);
+        runOnMainSync(() -> {
+            web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            web.loadDataWithBaseURL("https://playback.test/", """
+                    <video muted playsinline></video><audio></audio>
+                    <script>
+                      const canvas = document.createElement('canvas');
+                      const ctx = canvas.getContext('2d');
+                      setInterval(() => ctx.fillRect(0,0,10,10), 100);
+                      const video = document.querySelector('video'), audio = document.querySelector('audio');
+                      video.srcObject = canvas.captureStream(10);
+                      // A silent WAV tests the audio element without playing a sound on the glasses.
+                      const wav = new Uint8Array(8000 + 44);
+                      wav.fill(128, 44);
+                      wav.set([82,73,70,70,100,31,0,0,87,65,86,69,102,109,116,32,16,0,0,0,
+                        1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0,100,97,116,97,64,31,0,0]);
+                      audio.src = URL.createObjectURL(new Blob([wav], {type:'audio/wav'}));
+                      audio.loop = true;
+                    </script>
+                    """, "text/html", "UTF-8", null);
+        });
+        expect("local playback page", () -> finishedLoading(web)
+                && "true".equals(evaluate(web, "!!document.querySelector('audio')")));
+        evaluate(web, "video.play()");
+        expect("inline video started", () -> "true".equals(evaluate(web, "video.currentTime > 0.1")));
+        SystemClock.sleep(5500);
+        assertScreenAwake(browser, true, "during inline video");
+        if (!browser.hasWindowFocus()) throw new AssertionError("Idle screen covered playing video");
+        evaluate(web, "video.pause()");
+        SystemClock.sleep(6000);
+        assertScreenAwake(browser, false, "after pausing video");
+        press(KeyEvent.KEYCODE_BACK);
+        evaluate(web, "audio.play()");
+        expect("audio started", () -> "true".equals(evaluate(web, "!audio.paused && audio.currentTime > 0")));
+        SystemClock.sleep(5500);
+        assertScreenAwake(browser, true, "during audio-only playback");
+        if (!browser.hasWindowFocus()) throw new AssertionError("Idle screen covered playing audio");
+        evaluate(web, "audio.loop = false");
+        expect("audio finished", () -> "true".equals(evaluate(web, "audio.ended")));
+        SystemClock.sleep(5500);
+        assertScreenAwake(browser, false, "after audio ended");
+
+        prefs.edit().putInt("glasses_screen_awake_seconds", 0).commit();
+        press(KeyEvent.KEYCODE_BACK);
+        assertScreenAwake(browser, false, "device default before playback");
+        evaluate(web, "audio.loop = true; audio.play()");
+        SystemClock.sleep(3000);
+        assertScreenAwake(browser, true, "device default during audio");
+        evaluate(web, "audio.pause()");
+        SystemClock.sleep(2500);
+        assertScreenAwake(browser, false, "device default after pause");
+
+        // Reproduce the original 30-second browser timer plus Android's 10-second timeout.
+        prefs.edit().putInt("glasses_screen_awake_seconds", 30).commit();
+        evaluate(web, "video.play()");
+        for (int i = 1; i <= 9; i++) {
+            SystemClock.sleep(5000);
+            assertScreenAwake(browser, true, "during extended playback at " + i * 5 + " seconds");
+            if (!browser.hasWindowFocus()) throw new AssertionError("Video lost focus during extended playback");
+        }
+        assertEquals("video still advancing", "true", evaluate(web, "!video.paused && video.currentTime > 40"));
     }
 
     private void auditFavorite() throws Exception {

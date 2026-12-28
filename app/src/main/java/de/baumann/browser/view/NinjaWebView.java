@@ -32,6 +32,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.preference.PreferenceManager;
 import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
@@ -149,6 +150,55 @@ public class NinjaWebView extends WebView implements AlbumController {
         setWebViewClient(webViewClient);
         setWebChromeClient(webChromeClient);
         setDownloadListener(downloadListener);
+        if (context instanceof BrowserActivity activity
+                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            // One-way, no page data or native commands. A message can only renew
+            // the visible tab's short display hold.
+            String signal = java.util.UUID.randomUUID().toString();
+            playbackEvents = PLAYBACK_EVENTS.replace("__SIGNAL__", signal);
+            WebViewCompat.addWebMessageListener(this, "lensPlayback", Collections.singleton("*"),
+                    (view, message, origin, mainFrame, reply) -> {
+                        if (message.getType() == WebMessageCompat.TYPE_STRING && signal.equals(message.getData())) {
+                            activity.onMediaProgress(this);
+                        }
+                    });
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(this, playbackEvents, Collections.singleton("*"));
+                playbackEvents = null;
+            }
+        }
+    }
+
+    // Capture non-bubbling media events, including players added after page load.
+    // Only advancing playback renews the timeout. A stalled player cannot pin it.
+    private String playbackEvents;
+    private static final String PLAYBACK_EVENTS = """
+            (() => {
+              const channel = window.lensPlayback;
+              if (!channel || channel.listening) return;
+              channel.listening = true;
+              const send = channel.postMessage.bind(channel);
+              let last = -Infinity;
+              const report = event => {
+                const media = event.target;
+                if (!event.isTrusted || !(media instanceof HTMLMediaElement) ||
+                    media.paused || media.ended || media.seeking || media.readyState < 2 ||
+                    (!media.matches('video') && (media.muted || media.volume === 0))) return;
+                const now = performance.now();
+                if (now - last < 500) return;
+                last = now;
+                send('__SIGNAL__');
+              };
+              document.addEventListener('playing', report, true);
+              document.addEventListener('timeupdate', report, true);
+            })()
+            """;
+
+    public void installLegacyPlaybackEvents() {
+        // The glasses ship WebView 95, before document-start injection.
+        if (playbackEvents != null && getSettings().getJavaScriptEnabled()) {
+            evaluateJavascript(playbackEvents, null);
+        }
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})

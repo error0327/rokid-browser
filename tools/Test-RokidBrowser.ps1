@@ -8,6 +8,7 @@ param(
     [switch]$SettingsAudit,
     [switch]$FavoritesOnly,
     [switch]$MediaSearchOnly,
+    [switch]$PlaybackOnly,
     [switch]$RenderingOnly,
     [switch]$LocalLayout,
     [switch]$WorldSites,
@@ -56,7 +57,7 @@ function Confirm-Preview {
 $modelPackage = 'dev.rokid.browser.modeltest'
 $removeModelTest = $false
 # Navigation asserts a fresh Google launch. A saved session can legitimately reopen another page.
-$isolated = $NavigationOnly -or $ModelsOnly -or $SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly -or $WorldSites
+$isolated = $NavigationOnly -or $ModelsOnly -or $SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly -or $WorldSites -or $PlaybackOnly
 if ($NavigationOnly) { $screenshotDir = "/sdcard/Android/data/$modelPackage/files" }
 if ($KeyboardOnly) {
     $screenshots = @('rokid_keyboard_settings.png', 'rokid_keyboard_en.png', 'rokid_keyboard_ar.png', 'rokid_keyboard_he.png')
@@ -114,7 +115,7 @@ try {
     if ($LASTEXITCODE) { throw 'Browser installation failed' }
     & $adb -s $serial install --user 0 -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
     if ($LASTEXITCODE) { throw 'Test installation failed' }
-    if ($VerifyOfflineVoice -or $MenuOnly -or $RenderingOnly -or ($isolated -and !$KeyboardOnly)) {
+    if ($VerifyOfflineVoice -or $MenuOnly -or $RenderingOnly -or ($isolated -and !$KeyboardOnly -and !$PlaybackOnly)) {
         $originalAirplaneMode = (& $adb -s $serial shell cmd connectivity airplane-mode).Trim()
         if ($originalAirplaneMode -notin @('enabled', 'disabled')) {
             throw 'Could not determine the preview airplane mode state.'
@@ -146,6 +147,7 @@ try {
     if ($LocalLayout) { $modes = @('Rendering') }
     if ($RenderingOnly -and $MenuOnly) { $modes = @('Rendering', 'Settings', 'Menu') }
     if ($KeyboardOnly) { $modes = @('keyboard') }
+    if ($PlaybackOnly) { $modes = @('playback') }
     if ($WorldSites) {
         # Restart instrumentation between batches to release heavy pages and renderers.
         $siteCount = (Get-Content 'app/src/androidTest/assets/world-sites.tsv').Count
@@ -171,7 +173,7 @@ try {
                     '-e', 'simulate', "$([bool]$SimulateMissingLayers)")
             if ($ExtraPage) { $instrumentArgs += @('-e', 'page', $ExtraPage) }
         }
-        if ($SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly) { $instrumentArgs += @('-e', 'audit', $mode) }
+        if ($SettingsAudit -or $FavoritesOnly -or $MediaSearchOnly -or $KeyboardOnly -or $PlaybackOnly) { $instrumentArgs += @('-e', 'audit', $mode) }
         if ($UpdateScreenshots) { $instrumentArgs += @('-e', 'saveScreenshots', 'true') }
         if ($mode -eq 'Navigation') { $instrumentArgs += @('-e', 'navigationOnly', 'true') }
         if ($mode -eq 'Rendering' -and $AlternateSearch) { $instrumentArgs += @('-e', 'alternateSearch', 'true') }

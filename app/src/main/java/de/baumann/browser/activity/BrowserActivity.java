@@ -221,6 +221,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         clickPage();
     };
     private final Runnable enterDisplayIdle = this::showIdleScreen;
+    private final Runnable releasePlaybackHold = this::refreshScreenTimeout;
     private Dialog idleScreen;
     private boolean fullPage;
     private boolean adjustingDisplay;
@@ -929,6 +930,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (voiceSearch != null) voiceSearch.stop();
         if (voiceSearchDialog != null) voiceSearchDialog.dismiss();
         screenHandler.removeCallbacks(enterDisplayIdle);
+        screenHandler.removeCallbacks(releasePlaybackHold);
         dismissIdleScreen();
         setScreenAwake(false);
         if (!isFinishing() && !isChangingConfigurations()) saveOpenedTabs();
@@ -945,10 +947,25 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         screenHandler.removeCallbacks(enterDisplayIdle);
         int seconds = screenTimeoutSeconds();
         boolean usingVoiceSearch = voiceSearchDialog != null || reviewingVoiceSearch;
-        setScreenAwake(usingVoiceSearch || seconds != 0);
+        setScreenAwake(usingVoiceSearch || seconds != 0 || screenHandler.hasCallbacks(releasePlaybackHold));
         if (!usingVoiceSearch && seconds > 0) {
             screenHandler.postDelayed(enterDisplayIdle, seconds * 1_000L);
         }
+    }
+
+    public void onMediaProgress(NinjaWebView tab) {
+        if (tab != currentAlbumController || !tab.isForeground() || isFinishing()
+                || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return;
+        // A slow player can start after the idle dialog appears but before Android sleeps.
+        dismissIdleScreen();
+        // Playback counts as activity for the browser's own black screen. With the
+        // device timeout, briefly hold the window instead. No persistent wake lock
+        // survives a pause, navigation, removed player or renderer failure.
+        if (screenTimeoutSeconds() == 0) {
+            screenHandler.removeCallbacks(releasePlaybackHold);
+            screenHandler.postDelayed(releasePlaybackHold, 2000);
+        }
+        refreshScreenTimeout();
     }
 
     private void setScreenAwake(boolean awake) {
@@ -1242,7 +1259,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         customView = view;
         customViewCallback = callback;
-        customView.setKeepScreenOn(true);
 
         final FrameLayout.LayoutParams matchParent = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1270,7 +1286,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             decorView.removeView(fullscreenHolder);
         }
 
-        customView.setKeepScreenOn(false);
         fullscreenHolder = null;
         customView = null;
 
