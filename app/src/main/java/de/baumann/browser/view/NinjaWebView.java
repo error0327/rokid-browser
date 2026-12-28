@@ -155,11 +155,14 @@ public class NinjaWebView extends WebView implements AlbumController {
             // One-way, no page data or native commands. A message can only renew
             // the visible tab's short display hold.
             String signal = java.util.UUID.randomUUID().toString();
+            String videoSignal = signal + ":video";
             playbackEvents = PLAYBACK_EVENTS.replace("__SIGNAL__", signal);
             WebViewCompat.addWebMessageListener(this, "lensPlayback", Collections.singleton("*"),
                     (view, message, origin, mainFrame, reply) -> {
-                        if (message.getType() == WebMessageCompat.TYPE_STRING && signal.equals(message.getData())) {
-                            activity.onMediaProgress(this);
+                        if (message.getType() != WebMessageCompat.TYPE_STRING) return;
+                        String data = message.getData();
+                        if (signal.equals(data) || videoSignal.equals(data)) {
+                            activity.onMediaProgress(this, videoSignal.equals(data));
                         }
                     });
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -178,16 +181,21 @@ public class NinjaWebView extends WebView implements AlbumController {
               if (!channel || channel.listening) return;
               channel.listening = true;
               const send = channel.postMessage.bind(channel);
-              let last = -Infinity;
+              let lastAudio = -Infinity, lastVideo = -Infinity;
               const report = event => {
                 const media = event.target;
                 if (!event.isTrusted || !(media instanceof HTMLMediaElement) ||
                     media.paused || media.ended || media.seeking || media.readyState < 2 ||
                     (!media.matches('video') && (media.muted || media.volume === 0))) return;
                 const now = performance.now();
-                if (now - last < 500) return;
-                last = now;
-                send('__SIGNAL__');
+                const rect = media.videoWidth && media.getBoundingClientRect();
+                const video = rect && rect.width > 0 && rect.height > 0 && rect.bottom > 0 &&
+                    rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth &&
+                    getComputedStyle(media).visibility === 'visible';
+                if (now - (video ? lastVideo : lastAudio) < 500) return;
+                if (video) lastVideo = now;
+                else lastAudio = now;
+                send(video ? '__SIGNAL__:video' : '__SIGNAL__');
               };
               document.addEventListener('playing', report, true);
               document.addEventListener('timeupdate', report, true);

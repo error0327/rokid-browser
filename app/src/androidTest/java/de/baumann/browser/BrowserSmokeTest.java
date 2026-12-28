@@ -900,6 +900,8 @@ public final class BrowserSmokeTest extends Instrumentation {
             web.loadDataWithBaseURL("https://playback.test/", """
                     <video muted playsinline></video><audio></audio>
                     <script>
+                      window.clicks = 0;
+                      document.addEventListener('click', () => clicks++);
                       const canvas = document.createElement('canvas');
                       const ctx = canvas.getContext('2d');
                       setInterval(() => ctx.fillRect(0,0,10,10), 100);
@@ -926,9 +928,17 @@ public final class BrowserSmokeTest extends Instrumentation {
         SystemClock.sleep(6000);
         assertScreenAwake(browser, false, "after pausing video");
         press(KeyEvent.KEYCODE_BACK);
+        runOnMainSync(() -> {
+            if (browser.findViewById(R.id.browser_toolbar).isShown()) {
+                browser.findViewById(R.id.rokid_omnibox_full_screen).performClick();
+            }
+        });
+        var pointer = mousePointer(browser);
+        assertPointerAttached(pointer, true);
         evaluate(web, "audio.play()");
         expect("audio started", () -> "true".equals(evaluate(web, "!audio.paused && audio.currentTime > 0")));
-        SystemClock.sleep(5500);
+        SystemClock.sleep(11_000);
+        assertPointerAttached(pointer, true);
         assertScreenAwake(browser, true, "during audio-only playback");
         if (!browser.hasWindowFocus()) throw new AssertionError("Idle screen covered playing audio");
         evaluate(web, "audio.loop = false");
@@ -949,12 +959,35 @@ public final class BrowserSmokeTest extends Instrumentation {
         // Reproduce the original 30-second browser timer plus Android's 10-second timeout.
         prefs.edit().putInt("glasses_screen_awake_seconds", 30).commit();
         evaluate(web, "video.play()");
-        for (int i = 1; i <= 9; i++) {
-            SystemClock.sleep(5000);
-            assertScreenAwake(browser, true, "during extended playback at " + i * 5 + " seconds");
+        for (int i = 1; i <= 8; i++) {
+            SystemClock.sleep(5500);
+            assertScreenAwake(browser, true, "during extended playback at step " + i);
             if (!browser.hasWindowFocus()) throw new AssertionError("Video lost focus during extended playback");
+            assertPointerAttached(pointer, i % 2 == 1);
+            if (i == 2) {
+                touchpadGesture(browser, 120, 120);
+                assertPointerAttached(pointer, true);
+            } else if (i == 4) {
+                assertEquals("reveal tap did not click the video", "0", evaluate(web, "clicks"));
+                touchpadGesture(browser, 80, 280);
+                assertPointerAttached(pointer, true);
+            } else if (i == 6) {
+                runOnMainSync(() -> {
+                    long now = SystemClock.uptimeMillis();
+                    for (int key : new int[]{KeyEvent.KEYCODE_NOTIFICATION, KeyEvent.KEYCODE_ENTER}) {
+                        browser.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, key, 0));
+                        browser.dispatchKeyEvent(new KeyEvent(now, now + 20, KeyEvent.ACTION_UP, key, 0));
+                        now += 480;
+                    }
+                });
+                assertPointerAttached(pointer, true);
+            }
         }
+        assertEquals("touchpad activation did not click through", "0", evaluate(web, "clicks"));
         assertEquals("video still advancing", "true", evaluate(web, "!video.paused && video.currentTime > 40"));
+        evaluate(web, "video.pause()");
+        SystemClock.sleep(2000);
+        assertPointerAttached(pointer, true);
     }
 
     private void auditFavorite() throws Exception {

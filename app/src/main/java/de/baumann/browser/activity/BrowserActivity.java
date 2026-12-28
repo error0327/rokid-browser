@@ -198,6 +198,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private GlassesMouse glassesMouse;
     private int mouseSwipeDirection;
     private boolean pageTouchActive, pageTouchHeld;
+    private boolean revealTouch;
+    private long revealNotificationUntil;
+    private long revealTapDown = -1;
     private long lastPageTouch;
     private float pageTouchX, pageTouchY;
     private boolean rokidTouchpad;
@@ -699,6 +702,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     private boolean dispatchPageKey(KeyEvent event) {
         int key = event.getKeyCode();
+        // Rokid can precede Enter or a pair of swipe keys with a contact notification.
+        if (key == KeyEvent.KEYCODE_NOTIFICATION && fullPage && event.getAction() == KeyEvent.ACTION_DOWN) {
+            revealNotificationUntil = glassesMouse.pointerInput() ? event.getEventTime() + 800 : 0;
+        }
         if (key == KeyEvent.KEYCODE_MENU) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
                 cancelPageGesture(event.getEventTime());
@@ -711,14 +718,18 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         boolean tap = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
                 || key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_SPACE;
         if (direction == 0 && !tap) return false;
-        if (pageTouchActive || event.getEventTime() - lastPageTouch < 65) return true;
+        if (pageTouchActive || revealTouch || event.getEventTime() - lastPageTouch < 65) return true;
         if (direction != 0) {
             if (directionKeys.take(event)) {
                 cancelPageGesture(event.getEventTime());
+                if (revealOnKey(event)) return true;
                 if (glassesMouse.isActive()) GlassesPageNavigation.scroll(ninjaWebView, direction);
                 else moveSelection(direction);
             }
+        } else if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            revealTapDown = revealOnKey(event) ? event.getDownTime() : -1;
         } else if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+            if (event.getDownTime() == revealTapDown) return true;
             long time = event.getEventTime();
             if (time - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
                 cancelPageGesture(time);
@@ -728,6 +739,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }
         }
         return true;
+    }
+
+    private boolean revealOnKey(KeyEvent event) {
+        boolean revealed = glassesMouse.pointerInput() || event.getEventTime() < revealNotificationUntil;
+        revealNotificationUntil = 0;
+        return revealed;
     }
 
     private void handlePageKeyClick(KeyEvent event) {
@@ -763,7 +780,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) refreshScreenTimeout();
-        if (GlassesPointer.isDirectPointer(event)) return super.dispatchTouchEvent(event);
+        if (GlassesPointer.isDirectPointer(event)) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN && fullPage) glassesMouse.pointerInput();
+            return super.dispatchTouchEvent(event);
+        }
         boolean touchpad = rokidTouchpad || event.isFromSource(InputDevice.SOURCE_TOUCHPAD);
         if (touchpad && glassesKeyboard != null && glassesKeyboard.dispatchTouchpad(event)) return true;
         if (!touchpad || ninjaWebView == null || glassesKeyboard != null || customView != null) {
@@ -771,6 +791,17 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         }
         int action = event.getActionMasked();
         boolean mouse = glassesMouse.isActive();
+        if (action == MotionEvent.ACTION_DOWN) {
+            revealTouch = glassesMouse.pointerInput() || event.getEventTime() < revealNotificationUntil;
+            revealNotificationUntil = 0;
+        }
+        if (revealTouch) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                revealTouch = false;
+                lastPageTouch = event.getEventTime();
+            }
+            return true;
+        }
         if (action == MotionEvent.ACTION_DOWN) {
             cancelPendingPageKeyClick();
             pageTouchActive = true;
@@ -920,6 +951,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @Override
     protected void onPause() {
         cancelPageGesture(SystemClock.uptimeMillis());
+        revealTouch = false;
+        revealNotificationUntil = 0;
         if (fullPage) glassesMouse.stop();
         else if (glassesMouse.isActive()) toggleGlassesMouse();
         super.onPause();
@@ -953,11 +986,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         }
     }
 
-    public void onMediaProgress(NinjaWebView tab) {
+    public void onMediaProgress(NinjaWebView tab, boolean video) {
         if (tab != currentAlbumController || !tab.isForeground() || isFinishing()
                 || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return;
         // A slow player can start after the idle dialog appears but before Android sleeps.
         dismissIdleScreen();
+        if (video && fullPage && customView == null) glassesMouse.videoProgress();
         // Playback counts as activity for the browser's own black screen. With the
         // device timeout, briefly hold the window instead. No persistent wake lock
         // survives a pause, navigation, removed player or renderer failure.
@@ -1056,6 +1090,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @Override
     public synchronized void showAlbum(final AlbumController controller) {
         if (controller == null) return;
+        if (controller != currentAlbumController) glassesMouse.endVideo();
         closeGlassesKeyboard();
 
         // 1. Tab-Status umschalten
@@ -1904,6 +1939,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
 
     public void pageStarted() {
+        glassesMouse.endVideo();
         closeGlassesKeyboard();
     }
 

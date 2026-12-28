@@ -53,6 +53,7 @@ All three full layouts keep **0–9** visible, including Arabic. Keyboard langua
 - **Display position** moves the page and toolbar together. Swipe up or down, tap to save, hold to center, or use Back to cancel. Full screen uses the entire display.
 - **Keep toolbar visible** puts the controls within reach. **Hide toolbar while reading** gives the space back to the page. In [Timing settings](wiki/rokid_timing_settings.png), choose a screen timeout, **Keep awake**, or **Device default**.
 - **Video and music** in the active tab keep the display awake during playback. When playback pauses or ends, the normal timeout applies again. Audio from other apps leaves the browser timer alone.
+- **Full-screen video** hides the head pointer after 10 seconds without input. Tap or swipe once to reveal it without clicking or scrolling. The next gesture works normally. Moving your head alone leaves it hidden. Pausing the video brings it back.
 
 Transparent mode needs JavaScript. Images, videos, embedded frames and custom drawings can still contain bright areas.
 

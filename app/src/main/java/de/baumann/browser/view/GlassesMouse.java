@@ -18,6 +18,10 @@ public final class GlassesMouse {
     private final int cursorSize;
     private boolean active;
     private boolean paused;
+    private boolean watchingVideo;
+    private boolean hiddenForVideo;
+    private final Runnable videoExpired = this::endVideo;
+    private final Runnable hideCursor = this::hideForVideo;
     private float x, y;
 
     public GlassesMouse(View viewport) {
@@ -50,6 +54,7 @@ public final class GlassesMouse {
     public void stop() {
         if (!active) return;
         active = false;
+        endVideo();
         motion.stop();
         viewport.getOverlay().remove(cursor);
     }
@@ -59,14 +64,57 @@ public final class GlassesMouse {
         this.paused = paused;
         if (!active) return;
         if (paused) {
+            endVideo();
             motion.stop();
             viewport.getOverlay().remove(cursor);
         } else if (motion.start()) showCursor();
         else stop();
     }
 
+    public void videoProgress() {
+        if (!active || paused) return;
+        if (!watchingVideo) {
+            watchingVideo = true;
+            viewport.postDelayed(hideCursor, 10_000);
+        }
+        // A removed, paused or stalled player stops sending progress events.
+        viewport.removeCallbacks(videoExpired);
+        viewport.postDelayed(videoExpired, 1_500);
+    }
+
+    public void endVideo() {
+        watchingVideo = false;
+        viewport.removeCallbacks(videoExpired);
+        viewport.removeCallbacks(hideCursor);
+        revealCursor();
+    }
+
+    /** Returns true if this gesture should only reveal the pointer. */
+    public boolean pointerInput() {
+        if (!watchingVideo) return false;
+        viewport.removeCallbacks(hideCursor);
+        viewport.postDelayed(hideCursor, 10_000);
+        return revealCursor();
+    }
+
+    private void hideForVideo() {
+        hiddenForVideo = true;
+        motion.stop();
+        viewport.getOverlay().remove(cursor);
+    }
+
+    private boolean revealCursor() {
+        if (!hiddenForVideo) return false;
+        hiddenForVideo = false;
+        if (active && !paused) {
+            if (motion.start()) showCursor();
+            else stop();
+        }
+        return true;
+    }
+
     public void click(NinjaWebView web) {
-        if (!active || paused || !web.isShown() || web.getParent() != viewport) return;
+        if (!active || paused || hiddenForVideo || !web.isShown() || web.getParent() != viewport) return;
         float[] point = {cursorX() - web.getLeft(), cursorY() - web.getTop()};
         Matrix fromViewport = new Matrix();
         if (!web.getMatrix().invert(fromViewport)) return;
